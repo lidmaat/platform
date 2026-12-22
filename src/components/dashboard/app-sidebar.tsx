@@ -53,6 +53,7 @@ import { resolveText } from "@/core/text";
 import { can, type Permission, type StaffRole } from "@/core/security/permissions";
 import { type FileView } from "@/modules/files";
 import { settingsTabsFor } from "./settings-tabs";
+import { type AvailableUpdate, VersionFooter } from "./version-footer";
 import { apiRequest } from "@/lib/api-client";
 
 type NavItem = {
@@ -88,6 +89,8 @@ export function AppSidebar({
   role,
   locales,
   locale,
+  version,
+  update,
 }: {
   organizationName: string;
   logo: FileView | null;
@@ -95,6 +98,8 @@ export function AppSidebar({
   role: StaffRole | null;
   locales: readonly Locale[];
   locale: Locale;
+  version: string;
+  update: AvailableUpdate | null;
 }) {
   const t = useTranslations("dashboardNav");
   const pathname = usePathname();
@@ -150,6 +155,7 @@ export function AppSidebar({
         )}
       </SidebarContent>
       <SidebarFooter>
+        <VersionFooter current={version} update={update} />
         <UserMenu user={user} role={role} locales={locales} locale={locale} />
       </SidebarFooter>
       <SidebarRail />

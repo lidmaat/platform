@@ -14,8 +14,6 @@ import { requireUserPage } from "@/modules/auth/session";
 import { countFailedConfirmations, ticketsDashboard, type TicketsDashboard } from "@/modules/orders";
 import { FailedMailsAlert } from "@/components/dashboard/failed-mails-alert";
 import { getLocaleSettings } from "@/modules/organization/request";
-import { newerRelease } from "@/modules/updates";
-import { env } from "@/env";
 
 // The start page of the dashboard, for everyone who signs in (design doc 14 §4, V3): an overview of what matters to you,
 // even when most of it is still empty. Blocks, each only for who may see it: notifications (what needs a person),
@@ -31,27 +29,10 @@ export default async function DashboardHomePage() {
   const t = await getTranslations("dashboardHome");
   const tickets = role && can(role, "orders.view");
   const data = tickets ? await Promise.all([ticketsDashboard(), countFailedConfirmations()]) : null;
-  // Only who runs the installation: a newer release to install by hand (images are pinned, nothing updates by itself).
-  const update = role && can(role, "settings.manage") ? newerRelease() : null;
 
   return (
     <div className="space-y-8">
       <h1 className="text-2xl font-semibold">{t("greeting", { name: user.name })}</h1>
-      {update && (
-        <Alert>
-          <AlertDescription>
-            {t("updateAvailable", { version: update, current: env().APP_VERSION })}{" "}
-            <a
-              href={`https://github.com/lidmaat/platform/releases/tag/v${update}`}
-              target="_blank"
-              rel="noreferrer"
-              className="font-medium underline underline-offset-3"
-            >
-              {t("updateNotes")}
-            </a>
-          </AlertDescription>
-        </Alert>
-      )}
       {data && role ? (
         <>
           <Notifications attention={data[0].attention} failedMails={data[1]} canResend={can(role, "orders.create")} />

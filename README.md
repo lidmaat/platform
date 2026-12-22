@@ -117,8 +117,8 @@ Upgrading: read the release notes, make a backup now
 `LIDMAAT_VERSION` in `.env` and run `docker compose -f compose.prod.yaml up -d`. Migrations run when
 the app starts and only go forward: to go back to the previous version, restore the backup from
 before the upgrade, then set the old `LIDMAAT_VERSION` again. Images are only published per release, never as `latest`:
-nothing updates by itself. The dashboard start page tells an administrator when a newer release exists
-(`UPDATE_CHECK=off` in `.env` stops that daily check).
+nothing updates by itself. The sidebar of the dashboard shows the version, and tells an administrator when a newer release exists,
+with these steps (`UPDATE_CHECK=off` in `.env` stops that hourly check of GitHub).
 
 **Upgrading from 0.1.x with your own compose file:** `compose.prod.yaml` now runs the background jobs
 (mail, ticket PDFs, expiring baskets, the payment reconcile) in a separate `worker` service, and sets

@@ -41,8 +41,8 @@ services:
       DASHBOARD_ORIGIN: ${DASHBOARD_ORIGIN:-}
       EXTRA_DOMAINS: ${CUSTOM_DOMAINS_CSV:-}
       SMTP_ALLOW_PLAIN: ${SMTP_ALLOW_PLAIN:-}
-      # Updates come from the operator (pnpm operator update), not from the organization: no notice in its dashboard.
-      UPDATE_CHECK: "off"
+      # The notice of a newer version asks the dashboard (DASHBOARD_ORIGIN), never GitHub, and links there: the team updates from it (ADR-014).
+      UPDATE_CHECK: "on"
     mem_limit: 512m
     pids_limit: 512
     cap_drop: [ALL]

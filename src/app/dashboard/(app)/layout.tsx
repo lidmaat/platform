@@ -13,6 +13,9 @@ import { AppSidebar } from "@/components/dashboard/app-sidebar";
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { getLocaleSettings, getOrganization, getOrganizationLogo } from "@/modules/organization/request";
 import { displayName } from "@/modules/organization";
+import { can } from "@/core/security/permissions";
+import { env } from "@/env";
+import { newerRelease } from "@/modules/updates";
 
 // The frame of the dashboard, for everyone who signs in (design doc 14 §4): staff, and later members and parents. The
 // layout only shows the frame; every page still checks access itself (requireStaffPage or requireUserPage). Whoever
@@ -33,6 +36,8 @@ export default async function DashboardLayout({ children }: LayoutProps<"/dashbo
   // Remember whether the sidebar was collapsed (cookie set by the shadcn sidebar).
   const sidebarOpen = cookieStore.get(SIDEBAR_COOKIE_NAME)?.value !== "false";
 
+  // Only who runs the installation sees a newer version (images are pinned, nothing updates by itself).
+  const newer = role && can(role, "settings.manage") ? newerRelease() : null;
   return (
     <SidebarProvider defaultOpen={sidebarOpen}>
       {/* Keyboard users skip the sidebar. */}
@@ -43,6 +48,8 @@ export default async function DashboardLayout({ children }: LayoutProps<"/dashbo
         {t("skipToContent")}
       </a>
       <AppSidebar
+        version={env().APP_VERSION}
+        update={newer ? { version: newer, dashboard: env().DASHBOARD_ORIGIN ?? null } : null}
         organizationName={displayName(org, locale)}
         logo={logo}
         user={{ name: user.name, email: user.email }}
