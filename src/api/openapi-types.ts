@@ -7522,6 +7522,11 @@ export interface components {
         Health: {
             /** @enum {string} */
             status: "ok";
+            /**
+             * @description The release this instance runs (X.Y.Z), or `dev` for a build outside a release.
+             * @example 0.4.0
+             */
+            version: string;
             /** @enum {string} */
             database: "ok";
             /**

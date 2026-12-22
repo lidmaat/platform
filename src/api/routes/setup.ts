@@ -123,6 +123,9 @@ const WorkerSchema = z.enum(["ok", "late"]).openapi({
 const HealthSchema = z
   .object({
     status: z.literal("ok"),
+    version: z
+      .string()
+      .openapi({ description: "The release this instance runs (X.Y.Z), or `dev` for a build outside a release.", example: "0.4.0" }),
     database: z.literal("ok"),
     // Only informative: live updates are a convenience, the app works without them.
     realtime: z.enum(["ok", "idle", "reconnecting"]).openapi({
@@ -190,7 +193,7 @@ export const healthRoutes = new OpenAPIHono()
   .openapi(healthRoute, async (c) => {
     if (!(await databaseReachable())) throw new ApiError(503, "database_unavailable", "The database is not reachable.");
     const { worker } = await workerStatus();
-    return c.json({ status: "ok" as const, database: "ok" as const, realtime: realtimeStatus(), worker }, 200);
+    return c.json({ status: "ok" as const, version: env().APP_VERSION, database: "ok" as const, realtime: realtimeStatus(), worker }, 200);
   })
   .openapi(workerHealthRoute, async (c) => {
     const { worker, lastRunAt } = await workerStatus();

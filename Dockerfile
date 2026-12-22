@@ -1,6 +1,6 @@
 # Production image: web (default) and worker share one image.
-#   web:    docker run ghcr.io/kruimol/lidmaat
-#   worker: docker run ghcr.io/kruimol/lidmaat node --enable-source-maps dist/worker.mjs
+#   web:    docker run ghcr.io/lidmaat/platform
+#   worker: docker run ghcr.io/lidmaat/platform node --enable-source-maps dist/worker.mjs
 # Node 25+ no longer ships corepack, so pnpm is installed explicitly, from a tarball whose
 # hash is checked here (a new pnpm version means a new PNPM_INTEGRITY: `npm view
 # pnpm@<version> dist.integrity`).
@@ -57,14 +57,17 @@ COPY --from=native /native/@img ./node_modules/@img
 
 FROM node-base AS runtime
 WORKDIR /app
+# The release (X.Y.Z), passed by .github/workflows/release.yml; GET /api/v1/health shows it.
+ARG APP_VERSION=dev
 LABEL org.opencontainers.image.title="Lidmaat" \
       org.opencontainers.image.description="Open-source ticketing platform for non-profits" \
-      org.opencontainers.image.source="https://github.com/kruimol/lidmaat" \
+      org.opencontainers.image.source="https://github.com/lidmaat/platform" \
+      org.opencontainers.image.version="$APP_VERSION" \
       org.opencontainers.image.licenses="AGPL-3.0-only"
 # NEXT_MANUAL_SIG_HANDLE: on SIGTERM, Lidmaat stops the worker first (src/server/startup.ts).
 # HOSTNAME: the standalone server listens on it, and Docker sets it to the container id.
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 NEXT_MANUAL_SIG_HANDLE=true PORT=3000 HOSTNAME=0.0.0.0 \
-    STORAGE_DIR=/app/storage
+    STORAGE_DIR=/app/storage APP_VERSION=$APP_VERSION
 # server.js, dist/worker.mjs, drizzle/ (migrations), public/, .next/ and the node_modules files they load.
 COPY --from=app /app ./
 # Uploaded files: mount a volume here (compose.prod.yaml) and back it up with the database.

@@ -34,6 +34,11 @@
               "ok"
             ]
           },
+          "version": {
+            "type": "string",
+            "description": "The release this instance runs (X.Y.Z), or `dev` for a build outside a release.",
+            "example": "0.4.0"
+          },
           "database": {
             "type": "string",
             "enum": [
@@ -60,6 +65,7 @@
         },
         "required": [
           "status",
+          "version",
           "database",
           "realtime",
           "worker"

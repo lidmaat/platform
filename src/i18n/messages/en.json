@@ -265,6 +265,8 @@
     "nothing": "Choose in the menu what you want to work on.",
     "notificationsTitle": "Notifications",
     "noNotifications": "No notifications.",
+    "updateAvailable": "Lidmaat {version} is available (you run {current}). Set LIDMAAT_VERSION in your .env to {version} and run docker compose pull and docker compose up -d.",
+    "updateNotes": "What is new",
     "personalEmpty": "This is where you will see what matters to you. Your details, password and two-step verification are in your account.",
     "toAccount": "Go to your account",
     "ticketsTitle": "Tickets",

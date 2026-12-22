@@ -95,6 +95,10 @@ const schema = z
     // Uploaded files (src/modules/files/index.ts): a folder, relative to the working directory or
     // absolute. Back it up together with the database.
     STORAGE_DIR: z.preprocess(emptyAsUndefined, z.string().default("storage")),
+    // Set by the image build to the release (X.Y.Z); "dev" elsewhere. Shown by /api/v1/health.
+    APP_VERSION: z.preprocess(emptyAsUndefined, z.string().max(64).default("dev")),
+    // Once a day, ask GitHub whether a newer release exists and tell the administrator (src/modules/updates). Hosted instances: off.
+    UPDATE_CHECK: z.preprocess(emptyAsUndefined, z.enum(["on", "off"]).default("on")),
     LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
   })
   .superRefine((value, ctx) => {
@@ -147,6 +151,7 @@ const schema = z
       APP_URL: appUrl,
       SMTP_URL: value.SMTP_URL ?? "smtp://localhost:1025",
       SMTP_ALLOW_PLAIN: value.SMTP_ALLOW_PLAIN === "true",
+      UPDATE_CHECK: value.UPDATE_CHECK === "on",
       MAIL_FROM: value.MAIL_FROM ?? "Lidmaat <noreply@localhost>",
       TEST_PAYMENTS: (value.TEST_PAYMENTS ?? (value.NODE_ENV === "production" ? "off" : "on")) === "on",
       // Origins whose pages may use the session: the API and Better Auth.

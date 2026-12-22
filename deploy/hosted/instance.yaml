@@ -1,0 +1,121 @@
+# One hosted Lidmaat instance (<slug>.lidmaat.app), run by the Lidmaat dashboard as the Komodo Stack lidmaat-<slug>.
+# Self-hosting? Use compose.prod.yaml in the root of this repo instead.
+#
+# The dashboard (lidmaat/lidmaat-website, src/modules/organization/komodo-provisioner.ts) pins the Stack to the git tag of the
+# release in LIDMAAT_IMAGE (ADR-012), so this file and the image always come from the same release. Identical for every
+# instance: what differs is in the Stack's environment, set by the dashboard. Never a secret in here.
+#
+# Variables (Stack environment):
+#   SLUG                 the organization's name in its address; also the name of its backup folder
+#   HOST                 <slug>.lidmaat.app
+#   LIDMAAT_IMAGE        the image with its version, e.g. ghcr.io/lidmaat/platform:0.4.0 (never :latest)
+#   DB_PASSWORD          password of the role "lidmaat" (derived, see infra docs/instances.md)
+#   POSTGRES_PASSWORD    superuser, administration only
+#   BETTER_AUTH_SECRET   32+ characters
+#   SETUP_TOKEN          one-time code for /setup
+#   SMTP_URL, MAIL_FROM  shared outgoing mail; SMTP_ALLOW_PLAIN only for a test mail catcher
+#   TRUSTED_PROXIES      subnet of the Docker network "web" (docker network inspect web)
+#   DASHBOARD_PUBLIC_KEY, DASHBOARD_ORIGIN  (optional) key and address of the dashboard for single sign-on; empty = none
+#   CUSTOM_DOMAINS (space-separated, for Caddy), CUSTOM_DOMAINS_CSV (comma-separated, for the app)  own addresses; empty = none
+#   BACKUP_MOUNT         "backups" for an instance with a key (a volume of its own project); empty = a folder on the host
+services:
+  app:
+    image: ${LIDMAAT_IMAGE}
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 30s
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [web, default]
+    environment:
+      APP_URL: https://${HOST}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET}
+      SMTP_URL: ${SMTP_URL}
+      MAIL_FROM: ${MAIL_FROM}
+      SETUP_TOKEN: ${SETUP_TOKEN}
+      WORKER_MODE: inline
+      DATABASE_URL: postgres://lidmaat:${DB_PASSWORD}@db:5432/lidmaat
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES}
+      DASHBOARD_PUBLIC_KEY: ${DASHBOARD_PUBLIC_KEY:-}
+      DASHBOARD_ORIGIN: ${DASHBOARD_ORIGIN:-}
+      EXTRA_DOMAINS: ${CUSTOM_DOMAINS_CSV:-}
+      SMTP_ALLOW_PLAIN: ${SMTP_ALLOW_PLAIN:-}
+      # Updates come from the operator (pnpm operator update), not from the organization: no notice in its dashboard.
+      UPDATE_CHECK: "off"
+    mem_limit: 512m
+    pids_limit: 512
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - storage:/app/storage
+    labels:
+      caddy: ${HOST} ${CUSTOM_DOMAINS:-}
+      caddy.reverse_proxy: "{{upstreams 3000}}"
+
+  db:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      LIDMAAT_DB_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      # Postgres 18 expects /var/lib/postgresql (no longer .../data); anything else loses the data.
+      - pgdata:/var/lib/postgresql
+    configs:
+      - source: db-init
+        target: /docker-entrypoint-initdb.d/10-lidmaat.sh
+        mode: 0755
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d lidmaat -h 127.0.0.1"]
+      interval: 10s
+      start_period: 1m
+
+  backup:
+    image: postgres:18
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      # An instance with a key (BACKUP_MOUNT=backups) keeps its backups in a volume of its own project, removed with the rest;
+      # an older one in a folder on the host.
+      - ${BACKUP_MOUNT:-/srv/lidmaat/${SLUG}/backups}:/backups
+    entrypoint: ["bash", "-c"]
+    command:
+      - |
+        set -o pipefail
+        while true; do
+          file=/backups/lidmaat-$$(date +%Y%m%d-%H%M).dump
+          if pg_dump -h db -U postgres -Fc lidmaat > "$$file.tmp"; then
+            mv "$$file.tmp" "$$file"; echo "backup ok: $$file"
+          else
+            rm -f "$$file.tmp"; echo "backup FAILED" >&2
+          fi
+          find /backups -name 'lidmaat-*.dump' -mtime +14 -delete
+          sleep 86400
+        done
+
+# Same as docker/postgres-init/10-lidmaat.sh: the role owns only its own database.
+configs:
+  db-init:
+    content: |
+      #!/bin/sh
+      set -eu
+      psql -v ON_ERROR_STOP=1 --username "$$POSTGRES_USER" --dbname postgres --set=password="$$LIDMAAT_DB_PASSWORD" <<'SQL'
+      CREATE ROLE lidmaat LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD :'password';
+      CREATE DATABASE lidmaat OWNER lidmaat;
+      REVOKE ALL ON DATABASE lidmaat FROM PUBLIC;
+      SQL
+
+networks:
+  web:
+    external: true
+
+volumes:
+  pgdata:
+  storage:
+  backups:
