@@ -1,0 +1,109 @@
+import { NativeSelect } from "@/components/ui/native-select";
+import { tableLink } from "@/lib/utils";
+import { FilterForm } from "@/components/dashboard/filter-form";
+import { PageHeader } from "@/components/dashboard/page-parts";
+import type { Metadata } from "next";
+import { getFormatter, getLocale, getTranslations } from "next-intl/server";
+import Link from "next/link";
+import { ROUTES } from "@/core/constants";
+import { can } from "@/core/security/permissions";
+import { requireStaffPage } from "@/modules/auth/session";
+import { Badge } from "@/components/ui/badge";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { resolveText } from "@/core/text";
+import { eventChoices, listEvents } from "@/modules/events";
+import { getLocaleSettings } from "@/modules/organization/request";
+import { NewEventDialog } from "./new-event-dialog";
+
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("events");
+  return { title: t("metaTitle") };
+}
+
+export default async function EventsPage({ searchParams }: PageProps<"/dashboard/tickets/events">) {
+  const { role } = await requireStaffPage("orders.view");
+  const raw = (await searchParams).season;
+  const seasonFilter = typeof raw === "string" && raw ? raw : undefined;
+  const [t, format, locale, { fallback, timeZone }, { seasons }] = await Promise.all([
+    getTranslations("events"),
+    getFormatter(),
+    getLocale(),
+    getLocaleSettings(),
+    eventChoices(),
+  ]);
+  const valid = seasonFilter === "none" || seasons.some((s) => s.id === seasonFilter);
+  const events = await listEvents(!valid ? {} : { seasonId: seasonFilter === "none" ? null : seasonFilter });
+  const name = (text: Parameters<typeof resolveText>[0]) => resolveText(text, locale, fallback);
+  const seasonName = new Map(seasons.map((s) => [s.id, name(s.name)]));
+  // en-CA formats as YYYY-MM-DD: the season running today is the likely one for a new event.
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone }).format(new Date());
+  const current = seasons.find((s) => s.startsOn <= today && today <= s.endsOn);
+
+  return (
+    <div className="space-y-8">
+      <PageHeader title={t("title")} description={t("description")}>
+        {can(role, "events.manage") && (
+          <NewEventDialog
+            defaultLocale={fallback}
+            seasons={seasons.map((s) => ({ id: s.id, name: name(s.name) }))}
+            suggestedSeasonId={current?.id ?? null}
+          />
+        )}
+      </PageHeader>
+
+      {seasons.length > 0 && (
+        <FilterForm submitLabel={t("filter")} className="flex flex-wrap items-end gap-3">
+          <label className="space-y-1 text-sm font-medium">
+            <span className="block">{t("filterSeason")}</span>
+            <NativeSelect name="season" defaultValue={valid ? seasonFilter : ""}>
+              <option value="">{t("allSeasons")}</option>
+              {seasons.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {seasonName.get(s.id)}
+                </option>
+              ))}
+              <option value="none">{t("withoutSeason")}</option>
+            </NativeSelect>
+          </label>
+        </FilterForm>
+      )}
+
+      {events.length === 0 ? (
+        <p className="text-muted-foreground">{t("empty")}</p>
+      ) : (
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{t("event")}</TableHead>
+              <TableHead>{t("dates")}</TableHead>
+              <TableHead>{t("season")}</TableHead>
+              <TableHead className="w-28">{t("statusLabel")}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {events.map((e) => (
+              <TableRow key={e.id}>
+                <TableCell className="font-medium">
+                  <Link href={ROUTES.event(e.slug)} className={tableLink}>
+                    {name(e.title)}
+                  </Link>
+                  {/* Copies share their title; the address tells them apart. */}
+                  <div className="font-mono text-xs font-normal text-muted-foreground">/e/{e.slug}</div>
+                </TableCell>
+                <TableCell className="tabular-nums">
+                  {e.firstStartsAt && e.lastStartsAt
+                    ? `${format.dateTimeRange(e.firstStartsAt, e.lastStartsAt, { dateStyle: "medium" })} · ${t("performances", { count: e.performanceCount })}`
+                    : t("noPerformances")}
+                </TableCell>
+                <TableCell>{e.seasonId ? seasonName.get(e.seasonId) : <span className="text-muted-foreground">–</span>}</TableCell>
+                <TableCell>
+                  <Badge variant={e.status === "draft" ? "outline" : "default"}>{t(`status.${e.status}`)}</Badge>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
+    </div>
+  );
+}

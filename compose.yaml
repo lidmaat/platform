@@ -1,0 +1,29 @@
+# Local development services. Start with: docker compose up -d
+# Ports are bound to 127.0.0.1: the passwords below are not secret.
+# The app itself runs on the host (pnpm dev); see compose.prod.yaml for self-hosting.
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: lidmaat
+      POSTGRES_PASSWORD: lidmaat
+      POSTGRES_DB: lidmaat
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lidmaat"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Catches all outgoing mail. Web UI: http://localhost:8025
+  mailpit:
+    image: axllent/mailpit:v1.34
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
+
+volumes:
+  postgres-data:

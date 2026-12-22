@@ -1,0 +1,347 @@
+"use client";
+
+import { ExternalLinkIcon, PlusIcon } from "lucide-react";
+import { useFormatter, useTranslations } from "next-intl";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useMemo, useState } from "react";
+import { SeatMap } from "@/components/seating/seat-map";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
+import { ROUTES } from "@/core/constants";
+import { type Problem } from "@/core/errors";
+import { priceInZone, type SeatStatus } from "@/core/events";
+import { type Locale } from "@/core/locale";
+import { CURRENCY } from "@/core/money";
+import { apiRequest } from "@/lib/api-client";
+import { useProblemText } from "@/lib/forms";
+import { type Layout, listSeats } from "@/seating/layout";
+
+// The box office's sale form (design doc 05 §7). The server decides again: a seat someone else took in the meantime
+// answers seat_taken (the plan is read again), a single seat is a warning staff can go past.
+
+type SaleType = { id: string; label: string; boxOfficeOnly: boolean; priceCents: number | null; zonePrices: Record<string, number | null> };
+type Sold = { id: string; number: string; status: "pending_payment" | "confirmed"; totalCents: number; orderPage: string };
+
+/** Free and blocked seats can be sold; blocking keeps seats back for exactly this. */
+const pickable = (state: SeatStatus) => state === "available" || state === "blocked";
+
+export function BoxOfficeSale({
+  performanceId,
+  seats,
+  placesLeft,
+  types,
+  locales,
+  locale,
+  fallback,
+}: {
+  performanceId: string;
+  /** The plan and its seats; null for free places. */
+  seats: { layout: Layout; planName: string; states: Record<string, SeatStatus> } | null;
+  placesLeft: number | null;
+  types: SaleType[];
+  locales: readonly Locale[];
+  locale: Locale;
+  fallback: Locale;
+}) {
+  const t = useTranslations("boxOffice");
+  const tMap = useTranslations("seatMap");
+  const format = useFormatter();
+  const router = useRouter();
+  const problemText = useProblemText();
+  const euros = (cents: number) => format.number(cents / 100, { style: "currency", currency: CURRENCY });
+
+  const seatInfo = useMemo(() => new Map(seats ? listSeats(seats.layout).map((s) => [s.key, s]) : []), [seats]);
+  const [picked, setPicked] = useState<Map<string, string>>(new Map());
+  const [places, setPlaces] = useState<Record<string, number>>({});
+  const [payment, setPayment] = useState<"cash" | "online">("cash");
+  const [email, setEmail] = useState("");
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [singles, setSingles] = useState(false);
+  const [sold, setSold] = useState<Sold | null>(null);
+  // A new key per sale empties the buyer's fields.
+  const [round, setRound] = useState(0);
+
+  const typesFor = (zone: string | null) => types.filter((ty) => priceInZone(ty, zone) !== "unavailable");
+  const priceOf = (typeId: string, zone: string | null) => {
+    const ty = types.find((x) => x.id === typeId);
+    const price = ty ? priceInZone(ty, zone) : "unavailable";
+    return price === "unavailable" ? 0 : (price ?? 0);
+  };
+  const seatName = (key: string) => {
+    const s = seatInfo.get(key);
+    if (!s) return key;
+    return s.groupKind === "table" ? tMap("tableSeat", { seat: s.label }) : tMap("rowSeat", { row: s.groupLabel, seat: s.label });
+  };
+  const total =
+    [...picked].reduce((sum, [key, typeId]) => sum + priceOf(typeId, seatInfo.get(key)?.zone ?? null), 0) +
+    Object.entries(places).reduce((sum, [typeId, n]) => sum + priceOf(typeId, null) * n, 0);
+  // A name is only needed to write to someone or to let them pay later; cash at the door can do without.
+  const needsName = email.trim() !== "" || (payment === "online" && total > 0);
+  const count = picked.size + Object.values(places).reduce((sum, n) => sum + n, 0);
+
+  function toggle(key: string) {
+    setError(null);
+    setSingles(false);
+    setPicked((now) => {
+      const next = new Map(now);
+      if (next.has(key)) next.delete(key);
+      else {
+        // Start from a ticket type everyone can buy, the box office's own ones after that.
+        const options = typesFor(seatInfo.get(key)?.zone ?? null);
+        const first = options.find((ty) => !ty.boxOfficeOnly) ?? options[0];
+        if (first) next.set(key, first.id);
+      }
+      return next;
+    });
+  }
+
+  async function submit(form: FormData, allowSingles: boolean) {
+    setPending(true);
+    setError(null);
+    const text = (name: string) => String(form.get(name) ?? "").trim();
+    const result = await apiRequest("POST", "/box-office/orders", {
+      body: {
+        performanceId,
+        seats: [...picked].map(([seatKey, ticketTypeId]) => ({ seatKey, ticketTypeId })),
+        places: Object.entries(places)
+          .filter(([, quantity]) => quantity > 0)
+          .map(([ticketTypeId, quantity]) => ({ ticketTypeId, quantity })),
+        buyer: { firstName: text("firstName"), lastName: text("lastName"), email: text("email") || null, phone: text("phone") || null },
+        locale: (text("locale") || locale) as Locale,
+        payment: total > 0 ? payment : "cash",
+        allowSingles,
+      },
+    });
+    setPending(false);
+    if (!result.ok) {
+      const problem: Problem = result.problem;
+      if (problem.code === "single_seat") setSingles(true);
+      else setError(problemText(problem));
+      // Someone else was faster: show the plan as it is now.
+      if (problem.code === "seat_taken") router.refresh();
+      return;
+    }
+    setSold(result.data);
+    setSingles(false);
+    router.refresh();
+  }
+
+  function startOver() {
+    setSold(null);
+    setPicked(new Map());
+    setPlaces({});
+    setPayment("cash");
+    setEmail("");
+    setRound((n) => n + 1);
+  }
+
+  if (sold) {
+    return (
+      <div className="max-w-xl space-y-4">
+        <Alert role="status">
+          <AlertTitle>{t(sold.status === "confirmed" ? "soldTitle" : "waitingTitle", { number: sold.number })}</AlertTitle>
+          <AlertDescription>
+            {t(sold.status === "confirmed" ? "soldBody" : "waitingBody", { total: euros(sold.totalCents) })}
+          </AlertDescription>
+        </Alert>
+        <div className="flex flex-wrap gap-3">
+          <a href={sold.orderPage} target="_blank" rel="noopener" className={buttonVariants()}>
+            <ExternalLinkIcon />
+            {t(sold.status === "confirmed" ? "showTickets" : "showPayment")}
+          </a>
+          <Link href={ROUTES.adminOrder(sold.id)} className={buttonVariants({ variant: "outline" })}>
+            {t("viewOrder")}
+          </Link>
+          <Button type="button" variant="outline" onClick={startOver}>
+            <PlusIcon />
+            {t("newSale")}
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <form
+      key={round}
+      className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void submit(new FormData(e.currentTarget), false);
+      }}
+    >
+      <div className="space-y-4">
+        {seats ? (
+          <SeatMap
+            layout={seats.layout}
+            locale={locale}
+            fallback={fallback}
+            title={seats.planName}
+            states={seats.states}
+            selected={new Set(picked.keys())}
+            onSeatClick={toggle}
+            pickable={pickable}
+            className="min-h-[24rem]"
+          />
+        ) : (
+          <fieldset className="space-y-3 rounded-xl border p-4">
+            <legend className="px-1 text-sm font-medium">{t("places", { count: placesLeft ?? 0 })}</legend>
+            {typesFor(null).map((ty) => (
+              <div key={ty.id} className="flex items-center justify-between gap-3">
+                <label htmlFor={`places-${ty.id}`} className="text-sm">
+                  {ty.label} <span className="text-muted-foreground">· {euros(priceOf(ty.id, null))}</span>
+                </label>
+                <Input
+                  id={`places-${ty.id}`}
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  max={placesLeft ?? undefined}
+                  value={places[ty.id] ?? 0}
+                  onChange={(e) => setPlaces((now) => ({ ...now, [ty.id]: Math.max(0, Math.floor(Number(e.target.value) || 0)) }))}
+                  className="w-24 text-right"
+                />
+              </div>
+            ))}
+          </fieldset>
+        )}
+      </div>
+
+      <aside className="space-y-5" aria-label={t("panel")}>
+        {seats && (
+          <section className="space-y-2">
+            <h2 className="text-sm font-medium">{picked.size ? t("pickedSeats", { count: picked.size }) : t("pickHint")}</h2>
+            <ul className="space-y-2">
+              {[...picked].map(([key, typeId]) => {
+                const zone = seatInfo.get(key)?.zone ?? null;
+                return (
+                  <li key={key} className="flex items-center gap-2 text-sm">
+                    <span className="min-w-0 flex-1">{seatName(key)}</span>
+                    <NativeSelect
+                      aria-label={t("typeOf", { seat: seatName(key) })}
+                      value={typeId}
+                      onChange={(e) => setPicked((now) => new Map(now).set(key, e.target.value))}
+                    >
+                      {typesFor(zone).map((ty) => (
+                        <option key={ty.id} value={ty.id}>
+                          {ty.label} · {euros(priceOf(ty.id, zone))}
+                        </option>
+                      ))}
+                    </NativeSelect>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        )}
+
+        <FieldGroup>
+          <div className="grid grid-cols-2 gap-3">
+            <Field>
+              <FieldLabel htmlFor="firstName">{t("firstName")}</FieldLabel>
+              <Input id="firstName" name="firstName" required={needsName} maxLength={80} autoComplete="off" />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="lastName">{t("lastName")}</FieldLabel>
+              <Input id="lastName" name="lastName" required={needsName} maxLength={80} autoComplete="off" />
+            </Field>
+          </div>
+          {!needsName && <p className="text-sm text-muted-foreground">{t("nameOptional")}</p>}
+          <Field>
+            <FieldLabel htmlFor="email">{t("email")}</FieldLabel>
+            <Input
+              id="email"
+              name="email"
+              type="email"
+              maxLength={254}
+              autoComplete="off"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+            />
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="phone">{t("phone")}</FieldLabel>
+            <Input id="phone" name="phone" type="tel" maxLength={30} autoComplete="off" />
+          </Field>
+          {locales.length > 1 && (
+            <Field>
+              <FieldLabel htmlFor="locale">{t("language")}</FieldLabel>
+              <NativeSelect id="locale" name="locale" defaultValue={locale}>
+                {locales.map((l) => (
+                  <option key={l} value={l}>
+                    {l.toUpperCase()}
+                  </option>
+                ))}
+              </NativeSelect>
+            </Field>
+          )}
+        </FieldGroup>
+
+        {total > 0 && (
+          <fieldset className="space-y-2">
+            <legend className="mb-2 text-sm font-medium">{t("payment")}</legend>
+            {(["cash", "online"] as const).map((p) => (
+              <label key={p} className="flex items-start gap-2 text-sm">
+                <input
+                  type="radio"
+                  name="payment"
+                  value={p}
+                  checked={payment === p}
+                  onChange={() => setPayment(p)}
+                  className="mt-0.5 size-4"
+                />
+                <span>
+                  {t(`payments.${p}`)}
+                  <span className="block text-muted-foreground">{t(`paymentsHint.${p}`)}</span>
+                </span>
+              </label>
+            ))}
+          </fieldset>
+        )}
+
+        <div className="flex items-center justify-between border-t pt-4 font-semibold">
+          <span>{t("total", { count })}</span>
+          <span className="tabular-nums">{euros(total)}</span>
+        </div>
+
+        {error && (
+          <Alert variant="destructive" role="alert">
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
+        )}
+        {singles ? (
+          <Alert role="alert">
+            <AlertTitle>{t("singlesTitle")}</AlertTitle>
+            <AlertDescription className="space-y-3">
+              <p>{t("singlesBody")}</p>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={pending}
+                onClick={(e) => {
+                  const form = e.currentTarget.closest("form");
+                  if (form?.reportValidity()) void submit(new FormData(form), true);
+                }}
+              >
+                {t("sellAnyway")}
+              </Button>
+            </AlertDescription>
+          </Alert>
+        ) : (
+          <Button type="submit" className="w-full" disabled={pending || count === 0} aria-busy={pending}>
+            {total === 0
+              ? t("sellFree")
+              : payment === "cash"
+                ? t("sellCash", { total: euros(total) })
+                : t("sellApp", { total: euros(total) })}
+          </Button>
+        )}
+      </aside>
+    </form>
+  );
+}

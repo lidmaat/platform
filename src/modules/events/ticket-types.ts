@@ -1,0 +1,184 @@
+import { DomainError } from "@/core/errors";
+import { and, asc, eq, inArray, max, sql } from "drizzle-orm";
+import { recordAudit, recordChange } from "@/modules/audit";
+import type { Actor } from "@/core/audit";
+import { type LocalizedText } from "@/core/text";
+import { type TicketPricing, ticketTypeProblem, type TicketVisibility, type ZonePrices } from "@/core/events";
+import { db, type Reader, type Tx, one } from "@/db";
+import { ticketType, orderLine } from "@/db/schema";
+import { hasOrderLines } from "./sales";
+import { lockEvent, lockTicketType } from "./locks";
+
+// Ticket types of an event ("tarieven", design doc 03 §ticket_type). Rules in src/core/events/ticket-type.ts.
+
+export type TicketType = {
+  id: string;
+  name: LocalizedText;
+  description: LocalizedText;
+  pricing: TicketPricing;
+  priceCents: number | null;
+  /** Per seating zone: another price, or null = not for sale there (src/core/events/ticket-type.ts). */
+  zonePrices: ZonePrices;
+  visibility: TicketVisibility;
+  minPerOrder: number | null;
+  maxPerOrder: number | null;
+  maxPerPerformance: number | null;
+  requiresAttendeeName: boolean;
+};
+
+export type TicketTypeInput = Omit<TicketType, "id" | "zonePrices"> & { zonePrices?: ZonePrices };
+
+type Row = typeof ticketType.$inferSelect;
+
+const toTicketType = (r: Row): TicketType => ({
+  id: r.id,
+  name: r.name,
+  description: r.description,
+  pricing: r.pricing,
+  priceCents: r.priceCents,
+  zonePrices: r.zonePrices,
+  visibility: r.visibility,
+  minPerOrder: r.minPerOrder,
+  maxPerOrder: r.maxPerOrder,
+  maxPerPerformance: r.maxPerPerformance,
+  requiresAttendeeName: r.requiresAttendeeName,
+});
+
+/** Everything but the id: what is stored, compared and recorded. */
+function fieldsOf(t: TicketType): TicketTypeInput {
+  const copy: Partial<TicketType> = { ...t };
+  delete copy.id;
+  return copy as TicketTypeInput;
+}
+
+function check(input: TicketTypeInput) {
+  const problem = ticketTypeProblem(input);
+  if (problem) throw new DomainError(problem);
+}
+
+/** In the order buyers see them. */
+export async function listTicketTypes(eventId: string, q: Reader = db()): Promise<TicketType[]> {
+  const rows = await q
+    .select()
+    .from(ticketType)
+    .where(eq(ticketType.eventId, eventId))
+    .orderBy(asc(ticketType.sortOrder), asc(ticketType.createdAt));
+  return rows.map(toTicketType);
+}
+
+/** The ticket types of several events at once, by event id (each list in order). */
+export async function ticketTypesByEvent(eventIds: readonly string[], q: Reader = db()): Promise<Map<string, TicketType[]>> {
+  const result = new Map<string, TicketType[]>(eventIds.map((id) => [id, []]));
+  if (eventIds.length === 0) return result;
+  const rows = await q
+    .select()
+    .from(ticketType)
+    .where(inArray(ticketType.eventId, [...eventIds]))
+    .orderBy(asc(ticketType.sortOrder), asc(ticketType.createdAt));
+  for (const r of rows) result.get(r.eventId)?.push(toTicketType(r));
+  return result;
+}
+
+const label = (slug: string, name: LocalizedText) => `${slug}: ${Object.values(name).find(Boolean) ?? "?"}`;
+
+/** Added at the end of the list. */
+export async function createTicketType(eventId: string, input: TicketTypeInput, actor: Actor): Promise<TicketType> {
+  check(input);
+  return db().transaction(async (tx) => {
+    const parent = await lockEvent(tx, eventId);
+    const { last } = one(
+      await tx
+        .select({ last: max(ticketType.sortOrder) })
+        .from(ticketType)
+        .where(eq(ticketType.eventId, eventId)),
+    );
+    const row = one(
+      await tx
+        .insert(ticketType)
+        .values({ ...input, eventId, sortOrder: (last ?? -1) + 1 })
+        .returning(),
+    );
+    const created = toTicketType(row);
+    await recordChange(tx, actor, {
+      action: "event.ticket_type_create",
+      entity: { type: "ticket_type", id: row.id, label: label(parent.slug, row.name) },
+      after: fieldsOf(created),
+    });
+    return created;
+  });
+}
+
+/** Changes the given fields; the result must still follow the rules. */
+export async function updateTicketType(id: string, patch: Partial<TicketTypeInput>, actor: Actor): Promise<TicketType> {
+  return db().transaction(async (tx) => {
+    const {
+      ticketType: current,
+      event: { slug },
+    } = await lockTicketType(tx, id);
+    const before = toTicketType(current);
+    const next = { ...before, ...patch };
+    // Switching to free drops the price, also per zone ("not for sale" stays).
+    if (next.pricing === "free") next.priceCents = null;
+    if (next.pricing === "free" && before.pricing !== "free") {
+      next.zonePrices = Object.fromEntries(Object.entries(next.zonePrices).filter(([, price]) => price === null));
+    }
+    check(next);
+    const row = one(await tx.update(ticketType).set(fieldsOf(next)).where(eq(ticketType.id, id)).returning());
+    const updated = toTicketType(row);
+    await recordChange(tx, actor, {
+      action: "event.ticket_type_update",
+      entity: { type: "ticket_type", id: id, label: label(slug, row.name) },
+      before: fieldsOf(before),
+      after: fieldsOf(updated),
+    });
+    return updated;
+  });
+}
+
+/** Only while the event is a draft; later only while nothing is sold. */
+export async function deleteTicketType(id: string, actor: Actor): Promise<void> {
+  await db().transaction(async (tx) => {
+    const {
+      ticketType: current,
+      event: { slug, status },
+    } = await lockTicketType(tx, id);
+    if (status !== "draft") throw new DomainError("event_not_draft");
+    if (await hasOrderLines(tx, eq(orderLine.ticketTypeId, id))) throw new DomainError("event_has_orders");
+    await tx.delete(ticketType).where(eq(ticketType.id, id));
+    await recordChange(tx, actor, {
+      action: "event.ticket_type_delete",
+      entity: { type: "ticket_type", id, label: label(slug, current.name) },
+      before: { name: current.name },
+    });
+  });
+}
+
+/** Puts the event's ticket types in this order. `ids` must be exactly its ticket types. */
+export async function reorderTicketTypes(eventId: string, ids: string[], actor: Actor): Promise<TicketType[]> {
+  await db().transaction(async (tx) => {
+    const parent = await lockEvent(tx, eventId);
+    const rows = await tx.select({ id: ticketType.id }).from(ticketType).where(eq(ticketType.eventId, eventId)).for("update");
+    const current = new Set(rows.map((r) => r.id));
+    if (ids.length !== current.size || new Set(ids).size !== ids.length || !ids.every((i) => current.has(i))) {
+      throw new DomainError("ticket_types_mismatch");
+    }
+    for (const [index, id] of ids.entries()) {
+      await tx
+        .update(ticketType)
+        .set({ sortOrder: index })
+        .where(and(eq(ticketType.id, id), eq(ticketType.eventId, eventId)));
+    }
+    await recordAudit(tx, actor, { action: "event.ticket_type_reorder", entityType: "event", entityId: eventId, entityLabel: parent.slug });
+  });
+  return listTicketTypes(eventId);
+}
+
+/** Copies the ticket types of one event to another (duplicating an event). */
+export async function copyTicketTypes(tx: Tx, fromEventId: string, toEventId: string): Promise<void> {
+  await tx.execute(sql`
+    insert into ${ticketType} (event_id, name, description, pricing, price_cents, zone_prices, visibility, min_per_order,
+      max_per_order, max_per_performance, requires_attendee_name, sort_order)
+    select ${toEventId}, name, description, pricing, price_cents, zone_prices, visibility, min_per_order,
+      max_per_order, max_per_performance, requires_attendee_name, sort_order
+    from ${ticketType} where event_id = ${fromEventId}`);
+}

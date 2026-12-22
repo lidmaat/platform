@@ -1,0 +1,208 @@
+import { zonedParts } from "./time";
+import { MAX_PRICE_CENTS } from "./money";
+
+// Events and performances (design doc 03 §event, §performance, design doc 05 §2).
+
+export const EVENT_STATUSES = ["draft", "published", "closed", "archived"] as const;
+export type EventStatus = (typeof EVENT_STATUSES)[number];
+
+/** public = listed; unlisted = only with the link; private = not visible to buyers. */
+export const EVENT_VISIBILITIES = ["public", "unlisted", "private"] as const;
+export type EventVisibility = (typeof EVENT_VISIBILITIES)[number];
+
+/** Only `cancelled` is stored; on sale / sold out / closed are derived (design doc 08, 2026-11-14). */
+export const PERFORMANCE_STATUSES = ["scheduled", "cancelled"] as const;
+
+export type PerformanceStatus = (typeof PERFORMANCE_STATUSES)[number];
+
+/**
+ * How long after its start a performance still counts as running: the scanner, the box office and the
+ * dashboard still offer it (late arrivals, a long show). One value, so they never disagree.
+ */
+export const LIVE_WINDOW_MS = 6 * 3600_000;
+
+/** A seat at one performance: free, in someone's basket (M2), sold (M2), or not for sale. */
+export const SEAT_STATUSES = ["available", "held", "sold", "blocked"] as const;
+export type SeatStatus = (typeof SEAT_STATUSES)[number];
+
+/** Every status except `available`: the seats that are not free. */
+export const NOT_FREE_SEAT_STATUSES = SEAT_STATUSES.filter((s) => s !== "available");
+
+export type EventSettings = {
+  /** "No single seats" (design doc 05 §4); on unless the event turns it off. */
+  preventSingleSeats?: boolean;
+};
+
+/** URL part of a performance: its start on the organization's clocks, `2027-03-14-2000`. */
+export function performanceSlug(startsAt: Date, timeZone: string): string {
+  const { day, time } = zonedParts(startsAt, timeZone);
+  return `${day}-${time.replace(":", "")}`;
+}
+
+export type PerformanceTimes = { startsAt: Date; endsAt: Date | null; doorsOpenAt: Date | null };
+
+/** What is wrong with the times of a performance, or null. */
+export function performanceTimesError(t: PerformanceTimes): "ends_before_start" | "doors_after_start" | null {
+  if (t.endsAt && t.endsAt <= t.startsAt) return "ends_before_start";
+  if (t.doorsOpenAt && t.doorsOpenAt > t.startsAt) return "doors_after_start";
+  return null;
+}
+
+// Ticket types ("tarieven") of an event (design doc 03 §ticket_type): adult, child, free ticket...
+
+export const TICKET_PRICINGS = ["fixed", "free"] as const;
+export type TicketPricing = (typeof TICKET_PRICINGS)[number];
+
+/** public = buyers choose it; box_office_only = only staff can sell it (free tickets, ...). */
+export const TICKET_VISIBILITIES = ["public", "box_office_only"] as const;
+export type TicketVisibility = (typeof TICKET_VISIBILITIES)[number];
+
+/**
+ * Exceptions per seating zone, by zone key: another price (cents, incl. VAT),
+ * or null = not for sale in that zone. A zone not listed has the ticket type's own price.
+ * Free ticket types can only be "not for sale" somewhere. The same for all performances.
+ */
+export type ZonePrices = Record<string, number | null>;
+
+/** At most this many zone exceptions per ticket type (a plan has at most 50 zones). */
+export const MAX_ZONE_PRICES = 100;
+
+export type TicketTypeRules = {
+  pricing: TicketPricing;
+  priceCents: number | null;
+  minPerOrder: number | null;
+  maxPerOrder: number | null;
+  maxPerPerformance: number | null;
+  zonePrices?: ZonePrices;
+};
+
+export type TicketTypeProblem = "price_required" | "price_not_allowed" | "price_too_high" | "min_above_max" | "zone_price_invalid";
+
+/** What is wrong with a ticket type, or null. */
+export function ticketTypeProblem(t: TicketTypeRules): TicketTypeProblem | null {
+  if (t.pricing === "fixed" && (t.priceCents === null || t.priceCents < 1)) return "price_required";
+  if (t.pricing === "free" && t.priceCents !== null) return "price_not_allowed";
+  if (t.priceCents !== null && t.priceCents > MAX_PRICE_CENTS) return "price_too_high";
+  if (t.minPerOrder !== null && t.maxPerOrder !== null && t.minPerOrder > t.maxPerOrder) return "min_above_max";
+  const zones = Object.values(t.zonePrices ?? {});
+  if (zones.length > MAX_ZONE_PRICES) return "zone_price_invalid";
+  for (const price of zones) {
+    if (price === null) continue;
+    if (t.pricing === "free" || !Number.isInteger(price) || price < 1 || price > MAX_PRICE_CENTS) return "zone_price_invalid";
+  }
+  return null;
+}
+
+/**
+ * What a ticket type costs on a seat in `zone` (null = a seat without zone, or free seating):
+ * its price in cents (null for free), or "unavailable" when it is not for sale there.
+ */
+export function priceInZone(t: Pick<TicketTypeRules, "priceCents" | "zonePrices">, zone: string | null): number | null | "unavailable" {
+  if (zone === null || !t.zonePrices || !(zone in t.zonePrices)) return t.priceCents;
+  return t.zonePrices[zone] ?? "unavailable";
+}
+
+// Publishing an event (design doc 05 §7): a checklist first, then status
+// changes along a fixed set of transitions.
+
+export type PublishInput = {
+  performances: {
+    id: string;
+    status: "scheduled" | "cancelled";
+    capacity: number | null;
+    startsAt: Date;
+    /** Numbered seats: the chosen plan, and whether it can be used (no issues, or already frozen). */
+    seatingPlanId?: string | null;
+    seatingPlanReady?: boolean;
+    /** Frozen, and the plan was saved since: it still sells the older copy. */
+    seatingPlanOutdated?: boolean;
+  }[];
+  ticketTypes: { visibility: "public" | "box_office_only"; priceCents?: number | null; zonePrices?: ZonePrices }[];
+  /** The seating zones with seats in the performances' plans. */
+  zones?: { key: string }[];
+  hasDescription: boolean;
+  hasImage: boolean;
+  hasSeason: boolean;
+  /** An online payment method is switched on and complete (Settings, Payments). */
+  hasPaymentMethod: boolean;
+};
+
+/** Blocking: publishing is refused. */
+export const PUBLISH_PROBLEMS = [
+  "no_performances",
+  "performance_without_places",
+  "seating_plan_not_ready",
+  "no_ticket_types",
+  "no_payment_method",
+] as const;
+export type PublishProblem = (typeof PUBLISH_PROBLEMS)[number];
+/** Worth a look, but the organization may have its reasons. */
+export const PUBLISH_WARNINGS = [
+  "no_public_ticket_type",
+  "zone_not_for_sale",
+  "performance_in_past",
+  "seating_plan_outdated",
+  "no_description",
+  "no_image",
+  "no_season",
+] as const;
+export type PublishWarning = (typeof PUBLISH_WARNINGS)[number];
+
+export type PublishCheck = {
+  problems: { code: PublishProblem; performanceId?: string }[];
+  warnings: { code: PublishWarning; performanceId?: string; zoneKey?: string }[];
+};
+
+/** A public ticket type that costs money somewhere: its own price, or in one of its zones. */
+const isPaidOnline = (t: PublishInput["ticketTypes"][number]) =>
+  t.visibility === "public" && ((t.priceCents ?? 0) > 0 || Object.values(t.zonePrices ?? {}).some((p) => (p ?? 0) > 0));
+
+export function checkPublish(input: PublishInput, now: Date): PublishCheck {
+  const problems: PublishCheck["problems"] = [];
+  const warnings: PublishCheck["warnings"] = [];
+  const scheduled = input.performances.filter((p) => p.status === "scheduled");
+
+  if (scheduled.length === 0) problems.push({ code: "no_performances" });
+  // Places: free seating, a seating plan, or both.
+  for (const p of scheduled)
+    if (!p.capacity && !p.seatingPlanId) problems.push({ code: "performance_without_places", performanceId: p.id });
+  for (const p of scheduled)
+    if (p.seatingPlanId && p.seatingPlanReady === false) problems.push({ code: "seating_plan_not_ready", performanceId: p.id });
+  for (const p of scheduled) if (p.startsAt < now) warnings.push({ code: "performance_in_past", performanceId: p.id });
+  // E.g. published again after editing the plan: the copy stays until the seats are renewed.
+  for (const p of scheduled) if (p.seatingPlanOutdated) warnings.push({ code: "seating_plan_outdated", performanceId: p.id });
+
+  // Buyers cannot pay for a ticket with a price when no payment method is set up. Free events need none.
+  if (!input.hasPaymentMethod && input.ticketTypes.some(isPaidOnline)) problems.push({ code: "no_payment_method" });
+  if (input.ticketTypes.length === 0) problems.push({ code: "no_ticket_types" });
+  else if (!input.ticketTypes.some((t) => t.visibility === "public")) warnings.push({ code: "no_public_ticket_type" });
+  else {
+    // Seats in a zone where every public ticket type is "not for sale" cannot be bought online.
+    const publicTypes = input.ticketTypes.filter((t) => t.visibility === "public");
+    for (const zone of input.zones ?? []) {
+      const unavailable = (t: (typeof publicTypes)[number]) =>
+        priceInZone({ priceCents: t.priceCents ?? null, zonePrices: t.zonePrices }, zone.key) === "unavailable";
+      if (publicTypes.every(unavailable)) warnings.push({ code: "zone_not_for_sale", zoneKey: zone.key });
+    }
+  }
+
+  if (!input.hasDescription) warnings.push({ code: "no_description" });
+  if (!input.hasImage) warnings.push({ code: "no_image" });
+  if (!input.hasSeason) warnings.push({ code: "no_season" });
+  return { problems, warnings };
+}
+
+/**
+ * Allowed status changes. Back to draft only while there are no orders or baskets
+ * (checked by `changeEventStatus`).
+ */
+const TRANSITIONS: Record<EventStatus, readonly EventStatus[]> = {
+  draft: ["published"],
+  published: ["closed", "draft", "archived"],
+  closed: ["published", "draft", "archived"],
+  archived: ["closed"],
+};
+
+export function canTransition(from: EventStatus, to: EventStatus): boolean {
+  return TRANSITIONS[from].includes(to);
+}

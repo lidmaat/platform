@@ -1,0 +1,22 @@
+# Install scripts that may run (pnpm 10+ blocks the rest): @swc/core and @parcel/watcher
+# download their native binary, esbuild too; the others are optional or not needed.
+allowBuilds:
+  "@parcel/watcher": true
+  "@swc/core": true
+  cpu-features: false
+  esbuild: true
+  protobufjs: false
+  sharp: false
+  ssh2: false
+  unrs-resolver: false
+# No minimumReleaseAge: it would fail a frozen install on a security update that is hours
+# old. Dependabot waits a week for other updates (.github/dependabot.yml).
+# Refuses a package whose publishing trust dropped compared with an earlier version.
+trustPolicy: no-downgrade
+# eslint-config-next depends on this one; its publisher changed, the version is checked.
+trustPolicyExclude:
+  - eslint-import-resolver-typescript@3.10.1
+# drizzle-kit pulls in an old esbuild (a dev server that answers any website); the current
+# one does the same job for its config loader.
+overrides:
+  "@esbuild-kit/core-utils>esbuild": ^0.28.2

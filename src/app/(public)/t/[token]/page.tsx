@@ -1,0 +1,167 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { connection } from "next/server";
+import { renderSVG } from "uqr";
+import { getFormatter, getLocale, getTranslations } from "next-intl/server";
+import { OrderLive } from "@/components/public/order-live";
+import { PayButton } from "@/components/public/pay-button";
+import { buttonVariants } from "@/components/ui/button";
+import { ROUTES } from "@/core/constants";
+import { DEFAULT_LOCALE, isLocale } from "@/core/locale";
+import { resolveText } from "@/core/text";
+import { cn } from "@/lib/utils";
+import { findOrder, TOKEN_PATTERN } from "@/modules/orders";
+import { getLocaleSettings } from "@/modules/organization/request";
+
+// The buyer's order (design doc 05 §3, step 7), by its secret. Whoever has the link sees it, so it is
+// kept out of search engines and sends no referrer to the sites it links to. While the order waits
+// for payment the page follows it live.
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("public.order");
+  return { title: t("metaTitle"), robots: { index: false, follow: false }, referrer: "no-referrer" };
+}
+
+// Made here from the signed text, as an image: nothing in it can run, and the QR code is there without script.
+const qrImage = (text: string) => `data:image/svg+xml;utf8,${encodeURIComponent(renderSVG(text, { border: 1 }))}`;
+
+export default async function OrderPage({ params }: PageProps<"/t/[token]">) {
+  await connection();
+  const { token } = await params;
+  const order = TOKEN_PATTERN.test(token) ? await findOrder(token) : null;
+  if (!order) notFound();
+  const [t, tMap, localeName, format, { fallback, timeZone }] = await Promise.all([
+    getTranslations("public.order"),
+    getTranslations("seatMap"),
+    getLocale(),
+    getFormatter(),
+    getLocaleSettings(),
+  ]);
+  const locale = isLocale(localeName) ? localeName : DEFAULT_LOCALE;
+  const name = (text: Parameters<typeof resolveText>[0]) => resolveText(text, locale, fallback);
+  const when = (startsAt: Date) => format.dateTime(startsAt, { dateStyle: "full", timeStyle: "short", timeZone });
+  const euros = (cents: number) => (cents === 0 ? t("free") : format.number(cents / 100, { style: "currency", currency: "EUR" }));
+  const seatName = (seat: NonNullable<(typeof order.lines)[number]["seat"]>) =>
+    seat.groupKind === "table" ? tMap("tableSeat", { seat: seat.label }) : tMap("rowSeat", { row: seat.groupLabel, seat: seat.label });
+  // The deadline the buyer sees is the payment's own end, not the (longer) hold of the seats behind it.
+  const payDeadline = order.payment?.expiresAt ?? order.expiresAt;
+  const status = {
+    // The deadline is a time of day: an order waits for its payment only minutes.
+    pending_payment: payDeadline
+      ? t("pendingPaymentUntil", { time: format.dateTime(payDeadline, { timeStyle: "short", timeZone }) })
+      : t("pendingPayment"),
+    confirmed: t("confirmed"),
+    expired: t("expired"),
+    cancelled: t("cancelled"),
+    cart: "",
+  }[order.status];
+  const eventSlug = order.lines[0]?.eventSlug;
+  const paymentProblem = (
+    { failed: t("paymentFailed"), cancelled: t("paymentCancelled"), expired: t("paymentExpired") } as Partial<Record<string, string>>
+  )[order.payment?.status ?? ""];
+  // Only a payment that is still running counts as active: one whose time is over is not offered again.
+  const now = new Date();
+  const livePayment =
+    order.payment && order.payment.status === "pending" && order.payment.expiresAt && order.payment.expiresAt > now
+      ? { checkoutUrl: order.payment.checkoutUrl, qrPayload: order.payment.qrPayload }
+      : null;
+
+  return (
+    <>
+      {order.status === "pending_payment" && <OrderLive token={token} />}
+      <div className="max-w-2xl space-y-6">
+        <header className="space-y-1">
+          <h1 className="text-3xl font-bold text-brand-dark">{t("title", { number: order.number })}</h1>
+          <p className="text-muted-foreground">{t("orderedBy", { name: order.buyerName, email: order.buyerEmail })}</p>
+        </header>
+        <div role="status" className="space-y-3 rounded-xl border bg-card p-4">
+          <p>{status}</p>
+          {/* A box office sale may have no address. */}
+          {order.status === "confirmed" && order.buyerEmail && (
+            <p className="text-sm text-muted-foreground">{t("mailed", { email: order.buyerEmail })}</p>
+          )}
+          {(order.status === "expired" || order.status === "cancelled") && eventSlug && (
+            <Link href={ROUTES.publicEvent(eventSlug)} className={buttonVariants({ variant: "outline" })}>
+              {t("backToEvent")}
+            </Link>
+          )}
+        </div>
+
+        {order.status === "pending_payment" && (
+          <div className="space-y-3">
+            {paymentProblem && (
+              <p role="alert" className="rounded-xl border border-destructive/40 bg-card p-4 text-sm">
+                {paymentProblem}
+              </p>
+            )}
+            <PayButton key={`${order.payment?.status}:${order.payment?.checkoutUrl}`} token={token} live={livePayment} />
+          </div>
+        )}
+
+        {order.lines.length > 0 && (
+          <ul className="divide-y rounded-xl border bg-card text-sm">
+            {order.lines.map((l, i) => (
+              <li key={i} className="flex justify-between gap-3 p-3">
+                <span>
+                  {name(l.eventTitle)}
+                  <span className="block text-muted-foreground">{when(l.startsAt)}</span>
+                  <span className="block text-muted-foreground">
+                    {l.seat ? seatName(l.seat) : `${l.quantity} ×`}
+                    {" · "}
+                    {name(l.ticketTypeName)}
+                  </span>
+                </span>
+                <span>{euros(l.totalCents)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        {order.status !== "expired" && (
+          <p className="flex justify-between font-semibold">
+            <span>{t("total")}</span>
+            <span>{euros(order.totalCents)}</span>
+          </p>
+        )}
+
+        {order.tickets.length > 0 && (
+          <section aria-labelledby="tickets" className="space-y-3">
+            <h2 id="tickets" className="text-xl font-semibold">
+              {t("tickets")}
+            </h2>
+            <a href={ROUTES.orderTicketsPdf(token)} className={buttonVariants({ variant: "outline" })}>
+              {t("downloadPdf")}
+            </a>
+            <ul className="grid gap-3 sm:grid-cols-2">
+              {order.tickets.map((ticket) => (
+                <li
+                  key={ticket.code}
+                  className={cn("space-y-1 rounded-xl border bg-card p-4 text-sm", !ticket.valid && "text-muted-foreground")}
+                >
+                  {ticket.valid ? (
+                    // eslint-disable-next-line @next/next/no-img-element -- a data: URL, nothing to optimize
+                    <img
+                      src={qrImage(ticket.qr)}
+                      alt={t("ticketQr")}
+                      width={160}
+                      height={160}
+                      className="mx-auto mb-2 size-40 rounded bg-white"
+                    />
+                  ) : (
+                    <p className="font-semibold text-destructive">{t("ticketCancelled")}</p>
+                  )}
+                  <p className="font-semibold">{name(ticket.eventTitle)}</p>
+                  <p>{when(ticket.startsAt)}</p>
+                  <p>
+                    {ticket.seat ? `${seatName(ticket.seat)} · ` : ""}
+                    {name(ticket.ticketTypeName)}
+                  </p>
+                  <p className="font-mono text-xs text-muted-foreground">{t("code", { code: ticket.code })}</p>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+      </div>
+    </>
+  );
+}

@@ -1,0 +1,45 @@
+import { Hono } from "hono";
+import { describe, expect, it, vi } from "vitest";
+
+// The error page falls back to the default language when the organization cannot be read.
+vi.mock("@/modules/organization", () => ({ getOrganization: async () => null }));
+
+const { handleErrors } = await import("./app");
+
+function api() {
+  const app = new Hono();
+  handleErrors(app);
+  app.get("/db-down", () => {
+    // What drizzle/pg throw when the connection is lost: the driver's error in `cause`, with its SQLSTATE.
+    const cause = Object.assign(new Error("connection terminated"), { code: "08006" });
+    throw new Error("query failed", { cause });
+  });
+  app.get("/db-restarting", () => {
+    const cause = Object.assign(new Error("the database system is shutting down"), { code: "57P01" });
+    throw new Error("query failed", { cause });
+  });
+  app.get("/pool-timeout", () => {
+    const cause = new Error("timeout exceeded when trying to connect");
+    throw new Error("query failed", { cause });
+  });
+  app.get("/other", () => {
+    throw new Error("some bug");
+  });
+  return app;
+}
+
+describe("handleErrors maps database connection loss to 503", () => {
+  it.each(["/db-down", "/db-restarting", "/pool-timeout"])("%s answers 503 database_unavailable", async (path) => {
+    const res = await api().request(path);
+    expect(res.status).toBe(503);
+    const body = await res.json();
+    expect(body.code).toBe("database_unavailable");
+  });
+
+  it("other errors stay 500 internal_error", async () => {
+    const res = await api().request("/other");
+    expect(res.status).toBe(500);
+    const body = await res.json();
+    expect(body.code).toBe("internal_error");
+  });
+});

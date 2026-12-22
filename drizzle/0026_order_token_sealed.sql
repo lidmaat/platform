@@ -1,0 +1,1 @@
+ALTER TABLE "order" ADD COLUMN "access_token_sealed" text;

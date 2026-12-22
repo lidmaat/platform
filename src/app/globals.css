@@ -1,0 +1,187 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+/* Dark mode is not designed yet (design doc 06 §2). Without this line Tailwind would apply the
+   dark: utilities of the shadcn components whenever the system is dark, half a theme. */
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  /* The floating bar over the public pages (e.g. the basket summary on a phone). */
+  --shadow-lift: 0 -4px 12px rgb(0 0 0 / 0.06);
+  --font-sans: var(--font-plex-sans);
+  --font-mono: var(--font-plex-mono);
+  --font-heading: var(--font-bricolage);
+  --color-brand: var(--brand);
+  --color-brand-dark: var(--brand-dark);
+  --color-brand-tint: var(--brand-tint);
+  --color-brand-accent: var(--brand-accent);
+  --color-backdrop: var(--backdrop);
+  --color-backdrop-foreground: var(--backdrop-foreground);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+/* Lidmaat brand "Petrol" (design doc 06). Every text/background pair used here
+   meets WCAG AA. Public pages override --brand* with the organization's color (brandPalette in
+   src/core/organization.ts, set by src/components/public/public-shell.tsx). */
+:root {
+  --brand: #0e5a66;
+  --brand-dark: #0a414a;
+  --brand-tint: #ddedf0;
+  --brand-accent: #d08a2c;
+  --ink: #1c1f24;
+  --ink-muted: #5f6670;
+  --ground: #faf8f3;
+  --surface: #ffffff;
+  --line: #e3ded3;
+  /* Behind images being cropped, and to preview a logo meant for dark backgrounds. */
+  --backdrop: #1c1f24;
+  --backdrop-foreground: #c9c4b8;
+
+  /* Signal colours: the same everywhere, independent of the brand. */
+  --success: #15803d;
+  --success-soft: #dcfce7;
+  --warning: #b45309;
+  --warning-soft: #fef3c7;
+  --danger: #b91c1c;
+  --danger-soft: #fee2e2;
+
+  /* shadcn/ui tokens */
+  --background: var(--ground);
+  --foreground: var(--ink);
+  --card: var(--surface);
+  --card-foreground: var(--ink);
+  --popover: var(--surface);
+  --popover-foreground: var(--ink);
+  --primary: var(--brand);
+  --primary-foreground: #ffffff;
+  --secondary: var(--brand-tint);
+  --secondary-foreground: var(--brand-dark);
+  --muted: #f2efe8;
+  --muted-foreground: var(--ink-muted);
+  --accent: var(--brand-tint);
+  --accent-foreground: var(--brand-dark);
+  --destructive: var(--danger);
+  --border: var(--line);
+  /* Field borders: at least 3:1 against ground, surface and muted (WCAG 1.4.11). */
+  --input: #8a8375;
+  --ring: var(--brand);
+  --radius: 0.625rem;
+  /* Light sidebar: a shade darker than the page, petrol only for the active item. */
+  --sidebar: #f3f0e9;
+  --sidebar-foreground: var(--ink);
+  --sidebar-primary: var(--brand);
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: var(--brand-tint);
+  --sidebar-accent-foreground: var(--brand-dark);
+  --sidebar-border: var(--line);
+  --sidebar-ring: var(--brand);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  /* Native controls have no ring of their own: a solid outline, which has enough contrast on the
+     page background (the 50% one of the rule above has not), WCAG 1.4.11 and 2.4.7. */
+  :is(input[type="checkbox"], input[type="radio"], input[type="color"], select, summary):focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  html {
+    @apply font-sans;
+  }
+  h1,
+  h2,
+  h3 {
+    @apply font-heading tracking-tight text-balance;
+  }
+}
+
+/* Less motion when the system asks for it (WCAG 2.3.3): dialogs, sheets and menus appear without
+   zooming or sliding, skeletons stop pulsing. A spinner keeps turning: it is the sign that something
+   is still busy, and it does not move across the screen. */
+@media (prefers-reduced-motion: reduce) {
+  *:not(.animate-spin),
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Rich text (event descriptions): the same look in the editor and on public pages.
+   A utility, so Tailwind emits it whenever `rich-text` appears in the code. */
+@utility rich-text {
+  @apply space-y-3 leading-relaxed;
+  & h2 {
+    @apply pt-2 text-xl font-semibold;
+  }
+  & h3 {
+    @apply pt-1 text-lg font-semibold;
+  }
+  & ul {
+    @apply list-disc space-y-1 pl-6;
+  }
+  & ol {
+    @apply list-decimal space-y-1 pl-6;
+  }
+  & blockquote {
+    @apply border-l-4 border-brand/40 pl-4 italic text-muted-foreground;
+  }
+  & a {
+    @apply text-brand underline underline-offset-2;
+  }
+  & hr {
+    @apply my-6 border-border;
+  }
+  & img {
+    @apply h-auto max-w-full rounded-md;
+  }
+  & img.ProseMirror-selectednode {
+    @apply ring-2 ring-ring;
+  }
+}

@@ -1,0 +1,4 @@
+ALTER TABLE "order" DROP CONSTRAINT "order_buyer_after_cart";--> statement-breakpoint
+ALTER TABLE "payment" ADD COLUMN "received_by_user_id" uuid;--> statement-breakpoint
+ALTER TABLE "payment" ADD CONSTRAINT "payment_received_by_user_id_user_id_fk" FOREIGN KEY ("received_by_user_id") REFERENCES "public"."user"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "order" ADD CONSTRAINT "order_buyer_after_cart" CHECK ("order"."status" in ('cart', 'expired') or ("order"."buyer_first_name" is not null and "order"."buyer_last_name" is not null and ("order"."buyer_email" is not null or "order"."channel" <> 'online')));

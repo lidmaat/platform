@@ -1,0 +1,136 @@
+"use client";
+
+import { useCallback, useState } from "react";
+import { useLocale } from "next-intl";
+import { type Problem } from "@/core/errors";
+import { resolveText } from "@/core/text";
+import { apiRequest, settle } from "@/lib/api-client";
+import { formatSeat, formatTicketType } from "./format";
+import { hasTicket, type ScanCounts, type ScanSearchHit } from "./scan-core";
+import { type ScanSession } from "./use-scan-session";
+
+// The tickets of the scanned ticket's order in the scan mode (scan-mode.tsx), to let the others in at the door.
+
+type ScanResult = NonNullable<ScanSession["scanResult"]>;
+
+export type GroupMember = {
+  ticketId: string;
+  name: string;
+  ticketType: string;
+  seat: string | null;
+  /** When it was let in (ISO), null while not. */
+  checkedInAt: string | null;
+  /** The code to send to POST /scan; null for the scanned ticket itself. */
+  code: string | null;
+  /** The ticket that was just scanned. */
+  current: boolean;
+  /** Cancelled tickets stay in the list but can't be let in. */
+  cancelled: boolean;
+};
+
+export type OrderGroup = {
+  members: GroupMember[];
+  /** Valid tickets of the order that are not in yet. */
+  pending: GroupMember[];
+  checkedInCount: number;
+  /** The counter as the last check-in of the group gave it, else null (use the session's). */
+  counts: ScanCounts | null;
+  busy: boolean;
+  error: Problem | null;
+  /** Lets the given members in, one POST /scan each (the same as scanning them). */
+  checkIn: (members: GroupMember[]) => Promise<void>;
+};
+
+type LocalGroupState = {
+  sequence: number;
+  checked: Record<string, string>;
+  counts: ScanCounts | null;
+  busy: boolean;
+  error: Problem | null;
+};
+
+/**
+ * The tickets of the scanned ticket's order, with what was let in from this screen. The local part belongs to one
+ * result (its `sequence`): a new scan starts from the server's answer again.
+ */
+export function useOrderGroup(result: ScanResult | null, related: ScanSearchHit[], performanceId: string | null): OrderGroup {
+  const locale = useLocale();
+  const [local, setLocal] = useState<LocalGroupState>({ sequence: -1, checked: {}, counts: null, busy: false, error: null });
+  const sequence = result?.sequence ?? -1;
+  const mine = local.sequence === sequence ? local : { sequence, checked: {}, counts: null, busy: false, error: null };
+
+  const members: GroupMember[] = [];
+  const outcome = result?.outcome;
+  if (outcome && hasTicket(outcome) && outcome.ticket) {
+    const { ticket } = outcome;
+    const scannedIn = outcome.result === "ok" ? outcome.checkedInAt : outcome.result === "duplicate" ? outcome.firstCheckedIn.at : null;
+    members.push({
+      ticketId: ticket.ticketId,
+      name: ticket.attendeeName,
+      ticketType: formatTicketType(ticket.ticketTypeName, locale),
+      seat: ticket.seat ? formatSeat(ticket.seat) : null,
+      checkedInAt: scannedIn,
+      code: null,
+      current: true,
+      cancelled: outcome.result === "cancelled",
+    });
+    // Only this order: the search matches order numbers that merely contain the text too.
+    for (const hit of related) {
+      if (hit.orderNumber !== ticket.orderNumber || hit.ticketId === ticket.ticketId) continue;
+      members.push({
+        ticketId: hit.ticketId,
+        name: hit.attendeeName,
+        ticketType: resolveText(hit.ticketTypeName, locale, locale),
+        seat: hit.seat ? formatSeat(hit.seat) : null,
+        checkedInAt: mine.checked[hit.ticketId] ?? (hit.checkedInAt ? String(hit.checkedInAt) : null),
+        code: hit.code,
+        current: false,
+        cancelled: hit.status !== "valid",
+      });
+    }
+  }
+  // Only when the scanned ticket itself may go in does the rest of its order make sense to let in.
+  const canLetOthersIn = outcome?.result === "ok" || outcome?.result === "duplicate";
+  const pending = canLetOthersIn ? members.filter((m) => !m.current && !m.cancelled && m.checkedInAt === null) : [];
+
+  const checkIn = useCallback(
+    async (toLetIn: GroupMember[]) => {
+      if (!performanceId) return;
+      setLocal((prev) => ({ ...(prev.sequence === sequence ? prev : { sequence, checked: {}, counts: null }), busy: true, error: null }));
+      for (const member of toLetIn) {
+        if (!member.code) continue;
+        const code = member.code;
+        const answer = await settle(() =>
+          apiRequest("POST", "/scan", { body: { code, performanceId, scannedAt: new Date().toISOString() } }),
+        );
+        if (!answer.ok) {
+          setLocal((prev) => (prev.sequence === sequence ? { ...prev, busy: false, error: answer.problem } : prev));
+          return;
+        }
+        const o = answer.data;
+        const at = o.result === "ok" ? o.checkedInAt : o.result === "duplicate" ? o.firstCheckedIn.at : null;
+        setLocal((prev) =>
+          prev.sequence === sequence
+            ? {
+                ...prev,
+                checked: at ? { ...prev.checked, [member.ticketId]: at } : prev.checked,
+                counts: hasTicket(o) && o.counts ? o.counts : prev.counts,
+              }
+            : prev,
+        );
+      }
+      setLocal((prev) => (prev.sequence === sequence ? { ...prev, busy: false } : prev));
+    },
+    [performanceId, sequence],
+  );
+
+  return {
+    members,
+    pending,
+    checkedInCount: members.filter((m) => m.checkedInAt !== null).length,
+    counts: mine.counts,
+    busy: mine.busy,
+    error: mine.error,
+    checkIn,
+  };
+}

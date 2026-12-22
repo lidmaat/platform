@@ -1,0 +1,168 @@
+import { and, eq, inArray, ne } from "drizzle-orm";
+import { NOT_FREE_SEAT_STATUSES, priceInZone, type SeatStatus } from "@/core/events";
+import { type SeatStateSnapshot } from "@/core/live-seats";
+import { createSingleFlight } from "@/core/single-flight";
+import { ticketLimit } from "@/core/orders";
+import { type LocalizedText } from "@/core/text";
+import { db } from "@/db";
+import { processState } from "@/server/process-state";
+import { performance, performanceSeat, seat } from "@/db/schema";
+import { type Layout, seatsPerZone } from "@/seating/layout";
+import { detail } from "./events";
+import { frozenLayout } from "./frozen-layout";
+import { liveStatus, standingOfPerformance } from "./places";
+import { findPublicPerformanceId, type PublicPerformance, toPublic, visibleEventRow } from "./public";
+
+// One performance as a buyer sees it (design doc 05 §3, step 3): its frozen seating plan with the
+// state of every seat, and what each ticket type costs in each zone.
+
+/** What a ticket type costs in a zone, in cents: null = free, "unavailable" = not for sale there. */
+export type ZonePrice = number | null | "unavailable";
+
+export type PublicTicketType = {
+  id: string;
+  name: LocalizedText;
+  description: LocalizedText;
+  priceCents: number | null;
+  /** The most of this type in one order, when it has its own limit. */
+  maxPerOrder: number | null;
+};
+
+export type PublicZone = {
+  key: string;
+  name: LocalizedText;
+  color: string;
+  seatCount: number;
+  /** Per ticket type of the page, in the same order. */
+  prices: ZonePrice[];
+};
+
+export type PublicPerformancePage = {
+  event: { slug: string; title: LocalizedText };
+  performance: PublicPerformance;
+  /** The ticket types buyers can choose (not the box-office-only ones). */
+  ticketTypes: PublicTicketType[];
+  /** Numbered seats: the plan as it was frozen, and the state of every seat that is not free (blocked ones included, without why). */
+  plan: { layout: Layout; states: Record<string, SeatStatus>; preventSingleSeats: boolean } | null;
+  zones: PublicZone[];
+  /** Places without a seat that can be bought (free seating), null when there are none. */
+  freePlaces: number | null;
+  /** The most tickets one order may hold. */
+  ticketLimit: number;
+  /** Free seating: what a ticket type costs, in the same order as `ticketTypes`. */
+  freePrices: (number | null)[];
+};
+
+/**
+ * A performance still to come, by the event's and its own slug. An earlier event slug gives
+ * `{ redirect }` (to the same page of the current slug); an unknown or hidden one gives null.
+ */
+export async function findPublicPerformance(
+  eventSlugOrOld: string,
+  performanceSlug: string,
+  now = new Date(),
+): Promise<PublicPerformancePage | { redirect: string } | null> {
+  const row = await visibleEventRow(eventSlugOrOld);
+  if (!row) return null;
+  if ("redirect" in row) return { redirect: row.redirect };
+
+  const full = await detail(row);
+  const view = await toPublic(row, now, db(), full, performanceSlug);
+  const found = view.performances.find((p) => p.slug === performanceSlug);
+  // Past dates are shown on the event page, but there is nothing to order on them.
+  if (!found || found.startsAt <= now) return null;
+
+  const ticketTypes = full.ticketTypes.filter((t) => t.visibility === "public");
+  const [stored] = await db()
+    .select({ capacity: performance.capacity, versionId: performance.seatingPlanVersionId })
+    .from(performance)
+    .where(eq(performance.id, found.id));
+
+  let plan: PublicPerformancePage["plan"] = null;
+  let zones: PublicZone[] = [];
+  if (stored?.versionId) {
+    const [layout, seats] = await Promise.all([
+      frozenLayout(db(), stored.versionId),
+      // Only the seats that are not free (a missing seat is free): when a sale opens that is next to
+      // nothing, and the page carries it for every buyer.
+      db()
+        .select({ key: seat.seatKey, status: liveStatus(now) })
+        .from(performanceSeat)
+        .innerJoin(seat, eq(seat.id, performanceSeat.seatId))
+        .where(
+          and(
+            eq(performanceSeat.performanceId, found.id),
+            inArray(performanceSeat.status, NOT_FREE_SEAT_STATUSES),
+            ne(liveStatus(now), "available"),
+          ),
+        ),
+    ]);
+    if (layout) {
+      const counts = seatsPerZone(layout);
+      plan = {
+        layout,
+        states: Object.fromEntries(seats.map((s) => [s.key, s.status])),
+        preventSingleSeats: row.settings.preventSingleSeats !== false,
+      };
+      zones = layout.zones
+        .filter((z) => (counts.get(z.key) ?? 0) > 0)
+        .map((z) => ({
+          key: z.key,
+          name: z.name,
+          color: z.color,
+          seatCount: counts.get(z.key)!,
+          prices: ticketTypes.map((t) => priceInZone(t, z.key)),
+        }));
+    }
+  }
+
+  return {
+    event: { slug: view.slug, title: view.title },
+    performance: found,
+    ticketTypes: ticketTypes.map((t) => ({
+      id: t.id,
+      name: t.name,
+      description: t.description,
+      priceCents: t.priceCents,
+      maxPerOrder: t.maxPerOrder,
+    })),
+    ticketLimit: ticketLimit(row.maxTicketsPerOrder),
+    plan,
+    zones,
+    freePlaces: stored?.capacity == null || stored.versionId ? null : (await standingOfPerformance(db(), found.id, now)).freePlaces,
+    freePrices: ticketTypes.map((t) => t.priceCents),
+  };
+}
+
+// Every browser on the page asks for this when its stream (re)connects: at the start of a sale, or all
+// at once after the connection to Postgres came back. Asked together, it is read once.
+const snapshots = processState("events.seat-state", () => createSingleFlight<SeatStateSnapshot | null>());
+
+/**
+ * The seats of a performance that are not free, and how it stands: what the map needs on
+ * (re)connecting to the live updates. Null when there is no such performance for buyers.
+ */
+export function seatStateSnapshot(eventSlug: string, performanceSlug: string, now = new Date()): Promise<SeatStateSnapshot | null> {
+  return snapshots.run(`${eventSlug}/${performanceSlug}`, () => readSeatState(eventSlug, performanceSlug, now));
+}
+
+async function readSeatState(eventSlug: string, performanceSlug: string, now: Date): Promise<SeatStateSnapshot | null> {
+  const id = await findPublicPerformanceId(eventSlug, performanceSlug);
+  if (!id) return null;
+  const live = liveStatus(now);
+  const [rows, { availability, freePlaces }] = await Promise.all([
+    db()
+      .select({ key: seat.seatKey, status: live })
+      .from(performanceSeat)
+      .innerJoin(seat, eq(seat.id, performanceSeat.seatId))
+      // The stored status too: a seat that is free in it is free live as well, and (performance, status)
+      // is an index. A list, because Postgres can use `in` for an index and `<>` not.
+      .where(and(eq(performanceSeat.performanceId, id), inArray(performanceSeat.status, NOT_FREE_SEAT_STATUSES), ne(live, "available"))),
+    standingOfPerformance(db(), id, now),
+  ]);
+  return {
+    unavailable: Object.fromEntries(rows.map((r) => [r.key, r.status as Exclude<SeatStatus, "available">])),
+    availability,
+    freePlaces,
+  };
+}

@@ -1,0 +1,83 @@
+import { expect, expectNoViolations, test } from "./helpers";
+
+// Milestone 5 at the door (design doc 12 M5.5): two seats sold at the box office, then found by the buyer's name in the scan
+// mode of the scan page: the first let in (green), the second with "let the rest in", then the first again (orange,
+// already in). The browser here has no camera, so this is also the path for a phone without one; the QR path sends the
+// same request with `qr` instead of `code`.
+// Builds on e2e/m1.spec.ts (the published event Pinokkio on a seating plan), which runs before it.
+
+test.describe.configure({ mode: "serial" });
+
+const year = new Date().getFullYear() + 1;
+const SELL = `/dashboard/tickets/events/pinokkio/${year}-03-14-2000/sell`;
+const BUYER = { first: "Mila", last: "Verstraeten" };
+
+test("two seats sold at the box office", async ({ page }) => {
+  await page.goto(SELL);
+  await page.getByRole("button", { name: /^Rij A, stoel 1,/ }).click();
+  await page.getByRole("button", { name: /^Rij A, stoel 2,/ }).click();
+  await page.getByLabel("Voornaam").fill(BUYER.first);
+  await page.getByLabel("Naam", { exact: true }).fill(BUYER.last);
+  await page.getByRole("button", { name: /cash ontvangen/ }).click();
+  await expect(page.getByText(/Bestelling .* verkocht/)).toBeVisible();
+});
+
+test("a ticket found by name at the door: let in with the rest of its order, then already in", async ({ page }) => {
+  await page.goto("/dashboard/tickets/scan");
+  await expect(page.getByText(/Pinokkio/).first()).toBeVisible();
+  await page.getByRole("button", { name: "Scanmodus starten" }).click();
+  const mode = page.getByRole("region", { name: "Scanmodus" });
+  // No camera in this browser: the screen says where to go instead.
+  await expect(mode.getByText("Zoek het ticket met de zoekknop bovenaan: op naam, bestelnummer of ticketcode.")).toBeVisible();
+
+  /** Opens the search over the scan mode and types `q`; returns the search dialog. */
+  const find = async (q: string) => {
+    await mode.getByRole("button", { name: "Ticket zoeken" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("searchbox", { name: "Of zoek een ticket" }).fill(q);
+    return dialog;
+  };
+
+  let dialog = await find(BUYER.last);
+  await expect(dialog.getByRole("status").filter({ hasText: "2 tickets gevonden" })).toBeVisible();
+  await dialog
+    .getByRole("button", { name: new RegExp(BUYER.last) })
+    .first()
+    .click();
+  await expect(mode.getByRole("heading", { name: "Mag binnen" })).toBeVisible();
+  // The result screens carry meaning by colour: axe checks the contrast of green and orange too.
+  await expectNoViolations(page);
+
+  // The other ticket of the order is listed, and the button at the bottom lets it in too.
+  await expect(mode.getByText("1 van 2 binnen")).toBeVisible();
+  await mode.getByRole("button", { name: "1 ander ticket ook binnenlaten" }).click();
+  await expect(mode.getByText("2 van 2 binnen")).toBeVisible();
+  await mode.getByRole("button", { name: "Volgende" }).click();
+  await expect(mode.getByRole("heading", { name: "Klaar om te scannen" })).toBeVisible();
+
+  // The same ticket again: both show as in, and scanning one says so (orange, with when and by whom).
+  dialog = await find(BUYER.last);
+  const scanned = dialog.getByRole("button", { name: new RegExp(`${BUYER.last}.*binnen`) });
+  await expect(scanned).toHaveCount(2);
+  await scanned.first().click();
+  await expect(mode.getByRole("heading", { name: "Al binnen" })).toBeVisible();
+  await expect(mode.getByText(/Eerste scan om/)).toBeVisible();
+  // The search dialog fades out first: axe would otherwise measure the contrast mid-animation.
+  await expect(dialog).toBeHidden();
+  await expectNoViolations(page);
+
+  // A typed code that is no ticket: nothing found, nothing scanned.
+  dialog = await find("geen-ticket-xyz");
+  await expect(dialog.getByRole("status").filter({ hasText: "Geen resultaten gevonden" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+
+  // Leaving takes holding Stop: a tap does nothing.
+  const stop = mode.getByRole("button", { name: "Stoppen" });
+  await stop.click();
+  await expect(mode).toBeVisible();
+  await stop.hover();
+  await page.mouse.down();
+  await expect(mode).toBeHidden();
+  await page.mouse.up();
+});

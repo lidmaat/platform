@@ -1,0 +1,2 @@
+CREATE UNIQUE INDEX "refund_provider_refund_unique" ON "refund" USING btree ("provider_refund_id") WHERE "refund"."provider_refund_id" is not null;--> statement-breakpoint
+CREATE INDEX "refund_pending_idx" ON "refund" USING btree ("created_at") WHERE "refund"."status" = 'pending';

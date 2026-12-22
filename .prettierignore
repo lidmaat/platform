@@ -1,0 +1,15 @@
+# Generated
+src/api/openapi-types.ts
+docs/api/
+drizzle/
+pnpm-lock.yaml
+.next/
+dist/
+coverage/
+test-results/
+playwright-report/
+next-env.d.ts
+
+# Prose and tables, written by hand
+*.md
+docs/

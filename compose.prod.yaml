@@ -1,0 +1,293 @@
+# Self-hosting example: Lidmaat + PostgreSQL behind Caddy (automatic HTTPS).
+#   1. Next to this file: Caddyfile and docker/postgres-init/ from the repository.
+#   2. cp .env.example .env and fill in at least DOMAIN, APP_URL, LIDMAAT_VERSION,
+#      BETTER_AUTH_SECRET, POSTGRES_PASSWORD, LIDMAAT_DB_PASSWORD, SMTP_URL and MAIL_FROM.
+#   3. docker compose -f compose.prod.yaml up -d
+#   4. docker compose -f compose.prod.yaml logs app  → setup code, then open https://DOMAIN/setup
+# Backups: the service "backup" below writes the database and the uploaded files to ./backups
+# every day (README.md: "Backups, restoring and upgrading"). Copy that folder off this machine.
+# Background jobs (mail, ticket PDFs, expiring baskets) run in the separate "worker" service below, so
+# drawing the tickets of a confirmation mail never holds up a checkout. To run them inside the app
+# container instead, set WORKER_MODE=inline in .env and remove the worker service.
+# Migrations run automatically when the app starts and only go forward: upgrade by changing
+# LIDMAAT_VERSION (read the release notes first, back up first), not by pulling a moving tag.
+# One app container only: rate limits and live connections are kept in its memory (a second web
+# process refuses to start, see README "Self-hosting").
+# Image versions are pinned; Dependabot (.github/dependabot.yml) proposes updates.
+# Container logs rotate: without this, json-file grows until the disk is full.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+# What the app and the worker both read. No env_file: .env also holds the PostgreSQL superuser
+# password, which the containers must not see.
+x-app-environment: &app-environment
+  APP_URL: ${APP_URL:?set APP_URL in .env}
+  BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?set BETTER_AUTH_SECRET in .env}
+  BETTER_AUTH_SECRET_PREVIOUS: ${BETTER_AUTH_SECRET_PREVIOUS:-}
+  SMTP_URL: ${SMTP_URL:?set SMTP_URL in .env}
+  MAIL_FROM: ${MAIL_FROM:?set MAIL_FROM in .env}
+  SETUP_TOKEN: ${SETUP_TOKEN:-}
+  API_DOCS: ${API_DOCS:-}
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+  DATABASE_URL: postgres://lidmaat:${LIDMAAT_DB_PASSWORD}@postgres:5432/lidmaat
+  # Only Caddy reaches the app, over the edge network below: trust Caddy's own address (and only
+  # that) for X-Forwarded-For, not the range: its gateway is where Docker's proxy hands over clients
+  # it cannot pass on as themselves. Change these, the network and the Caddyfile together if the subnet clashes.
+  TRUSTED_PROXIES: 172.31.250.2
+
+services:
+  postgres:
+    image: postgres:18.7@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+    restart: unless-stopped
+    logging: *logging
+    # Only what the entrypoint needs to set up its data folder and switch to the postgres user.
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      # The superuser, for administration only. The app uses the role "lidmaat", which
+      # docker/postgres-init creates on the first start (it owns only its own database).
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      LIDMAAT_DB_PASSWORD: ${LIDMAAT_DB_PASSWORD:?set LIDMAAT_DB_PASSWORD in .env}
+    volumes:
+      - postgres-data:/var/lib/postgresql
+      - ./docker/postgres-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d lidmaat"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    # Limits for Postgres; raise POSTGRES_MEMORY_LIMIT on a busy instance.
+    mem_limit: ${POSTGRES_MEMORY_LIMIT:-1g}
+    pids_limit: 256
+
+  # Run exactly one `app` replica. Request limits, the seat-hold tracker and the live-update hub keep their
+  # state in the process's memory (design doc 02 §2.13), so a second replica would count and broadcast
+  # separately. Scaling out needs that state moved to the database first.
+  app:
+    image: ghcr.io/kruimol/lidmaat:${LIDMAAT_VERSION:?set LIDMAAT_VERSION in .env, e.g. 0.4.0}
+    restart: unless-stopped
+    logging: *logging
+    # A shutdown waits for running jobs (up to 25 s, src/server/process.ts); Docker's default
+    # of 10 s would kill it first.
+    stop_grace_period: 30s
+    # An init process reaps stray child processes and passes SIGTERM on (the Dockerfile
+    # has the healthcheck; `docker compose ps` shows it).
+    init: true
+    environment:
+      <<: *app-environment
+      # The worker runs as its own service below: the app only serves web requests.
+      WORKER_MODE: ${WORKER_MODE:-off}
+    # Limits for the app; raise APP_MEMORY_LIMIT when many people buy tickets at once.
+    mem_limit: ${APP_MEMORY_LIMIT:-1g}
+    pids_limit: 512
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      # Uploaded files (logos, event images). Back up together with the database.
+      - app-storage:/app/storage
+    networks:
+      default:
+      # A fixed IPv4 address: the app listens on IPv4 only, and the Caddyfile proxies to it.
+      edge:
+        ipv4_address: 172.31.250.3
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # Background jobs (mail with the ticket PDFs, expiring baskets, the payment reconcile), apart from
+  # the web process so a big sale is not held up by PDF rendering. A worker that stops finishing its
+  # minutely job for 5 minutes exits by itself, so "restart" brings it back (src/server/worker-watch.ts).
+  # Its healthcheck reads the heartbeat that job writes (unhealthy after 3 minutes without one), in place
+  # of the image's own, which asks the web server this container does not run. Monitoring from outside:
+  # the app's GET /api/v1/health/worker.
+  worker:
+    image: ghcr.io/kruimol/lidmaat:${LIDMAAT_VERSION:?set LIDMAAT_VERSION in .env, e.g. 0.4.0}
+    restart: unless-stopped
+    logging: *logging
+    command: ["node", "--enable-source-maps", "dist/worker.mjs"]
+    stop_grace_period: 30s
+    init: true
+    environment: *app-environment
+    mem_limit: ${WORKER_MEMORY_LIMIT:-512m}
+    pids_limit: 256
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - app-storage:/app/storage
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "const s = process.getBuiltinModule('fs').statSync('/tmp/lidmaat-worker-heartbeat'); process.exit(Date.now() - s.mtimeMs < 180000 ? 0 : 1)",
+        ]
+      interval: 30s
+      timeout: 5s
+      start_period: 2m
+      retries: 2
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  caddy:
+    image: caddy:2.11@sha256:05d7be1eb161002c57802c6e55758fb833decec4de0ad085a91306d42c7dba41
+    restart: unless-stopped
+    logging: *logging
+    # Only binding ports 80 and 443.
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks:
+      edge:
+        ipv4_address: 172.31.250.2
+    # Caddy is lightweight; bound it so a config mistake cannot exhaust the host.
+    mem_limit: ${CADDY_MEMORY_LIMIT:-128m}
+    pids_limit: 64
+    depends_on:
+      app:
+        condition: service_healthy
+
+  # Once a day (and at start): the database (pg_dump, custom format) and the uploaded files, into
+  # ./backups, kept BACKUP_KEEP_DAYS days (default 14). Restoring: README.md.
+  backup:
+    image: postgres:18.7@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      PGHOST: postgres
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+    volumes:
+      - ./backups:/backups
+      - app-storage:/storage:ro
+    # Root without privileges: writing ./backups, reading the uploads.
+    cap_drop: [ALL]
+    cap_add: [DAC_READ_SEARCH]
+    security_opt: ["no-new-privileges:true"]
+    # pg_dump and tar gzip can use memory; bound the container so a large database
+    # does not take the host down with it.
+    mem_limit: ${BACKUP_MEMORY_LIMIT:-512m}
+    pids_limit: 64
+    command:
+      - sh
+      - -c
+      - |
+        set -eu
+        while true; do
+          # What a run that failed halfway left behind.
+          find /backups -name '*.part' -delete
+          day=$(date +%Y-%m-%d)
+          pg_dump -Fc lidmaat > /backups/lidmaat-$$day.dump.part
+          mv /backups/lidmaat-$$day.dump.part /backups/lidmaat-$$day.dump
+          tar -czf /backups/storage-$$day.tar.gz.part -C /storage .
+          mv /backups/storage-$$day.tar.gz.part /backups/storage-$$day.tar.gz
+          find /backups -name 'lidmaat-*.dump' -mtime +$$BACKUP_KEEP_DAYS -delete
+          find /backups -name 'storage-*.tar.gz' -mtime +$$BACKUP_KEEP_DAYS -delete
+          echo "backup $$day done"
+          sleep 86400
+        done
+    # Unhealthy (docker compose ps) when no database dump is younger than 25 hours: pg_dump fails
+    # (a full disk, a wrong password) and the container restarts over and over.
+    healthcheck:
+      test: ["CMD-SHELL", "find /backups -name 'lidmaat-*.dump' -mmin -1500 | grep -q ."]
+      interval: 10m
+      timeout: 10s
+      start_period: 30m
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # Optional, off by default: copies the backups to S3-compatible storage (made for Backblaze B2 with
+  # Object Lock) every 6 hours. Turn on with COMPOSE_PROFILES=offsite and the OFFSITE_* settings in .env
+  # (README.md: "Off-site backups"). It only ever copies: it never deletes or overwrites remote
+  # objects, so it works with a locked bucket; remote retention is set on the bucket itself.
+  backup-offsite:
+    profiles: [offsite]
+    image: rclone/rclone:1.76.1@sha256:62dae32d3bf7a5d665b6bdb184ae8a154f94a4ef3481de0172d9f25768166134
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      HOME: /tmp
+      RCLONE_CONFIG_OFFSITE_TYPE: s3
+      RCLONE_CONFIG_OFFSITE_PROVIDER: Other
+      RCLONE_CONFIG_OFFSITE_ENDPOINT: ${OFFSITE_ENDPOINT:-}
+      RCLONE_CONFIG_OFFSITE_REGION: ${OFFSITE_REGION:-}
+      RCLONE_CONFIG_OFFSITE_ACCESS_KEY_ID: ${OFFSITE_KEY_ID:-}
+      RCLONE_CONFIG_OFFSITE_SECRET_ACCESS_KEY: ${OFFSITE_APPLICATION_KEY:-}
+      # The key may not be allowed to create buckets; the bucket already exists.
+      RCLONE_S3_NO_CHECK_BUCKET: "true"
+      OFFSITE_BUCKET: ${OFFSITE_BUCKET:-}
+      OFFSITE_PREFIX: ${OFFSITE_PREFIX:-lidmaat}
+    volumes:
+      - ./backups:/backups:ro
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    pids_limit: 64
+    entrypoint:
+      - sh
+      - -c
+      - |
+        set -u
+        : "$${OFFSITE_BUCKET:?set the OFFSITE_* settings in .env}"
+        : "$${RCLONE_CONFIG_OFFSITE_ENDPOINT:?set OFFSITE_ENDPOINT in .env}"
+        : "$${RCLONE_CONFIG_OFFSITE_ACCESS_KEY_ID:?set OFFSITE_KEY_ID in .env}"
+        : "$${RCLONE_CONFIG_OFFSITE_SECRET_ACCESS_KEY:?set OFFSITE_APPLICATION_KEY in .env}"
+        while true; do
+          if rclone copy /backups "offsite:$$OFFSITE_BUCKET/$$OFFSITE_PREFIX" \
+              --include 'lidmaat-*.dump' --include 'storage-*.tar.gz' --stats-one-line -v; then
+            touch /tmp/last-ok
+            echo "offsite copy done"
+          else
+            echo "offsite copy FAILED, retrying in 30 minutes" >&2
+            sleep 1800
+            continue
+          fi
+          sleep 21600
+        done
+    # Unhealthy (docker compose ps) when no copy succeeded in the last 25 hours.
+    healthcheck:
+      test: ["CMD-SHELL", "find /tmp/last-ok -mmin -1500 | grep -q ."]
+      interval: 10m
+      timeout: 10s
+      start_period: 30m
+    depends_on:
+      backup:
+        condition: service_started
+
+networks:
+  # Caddy and the app only; Postgres stays on the default network.
+  edge:
+    # With IPv6 here, Docker (27 or newer) forwards IPv6 visitors to Caddy with their own address.
+    # Without it they all arrive from the gateway and share one rate limit.
+    enable_ipv6: true
+    ipam:
+      config:
+        - subnet: 172.31.250.0/29
+        - subnet: fd4c:6d61:6174::/64
+
+volumes:
+  postgres-data:
+  app-storage:
+  caddy-data:
+  caddy-config:

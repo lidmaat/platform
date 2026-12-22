@@ -1,0 +1,1 @@
+ALTER TABLE "ticket_type" ADD COLUMN "zone_prices" jsonb DEFAULT '{}'::jsonb NOT NULL;

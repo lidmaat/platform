@@ -1,0 +1,87 @@
+import { and, eq, inArray, isNotNull, isNull, lt, notExists, or, sql } from "drizzle-orm";
+import { db } from "@/db";
+import { order, orderLine, payment, performanceSeat } from "@/db/schema";
+
+// How long what never became a sale is kept (design doc 03 §order, AVG: storage limitation). A nightly job
+// runs it. Confirmed and cancelled orders stay: they are the books.
+
+/** A basket that ran out before checkout (no buyer, no number): removed after this many days. */
+export const BASKET_RETENTION_DAYS = 30;
+/** An order that was never paid and ran out: the buyer's details are cleared after this many days. */
+export const UNPAID_ORDER_RETENTION_DAYS = 90;
+
+const BATCH = 1000;
+const daysBefore = (now: Date, days: number) => new Date(now.getTime() - days * 24 * 3600_000);
+
+/**
+ * Removes baskets that ran out before checkout and clears the buyer's details of orders that were never paid.
+ * An order with a payment that came in (paid, flagged for a person to settle) keeps its details: someone pays it back.
+ */
+export async function pruneOldOrders(now = new Date()): Promise<{ removed: number; anonymised: number }> {
+  let removed = 0;
+  for (;;) {
+    const ids = (
+      await db()
+        .select({ id: order.id })
+        .from(order)
+        .where(
+          and(
+            eq(order.status, "expired"),
+            isNull(order.number),
+            lt(order.expiresAt, daysBefore(now, BASKET_RETENTION_DAYS)),
+            notExists(
+              db()
+                .select({ one: sql`1` })
+                .from(payment)
+                .where(eq(payment.orderId, order.id)),
+            ),
+            notExists(
+              db()
+                .select({ one: sql`1` })
+                .from(orderLine)
+                .where(eq(orderLine.orderId, order.id)),
+            ),
+            notExists(
+              db()
+                .select({ one: sql`1` })
+                .from(performanceSeat)
+                .where(eq(performanceSeat.orderId, order.id)),
+            ),
+          ),
+        )
+        .limit(BATCH)
+    ).map((r) => r.id);
+    if (ids.length === 0) break;
+    await db().delete(order).where(inArray(order.id, ids));
+    removed += ids.length;
+    if (ids.length < BATCH) break;
+  }
+
+  const anonymised = await db()
+    .update(order)
+    .set({
+      buyerFirstName: null,
+      buyerLastName: null,
+      buyerEmail: null,
+      buyerPhone: null,
+      answers: {},
+      internalNote: null,
+      accessTokenSealed: null,
+    })
+    .where(
+      and(
+        eq(order.status, "expired"),
+        isNotNull(order.number),
+        lt(order.expiresAt, daysBefore(now, UNPAID_ORDER_RETENTION_DAYS)),
+        or(isNotNull(order.buyerFirstName), isNotNull(order.buyerLastName), isNotNull(order.buyerEmail), isNotNull(order.buyerPhone)),
+        notExists(
+          db()
+            .select({ one: sql`1` })
+            .from(payment)
+            .where(and(eq(payment.orderId, order.id), eq(payment.status, "paid"))),
+        ),
+      ),
+    )
+    .returning({ id: order.id });
+  return { removed, anonymised: anonymised.length };
+}

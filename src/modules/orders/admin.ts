@@ -1,0 +1,469 @@
+import { and, asc, count, desc, eq, ilike, inArray, ne, or, sql } from "drizzle-orm";
+import { containsPattern } from "@/core/text";
+import type { Actor } from "@/core/audit";
+import { ROUTES } from "@/core/constants";
+import { DomainError } from "@/core/errors";
+import { type Locale } from "@/core/locale";
+import { type OrderChannel, type OrderStatus, type TicketStatus } from "@/core/orders";
+import { type PaymentProvider, type PaymentStatus, REFUND_ATTENTION_AFTER_MS } from "@/core/payments";
+import { type LocalizedText } from "@/core/text";
+import { db, lockRow, type Tx } from "@/db";
+import { event, order, orderLine, payment, performance, performanceSeat, seat, ticket, ticketType } from "@/db/schema";
+import { announcePlaces, announceSeatChanges } from "@/modules/events/live-seats";
+import { providerById } from "@/modules/payments/registry";
+import { recordChange } from "@/modules/audit";
+import { listOrderMails, type MailRow, originalOrderMail } from "@/modules/mail/log";
+import { queueEmail } from "@/modules/mail/send";
+import { mailConfirmation } from "./confirm";
+import { announceOrder } from "./live";
+import { unsealOrNull } from "@/server/seal";
+import { addRefund, listRefunds, type OrderRefundResult, refundOrderViaProvider, refundState, type RefundView } from "./refunds";
+import { ORDER_TOKEN_PURPOSE } from "./token";
+
+// Orders as staff see and handle them (design doc 05 §5, page /dashboard/tickets/orders): finding one, reading it,
+// cancelling it, a note, and sending its tickets again. Buyers never come here (see ./view.ts).
+
+export const ORDER_PAGE_SIZE = 50;
+
+export type OrderFilters = {
+  /** Part of the number, the buyer's name or e-mail address. */
+  q?: string;
+  status?: Exclude<OrderStatus, "cart">;
+  /** Only orders with a payment that needs a person (paid after the order ran out). */
+  attention?: boolean;
+  /** Only orders for this event. */
+  eventId?: string;
+};
+
+export type OrderRow = {
+  id: string;
+  number: string;
+  status: OrderStatus;
+  channel: OrderChannel;
+  buyerName: string;
+  buyerEmail: string;
+  totalCents: number;
+  createdAt: Date;
+  /** Null for an order that ran out: its lines are gone. */
+  eventTitle: LocalizedText | null;
+  needsAttention: boolean;
+};
+
+// Written out with its own aliases: drizzle leaves the table name off a column in a query on one table, which would
+// make "id" ambiguous inside the subqueries.
+const needsAttention = sql`${payment.providerData}->>'needsAttention' = 'true'`;
+// An order needs a person for a payment that came in after it ran out, or for a refund through the provider that the
+// provider has not answered about for a while (refundNeedsAttention in src/core/payments.ts, the same rule in SQL).
+const ATTENTION = sql<boolean>`(exists (select 1 from payment p where p.order_id = "order"."id" and p.provider_data->>'needsAttention' = 'true')
+  or exists (select 1 from refund r join payment p on p.id = r.payment_id where p.order_id = "order"."id"
+    and r.status = 'pending' and r.mode = 'api'
+    and coalesce(r.checked_at, r.created_at) < now() - interval '${sql.raw(String(REFUND_ATTENTION_AFTER_MS / 1000))} seconds'))`;
+
+/** Newest first. Baskets that were never ordered do not show, nor orders that ran out unpaid unless `status` asks for them. */
+export async function listOrders(filters: OrderFilters, page: number): Promise<{ orders: OrderRow[]; total: number }> {
+  const q = filters.q?.trim();
+  const where = and(
+    ne(order.status, "cart"),
+    // An order that ran out unpaid is no sale: only shown when asked for by its status, or when money came in after all.
+    filters.status ? eq(order.status, filters.status) : or(ne(order.status, "expired"), ATTENTION),
+    filters.attention ? ATTENTION : undefined,
+    filters.eventId
+      ? sql`exists (select 1 from order_line ol join performance p on p.id = ol.performance_id where ol.order_id = "order"."id" and p.event_id = ${filters.eventId})`
+      : undefined,
+    q
+      ? or(
+          ilike(order.number, containsPattern(q)),
+          ilike(order.buyerEmail, containsPattern(q)),
+          ilike(sql`${order.buyerFirstName} || ' ' || ${order.buyerLastName}`, containsPattern(q)),
+        )
+      : undefined,
+  );
+  const [rows, [total]] = await Promise.all([
+    db()
+      .select({
+        id: order.id,
+        number: order.number,
+        status: order.status,
+        channel: order.channel,
+        first: order.buyerFirstName,
+        last: order.buyerLastName,
+        email: order.buyerEmail,
+        totalCents: order.totalCents,
+        createdAt: order.createdAt,
+        eventTitle: sql<LocalizedText | null>`(
+          select e.title from order_line ol
+          join performance p on p.id = ol.performance_id
+          join event e on e.id = p.event_id
+          where ol.order_id = "order"."id" order by ol.created_at, ol.id limit 1)`,
+        attention: ATTENTION,
+      })
+      .from(order)
+      .where(where)
+      .orderBy(desc(order.createdAt), desc(order.id))
+      .limit(ORDER_PAGE_SIZE)
+      .offset((page - 1) * ORDER_PAGE_SIZE),
+    db().select({ n: count() }).from(order).where(where),
+  ]);
+  return {
+    total: total?.n ?? 0,
+    orders: rows.map((r) => ({
+      id: r.id,
+      number: r.number ?? "",
+      status: r.status,
+      channel: r.channel,
+      buyerName: `${r.first ?? ""} ${r.last ?? ""}`.trim(),
+      buyerEmail: r.email ?? "",
+      totalCents: r.totalCents,
+      createdAt: r.createdAt,
+      eventTitle: r.eventTitle,
+      needsAttention: r.attention,
+    })),
+  };
+}
+
+type Seat = { groupKind: string; groupLabel: string; label: string } | null;
+
+export type OrderDetail = {
+  id: string;
+  number: string;
+  status: OrderStatus;
+  channel: OrderChannel;
+  locale: Locale;
+  buyer: { firstName: string; lastName: string; email: string; phone: string | null };
+  totalCents: number;
+  createdAt: Date;
+  confirmedAt: Date | null;
+  cancelledAt: Date | null;
+  /** Until when an order that waits for payment holds its seats. */
+  expiresAt: Date | null;
+  internalNote: string | null;
+  /** The buyer's own page (tickets, PDF, paying), for staff to open; null for an order from before its secret was kept. */
+  buyerPage: string | null;
+  lines: {
+    id: string;
+    eventTitle: LocalizedText;
+    eventSlug: string;
+    startsAt: Date;
+    ticketTypeName: LocalizedText;
+    quantity: number;
+    seat: Seat;
+    unitPriceCents: number;
+    totalCents: number;
+  }[];
+  tickets: {
+    id: string;
+    status: TicketStatus;
+    ticketTypeName: LocalizedText;
+    seat: Seat;
+    checkedInAt: Date | null;
+    /** What the ticket cost: its share of its order line. */
+    priceCents: number;
+  }[];
+  payments: {
+    id: string;
+    provider: PaymentProvider;
+    status: PaymentStatus;
+    amountCents: number;
+    createdAt: Date;
+    paidAt: Date | null;
+    needsAttention: boolean;
+    refundedCents: number;
+    /** How much a person can still record as paid back (see refundableCents in src/core/payments.ts). */
+    refundableCents: number;
+    refunds: RefundView[];
+    /** Whether this payment's provider can pay back through its own API (refundViaProvider). */
+    providerRefunds: boolean;
+  }[];
+  mails: MailRow[];
+};
+
+const seatOf = (s: { groupKind: string | null; groupLabel: string | null; label: string | null }): Seat =>
+  s.groupKind ? { groupKind: s.groupKind, groupLabel: s.groupLabel!, label: s.label! } : null;
+
+/** The buyer's secret, for a link to their page; null when there is none or it cannot be opened (another secret). */
+const buyerToken = (sealed: string | null): string | null => (sealed ? (unsealOrNull(sealed, ORDER_TOKEN_PURPOSE) as string | null) : null);
+
+/**
+ * One order for the staff. `buyerPage` holds the order's secret (its tickets and QR codes): only with
+ * `withBuyerPage` (staff who may create orders, and so hand tickets out anyway); else null.
+ */
+export async function getOrderDetail(id: string, options: { withBuyerPage: boolean }): Promise<OrderDetail | null> {
+  const [row] = await db().select().from(order).where(eq(order.id, id));
+  if (!row || row.status === "cart" || !row.number) return null;
+  const token = options.withBuyerPage ? buyerToken(row.accessTokenSealed) : null;
+  const [lines, tickets, payments] = await Promise.all([
+    db()
+      .select({
+        id: orderLine.id,
+        eventTitle: event.title,
+        eventSlug: event.slug,
+        startsAt: performance.startsAt,
+        ticketTypeName: ticketType.name,
+        quantity: orderLine.quantity,
+        groupKind: seat.groupKind,
+        groupLabel: seat.groupLabel,
+        label: seat.label,
+        unitPriceCents: orderLine.unitPriceCents,
+        totalCents: orderLine.totalCents,
+      })
+      .from(orderLine)
+      .innerJoin(performance, eq(performance.id, orderLine.performanceId))
+      .innerJoin(event, eq(event.id, performance.eventId))
+      .innerJoin(ticketType, eq(ticketType.id, orderLine.ticketTypeId))
+      .leftJoin(seat, eq(seat.id, orderLine.seatId))
+      .where(and(eq(orderLine.orderId, id), eq(orderLine.kind, "ticket")))
+      .orderBy(asc(performance.startsAt), asc(orderLine.createdAt), asc(orderLine.id)),
+    db()
+      .select({
+        id: ticket.id,
+        status: ticket.status,
+        ticketTypeName: ticketType.name,
+        groupKind: seat.groupKind,
+        groupLabel: seat.groupLabel,
+        label: seat.label,
+        checkedInAt: ticket.firstCheckedInAt,
+        lineTotalCents: orderLine.totalCents,
+        lineQuantity: orderLine.quantity,
+      })
+      .from(ticket)
+      .innerJoin(orderLine, eq(orderLine.id, ticket.orderLineId))
+      .innerJoin(ticketType, eq(ticketType.id, ticket.ticketTypeId))
+      .leftJoin(seat, eq(seat.id, ticket.seatId))
+      .where(eq(orderLine.orderId, id))
+      .orderBy(asc(ticket.createdAt), asc(ticket.id)),
+    db().select().from(payment).where(eq(payment.orderId, id)).orderBy(desc(payment.createdAt)),
+  ]);
+  const [money, refunds, mails] = await Promise.all([refundState(db(), id), listRefunds(payments.map((p) => p.id)), listOrderMails(id)]);
+  return {
+    id: row.id,
+    number: row.number,
+    status: row.status,
+    channel: row.channel,
+    locale: row.locale,
+    buyer: { firstName: row.buyerFirstName ?? "", lastName: row.buyerLastName ?? "", email: row.buyerEmail ?? "", phone: row.buyerPhone },
+    totalCents: row.totalCents,
+    createdAt: row.createdAt,
+    confirmedAt: row.confirmedAt,
+    cancelledAt: row.cancelledAt,
+    expiresAt: row.expiresAt,
+    internalNote: row.internalNote,
+    buyerPage: token ? ROUTES.order(token) : null,
+    lines: lines.map((l) => ({ ...l, seat: seatOf(l) })),
+    tickets: tickets.map(({ lineTotalCents, lineQuantity, ...t }) => ({
+      ...t,
+      seat: seatOf(t),
+      priceCents: Math.round(lineTotalCents / lineQuantity),
+    })),
+    payments: payments.map((p) => ({
+      id: p.id,
+      provider: p.provider,
+      status: p.status,
+      amountCents: p.amountCents,
+      createdAt: p.createdAt,
+      paidAt: p.paidAt,
+      needsAttention: p.providerData.needsAttention === true,
+      ...money.get(p.id)!,
+      refunds: refunds.get(p.id) ?? [],
+      providerRefunds: providerById(p.provider)?.refund != null,
+    })),
+    mails,
+  };
+}
+
+/** How many orders wait for a person (paid after they ran out): for a mark on the menu and the overview. */
+export async function countNeedingAttention(): Promise<number> {
+  const [row] = await db().select({ n: count() }).from(order).where(ATTENTION);
+  return row?.n ?? 0;
+}
+
+const live = ["open", "pending"] as const;
+
+export type CancelInput = {
+  /** Valid tickets of a confirmed order to cancel; the others stay valid. Left out (or all of them): the whole order. */
+  ticketIds?: string[];
+  /**
+   * Money paid back for this. By default it was paid back outside Lidmaat and is only recorded (see addRefund). With
+   * `viaProvider` Lidmaat pays it back through the payment provider once the cancelling is done (refundOrderViaProvider);
+   * `"all"` is then everything that can go back after the cancelling.
+   */
+  refund?: { amountCents: number | "all"; reason?: string | null; viaProvider?: boolean };
+  /** Why, for the buyer's mail. */
+  because?: "performance_cancelled";
+};
+
+/**
+ * Cancels an order that is confirmed or waits for payment, or some of the tickets of a confirmed order. Cancelled
+ * tickets stop being valid and their seats or places are free again; the buyer is told. Cancelling the whole order also
+ * gives up a payment still open. Money is only recorded as paid back when `refund` says so: a person pays it back.
+ */
+export async function cancelOrder(orderId: string, input: CancelInput, actor: Actor, now = new Date()): Promise<OrderRefundResult | null> {
+  // What goes back through the provider, known inside the transaction (after the cancelling): see below.
+  let viaProviderCents = 0;
+  await db().transaction(async (tx) => {
+    const row = await lockRow(tx, order, orderId, "order_not_found");
+    if (row.status !== "confirmed" && row.status !== "pending_payment") throw new DomainError("order_not_cancellable");
+
+    const valid = await tx
+      .select({ id: ticket.id, performanceId: ticket.performanceId, seatId: ticket.seatId })
+      .from(ticket)
+      .innerJoin(orderLine, eq(orderLine.id, ticket.orderLineId))
+      .where(and(eq(orderLine.orderId, orderId), eq(ticket.status, "valid")))
+      .for("update", { of: ticket });
+    const wanted = input.ticketIds ? new Set(input.ticketIds) : null;
+    const chosen = wanted ? valid.filter((t) => wanted.has(t.id)) : valid;
+    if (wanted && (wanted.size === 0 || chosen.length !== wanted.size)) throw new DomainError("ticket_not_cancellable");
+    const whole = chosen.length === valid.length;
+
+    // The seats to give back: all of the order's, or those of the chosen tickets.
+    const seatsOfChosen = chosen.filter((t) => t.seatId).map((t) => sql`(${t.performanceId}::uuid, ${t.seatId}::uuid)`);
+    const seatFilter = and(
+      eq(performanceSeat.orderId, orderId),
+      inArray(performanceSeat.status, ["held", "sold"]),
+      whole
+        ? undefined
+        : seatsOfChosen.length
+          ? sql`(${performanceSeat.performanceId}, ${performanceSeat.seatId}) in (${sql.join(seatsOfChosen, sql`, `)})`
+          : sql`false`,
+    );
+    const freed = await tx
+      .select({ performanceId: performanceSeat.performanceId, key: seat.seatKey })
+      .from(performanceSeat)
+      .innerJoin(seat, eq(seat.id, performanceSeat.seatId))
+      .where(seatFilter);
+    await tx.update(performanceSeat).set({ status: "available", orderId: null, holdExpiresAt: null }).where(seatFilter);
+    if (chosen.length > 0) {
+      await tx
+        .update(ticket)
+        .set({ status: "cancelled" })
+        .where(
+          inArray(
+            ticket.id,
+            chosen.map((t) => t.id),
+          ),
+        );
+    }
+    if (whole) {
+      await tx
+        .update(payment)
+        .set({ status: "cancelled" })
+        .where(and(eq(payment.orderId, orderId), inArray(payment.status, [...live])));
+      await tx.update(order).set({ status: "cancelled", cancelledAt: now, expiresAt: null }).where(eq(order.id, orderId));
+    }
+
+    // Whoever is looking at the seat map or the order page sees it at once; places have no seat to name.
+    const byPerformance = Map.groupBy(freed, (f) => f.performanceId);
+    for (const [performanceId, seats] of [...byPerformance].sort(([a], [b]) => a.localeCompare(b))) {
+      await announceSeatChanges(tx, performanceId, Object.fromEntries(seats.map((f) => [f.key, "available" as const])), now);
+    }
+    const performances = whole
+      ? (
+          await tx
+            .selectDistinct({ performanceId: orderLine.performanceId })
+            .from(orderLine)
+            .where(and(eq(orderLine.orderId, orderId), eq(orderLine.kind, "ticket")))
+        ).map((p) => p.performanceId!)
+      : [...new Set(chosen.map((t) => t.performanceId))];
+    for (const performanceId of performances.sort()) await announcePlaces(tx, performanceId, now);
+    await announceOrder(tx, orderId, whole ? "cancelled" : row.status);
+
+    if (input.refund?.viaProvider) {
+      // Refused here, before the cancelling is committed: not after it, when the money cannot be paid back anymore.
+      const most = [...(await refundState(tx, orderId)).values()].reduce((sum, m) => sum + m.refundableCents, 0);
+      if (input.refund.amountCents !== "all" && input.refund.amountCents > most)
+        throw new DomainError("refund_too_high", [{ path: "amountCents", message: String(most) }]);
+      viaProviderCents = input.refund.amountCents === "all" ? most : input.refund.amountCents;
+    } else if (input.refund && input.refund.amountCents !== "all")
+      await addRefund(tx, orderId, { ...input.refund, amountCents: input.refund.amountCents }, actor);
+    const refundCents = input.refund?.viaProvider
+      ? viaProviderCents || undefined
+      : typeof input.refund?.amountCents === "number"
+        ? input.refund.amountCents
+        : undefined;
+    if (row.buyerEmail && row.buyerFirstName && row.number) {
+      const mail = { to: row.buyerEmail, locale: row.locale, orderId };
+      const data = {
+        firstName: row.buyerFirstName,
+        number: row.number,
+        refundCents,
+        ...(input.refund?.viaProvider && refundCents ? { refundSoon: true } : {}),
+        ...(input.because ? { performanceCancelled: true } : {}),
+      };
+      if (whole) await queueEmail({ ...mail, template: "orderCancelled", data }, tx);
+      else {
+        const token = buyerToken(row.accessTokenSealed) ?? undefined;
+        await queueEmail({ ...mail, template: "ticketsCancelled", data: { ...data, count: chosen.length, token } }, tx);
+      }
+    }
+    await recordChange(
+      tx,
+      actor,
+      whole
+        ? {
+            action: "order.cancel",
+            entity: { type: "order", id: orderId, label: row.number },
+            extra: { status: { from: row.status, to: "cancelled" } },
+          }
+        : {
+            action: "order.tickets_cancel",
+            entity: { type: "order", id: orderId, label: row.number },
+            extra: { validTickets: { from: valid.length, to: valid.length - chosen.length } },
+          },
+    );
+  });
+  if (!input.refund?.viaProvider || viaProviderCents <= 0) return null;
+  return refundOrderViaProvider(orderId, viaProviderCents, input.refund.reason?.trim() || null, actor);
+}
+
+/** The staff's own note on an order (never shown to the buyer); empty removes it. */
+export async function setOrderNote(orderId: string, note: string | null, actor: Actor): Promise<void> {
+  const next = note?.trim() || null;
+  await db().transaction(async (tx) => {
+    const row = await lockRow(tx, order, orderId, "order_not_found");
+    await tx.update(order).set({ internalNote: next }).where(eq(order.id, orderId));
+    await recordChange(tx, actor, {
+      action: "order.note_update",
+      entity: { type: "order", id: orderId, label: row.number },
+      before: { note: row.internalNote },
+      after: { note: next },
+    });
+  });
+}
+
+/** A person looked at the payments that came in after the order ran out and settled them: they stop being flagged. */
+export async function resolveAttention(orderId: string, actor: Actor): Promise<void> {
+  await db().transaction(async (tx) => {
+    const row = await lockRow(tx, order, orderId, "order_not_found");
+    const done = await tx
+      .update(payment)
+      .set({ providerData: sql`${payment.providerData} || '{"needsAttention": false}'::jsonb` })
+      .where(and(eq(payment.orderId, orderId), needsAttention))
+      .returning({ id: payment.id });
+    if (done.length === 0) return;
+    await recordChange(tx, actor, {
+      action: "order.attention_resolve",
+      entity: { type: "order", id: orderId, label: row.number },
+      extra: { attention: { from: true, to: false } },
+    });
+  });
+}
+
+/**
+ * Sends the confirmation (with the tickets) again, to the buyer or to `to` (they gave a wrong address). The mail log keeps
+ * who did it and which mail it repeats. Returns the mail's log id.
+ */
+export async function resendConfirmation(orderId: string, actor: Actor, to?: string): Promise<string> {
+  return db().transaction(async (tx: Tx) => {
+    const row = await lockRow(tx, order, orderId, "order_not_found");
+    if (row.status !== "confirmed") throw new DomainError("order_not_confirmed");
+    const resentFromId = (await originalOrderMail(orderId, "orderConfirmed", tx)) ?? undefined;
+    const logId = await mailConfirmation(tx, orderId, { to, sentByUserId: actor.userId, resentFromId });
+    if (!logId) throw new DomainError("mail_unavailable");
+    // The tickets went out again, maybe to another address: who did that belongs in the log.
+    await recordChange(tx, actor, {
+      action: "order.mail_resend",
+      entity: { type: "order", id: orderId, label: row.number },
+      extra: { recipient: { from: null, to: to ?? row.buyerEmail } },
+    });
+    return logId;
+  });
+}

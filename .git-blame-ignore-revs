@@ -1,0 +1,6 @@
+# Commits that only changed formatting. GitHub uses this file by itself; locally:
+#   git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+# Prettier over the whole code base (its commit message says "test: add end-to-end tests for
+# milestone 1": the formatting was committed together with it)
+d05003fdcc538589979df59e6254135effa11585

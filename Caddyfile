@@ -1,0 +1,29 @@
+# Used by compose.prod.yaml. Caddy gets a certificate for DOMAIN and forwards everything to
+# the app, with the client address in X-Forwarded-For (what the client sent is dropped).
+{$DOMAIN} {
+	# The largest upload is 10 MB (MAX_UPLOAD_BYTES in src/core/files.ts), plus form overhead.
+	request_body {
+		max_size 11MB
+	}
+
+	# Not the live-update stream: compression would hold events back.
+	@compress not path /api/v1/realtime/*
+	encode @compress zstd gzip
+
+	# Access log as JSON on stdout (docker compose logs caddy). Caddy leaves cookies and
+	# authorization headers out. Links can carry a secret too (a ticket, an order, an invite, a
+	# password reset, ?room=order:…): the token in the path becomes …, the query string ?…, and the
+	# Referer and Location headers (which hold such links) are dropped.
+	log {
+		output stdout
+		format filter {
+			wrap json
+			request>uri regexp `(/(?:t|dashboard/auth/invite|dashboard/auth/reset-password|api/auth/reset-password|api/v1/invites|api/v1/orders)/)[^/?]+|([?]).+` "$1$2…"
+			request>headers>Referer delete
+			resp_headers>Location delete
+		}
+	}
+
+	# The app's fixed address on the edge network (compose.prod.yaml), over IPv4: the one TRUSTED_PROXIES trusts.
+	reverse_proxy 172.31.250.3:3000
+}

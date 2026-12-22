@@ -1,0 +1,1 @@
+ALTER TYPE "public"."email_status" ADD VALUE 'sent_unlogged' BEFORE 'failed';

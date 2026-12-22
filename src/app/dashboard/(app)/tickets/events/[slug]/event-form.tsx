@@ -1,0 +1,177 @@
+"use client";
+
+import { NativeSelect } from "@/components/ui/native-select";
+import { localizedFields, oneOf, submitHandler, useApiAction } from "@/lib/forms";
+import { useUnsavedGuard } from "@/lib/use-unsaved-guard";
+import { useTranslations } from "next-intl";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { MAX_TITLE_LENGTH, ROUTES } from "@/core/constants";
+import { Section } from "@/components/dashboard/page-parts";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Field, FieldDescription, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { EVENT_VISIBILITIES } from "@/core/events";
+import { LOCALE_NAMES, type Locale } from "@/core/locale";
+import { MAX_SLUG_LENGTH } from "@/core/text";
+import { type EventDetail } from "@/modules/events";
+import { apiRequest } from "@/lib/api-client";
+
+/** Titles, subtitles, slug, season and visibility. Saved together. */
+export function EventForm({
+  event,
+  locales,
+  defaultLocale,
+  seasons,
+}: {
+  event: EventDetail;
+  locales: readonly Locale[];
+  defaultLocale: Locale;
+  seasons: { id: string; name: string }[];
+}) {
+  const t = useTranslations("events.detail");
+  const router = useRouter();
+  const { run, pending, error } = useApiAction({ refresh: false });
+  const [saved, setSaved] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  useUnsavedGuard(dirty);
+  const ordered = [defaultLocale, ...locales.filter((l) => l !== defaultLocale)];
+
+  async function onSubmit(form: FormData) {
+    setSaved(false);
+    const text = (prefix: string) => localizedFields(ordered, (l) => String(form.get(`${prefix}-${l}`) ?? ""));
+    const slug = String(form.get("slug") ?? "").trim();
+    const seasonId = String(form.get("seasonId") ?? "");
+    const ok = await run(() =>
+      apiRequest("PATCH", "/events/{id}", {
+        params: { id: event.id },
+        body: {
+          title: text("title"),
+          subtitle: text("subtitle"),
+          slug,
+          seasonId: seasonId || null,
+          visibility: oneOf(EVENT_VISIBILITIES, form.get("visibility")),
+          preventSingleSeats: form.get("preventSingleSeats") === "on",
+        },
+      }),
+    );
+    if (!ok) return;
+    setSaved(true);
+    setDirty(false);
+    if (slug !== event.slug) router.replace(ROUTES.eventSettings(slug));
+    else router.refresh();
+  }
+
+  return (
+    <Section title={t("general")} description={t("generalDescription")}>
+      <form onSubmit={submitHandler(onSubmit)} onInput={() => setDirty(true)}>
+        <FieldGroup>
+          <FieldSet>
+            <FieldLegend variant="label">{t("titleLabel")}</FieldLegend>
+            {ordered.map((l, i) => (
+              <Field key={l} orientation="horizontal">
+                <FieldLabel htmlFor={`title-${l}`} className="w-24 shrink-0 font-normal">
+                  {LOCALE_NAMES[l]}
+                </FieldLabel>
+                <Input
+                  id={`title-${l}`}
+                  name={`title-${l}`}
+                  lang={l}
+                  defaultValue={event.title[l] ?? ""}
+                  required={i === 0}
+                  maxLength={MAX_TITLE_LENGTH}
+                />
+              </Field>
+            ))}
+          </FieldSet>
+          <FieldSet>
+            <FieldLegend variant="label">{t("subtitleLabel")}</FieldLegend>
+            <FieldDescription>{t("subtitleHint")}</FieldDescription>
+            {ordered.map((l) => (
+              <Field key={l} orientation="horizontal">
+                <FieldLabel htmlFor={`subtitle-${l}`} className="w-24 shrink-0 font-normal">
+                  {LOCALE_NAMES[l]}
+                </FieldLabel>
+                <Input
+                  id={`subtitle-${l}`}
+                  name={`subtitle-${l}`}
+                  lang={l}
+                  defaultValue={event.subtitle[l] ?? ""}
+                  maxLength={MAX_TITLE_LENGTH}
+                />
+              </Field>
+            ))}
+          </FieldSet>
+          <Field>
+            <FieldLabel htmlFor="slug">{t("slug")}</FieldLabel>
+            <div className="flex items-center gap-1">
+              <span className="text-sm text-muted-foreground">/e/</span>
+              <Input
+                id="slug"
+                name="slug"
+                defaultValue={event.slug}
+                required
+                maxLength={MAX_SLUG_LENGTH}
+                pattern="[a-z0-9]+(-[a-z0-9]+)*"
+                className="max-w-xs font-mono"
+              />
+            </div>
+            <FieldDescription>{t("slugHint")}</FieldDescription>
+          </Field>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field>
+              <FieldLabel htmlFor="seasonId">{t("season")}</FieldLabel>
+              <NativeSelect id="seasonId" name="seasonId" defaultValue={event.seasonId ?? ""}>
+                <option value="">{t("noSeason")}</option>
+                {seasons.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </NativeSelect>
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="visibility">{t("visibility")}</FieldLabel>
+              <NativeSelect id="visibility" name="visibility" defaultValue={event.visibility}>
+                {EVENT_VISIBILITIES.map((v) => (
+                  <option key={v} value={v}>
+                    {t(`visibilities.${v}`)}
+                  </option>
+                ))}
+              </NativeSelect>
+            </Field>
+          </div>
+          <Field orientation="horizontal">
+            <input
+              id="preventSingleSeats"
+              name="preventSingleSeats"
+              type="checkbox"
+              defaultChecked={event.preventSingleSeats}
+              className="mt-1 size-4"
+            />
+            <div>
+              <FieldLabel htmlFor="preventSingleSeats">{t("preventSingleSeats")}</FieldLabel>
+              <FieldDescription>{t("preventSingleSeatsHint")}</FieldDescription>
+            </div>
+          </Field>
+          {error && (
+            <Alert variant="destructive">
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
+          )}
+          {saved && !error && (
+            <Alert>
+              <AlertDescription>{t("saved")}</AlertDescription>
+            </Alert>
+          )}
+          <div>
+            <Button type="submit" disabled={pending}>
+              {t("save")}
+            </Button>
+          </div>
+        </FieldGroup>
+      </form>
+    </Section>
+  );
+}

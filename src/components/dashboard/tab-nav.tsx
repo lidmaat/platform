@@ -1,0 +1,33 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { cn } from "@/lib/utils";
+
+// Tabs as links: each tab is a page of its own (bookmarks and the back button work). The current one is the longest
+// href the path starts with, so a page deeper in a tab keeps it marked; an `exact` tab only marks its own page.
+
+export function TabNav({ label, tabs }: { label: string; tabs: { href: string; label: string; exact?: boolean }[] }) {
+  const path = usePathname();
+  const current = tabs
+    .filter((tab) => path === tab.href || (!tab.exact && path.startsWith(`${tab.href}/`)))
+    .sort((a, b) => b.href.length - a.href.length)[0]?.href;
+  return (
+    // No negative or own bottom margin: the page's spacing (space-y-*) puts room between the tabs and what follows.
+    <nav aria-label={label} className="flex gap-1 overflow-x-auto border-b">
+      {tabs.map((tab) => (
+        <Link
+          key={tab.href}
+          href={tab.href}
+          aria-current={tab.href === current ? "page" : undefined}
+          className={cn(
+            "shrink-0 border-b-2 px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors",
+            tab.href === current ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
+          )}
+        >
+          {tab.label}
+        </Link>
+      ))}
+    </nav>
+  );
+}

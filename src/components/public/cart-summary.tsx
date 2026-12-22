@@ -1,0 +1,291 @@
+"use client";
+
+import { XIcon } from "lucide-react";
+import Link from "next/link";
+import { useFormatter, useLocale, useTranslations } from "next-intl";
+import { type MouseEvent, type RefObject, useCallback, useEffect, useRef, useState } from "react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { ROUTES } from "@/core/constants";
+import { cn } from "@/lib/utils";
+import { type Locale } from "@/core/locale";
+import { resolveText } from "@/core/text";
+import type { components } from "@/api/openapi-types";
+
+export type Cart = components["schemas"]["Cart"];
+export type CartSeat = components["schemas"]["CartSeat"];
+export type CartPlace = components["schemas"]["CartPlace"];
+
+// What the buyer's basket holds, with its timer and total: shared by the seat map and the places
+// chooser of a performance. The server owns the basket; this only shows it. The panel is always there,
+// also when the basket is empty: the total reads € 0,00 and the order button is grayed out.
+
+const SECOND = 1000;
+
+/** From this much time left the buyer is warned, once, that the basket is about to run out. */
+export const WARN_BEFORE_MS = 2 * 60 * SECOND;
+
+/** Time left until `expiresAt`, counted down every second; `onOver` once when it hits zero. */
+export function useCountdown(expiresAt: string | null, onOver: () => void): number | null {
+  const [now, setNow] = useState(() => Date.now());
+  // Once per basket time: a new `onOver` (or a render at zero) does not call it again.
+  const overFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!expiresAt) return;
+    // Right away (the clock may be behind by the time the basket was read), then every second.
+    const first = setTimeout(() => setNow(Date.now()), 0);
+    const timer = setInterval(() => setNow(Date.now()), SECOND);
+    return () => {
+      clearTimeout(first);
+      clearInterval(timer);
+    };
+  }, [expiresAt]);
+  const left = expiresAt ? Math.max(0, new Date(expiresAt).getTime() - now) : null;
+  useEffect(() => {
+    if (left !== 0 || !expiresAt || overFor.current === expiresAt) return;
+    overFor.current = expiresAt;
+    onOver();
+  }, [left, expiresAt, onOver]);
+  return left;
+}
+
+/** A seat as the buyer reads it: "Rij B, plaats 4" or "Tafel 3, plaats 2". Any seat with these fields, a basket line or one of the plan. */
+export function useSeatName() {
+  const tMap = useTranslations("seatMap");
+  return useCallback(
+    (s: Pick<CartSeat, "groupKind" | "groupLabel" | "label">) =>
+      s.groupKind === "table" ? tMap("tableSeat", { seat: s.label }) : tMap("rowSeat", { row: s.groupLabel, seat: s.label }),
+    [tMap],
+  );
+}
+
+/** How many tickets the basket holds: one per seat, plus the places. */
+const ticketCount = (cart: Cart | null) => (cart?.seats.length ?? 0) + (cart?.places.reduce((n, p) => n + p.quantity, 0) ?? 0);
+
+/** What the basket holds in one sentence, for a screen reader: "3 tickets in je mandje, totaal € 37,50." */
+export function useBasketText() {
+  const t = useTranslations("public.cart");
+  const format = useFormatter();
+  return useCallback(
+    (cart: Cart | null) => {
+      const count = ticketCount(cart);
+      if (!cart || count === 0) return t("basketEmpty");
+      return t("basketStatus", { count, total: format.number(cart.totalCents / 100, { style: "currency", currency: "EUR" }) });
+    },
+    [t, format],
+  );
+}
+
+const clock = (ms: number) => {
+  const total = Math.ceil(ms / SECOND);
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
+};
+
+/**
+ * How long the seats stay reserved: a clock to see, said aloud once a minute (not every second),
+ * and a warning when the time is nearly up.
+ */
+export function CartTimer({ left }: { left: number | null }) {
+  const t = useTranslations("public.cart");
+  if (left === null || left === 0) return null;
+  const minutes = Math.ceil(left / (60 * SECOND));
+  return (
+    <>
+      <p className="text-sm">
+        <span aria-hidden className="tabular-nums">
+          {t("timer", { time: clock(left) })}
+        </span>
+        <span className="sr-only" role="status">
+          {t("timerMinutes", { count: minutes })}
+        </span>
+      </p>
+      {left <= WARN_BEFORE_MS && (
+        <Alert className="border-warning bg-warning-soft text-warning">
+          <AlertDescription>{t("expiringSoon")}</AlertDescription>
+        </Alert>
+      )}
+    </>
+  );
+}
+
+/** Nothing has the focus: it was on something that is gone. */
+const focusLost = () => !document.activeElement || document.activeElement === document.body;
+
+/**
+ * Removing a line takes its button away, and the focus with it (WCAG 2.4.3); so does the button being
+ * disabled while the server answers. Once it has, the focus goes to the button now in that place (the
+ * same one if removing failed, else the next or the last), or, when the last line went, to the basket's
+ * heading. Only when the focus was lost: a buyer who moved on keeps it there.
+ */
+function useRefocusAfterRemove(list: RefObject<HTMLUListElement | null>, cart: Cart | null, pending: boolean) {
+  const target = useRef<{ index: number; heading: HTMLElement | null } | null>(null);
+  useEffect(() => {
+    const wanted = target.current;
+    if (!wanted || pending) return;
+    target.current = null;
+    if (!focusLost()) return;
+    const buttons = list.current?.querySelectorAll<HTMLButtonElement>("button") ?? [];
+    const button = buttons[Math.min(wanted.index, buttons.length - 1)];
+    // The last line went: the list is empty now, the focus goes to the heading.
+    if (button) button.focus();
+    else wanted.heading?.focus();
+  }, [cart, pending, list]);
+  return (e: MouseEvent<HTMLElement>) => {
+    const buttons = [...(list.current?.querySelectorAll("button") ?? [])];
+    target.current = {
+      index: Math.max(0, buttons.indexOf(e.currentTarget as HTMLButtonElement)),
+      heading: e.currentTarget.closest("aside")?.querySelector<HTMLElement>("h2, h3") ?? null,
+    };
+  };
+}
+
+export function CartSummary({
+  cart,
+  eventSlug,
+  left,
+  performanceSlug,
+  timeZone,
+  fallback,
+  pending,
+  onRemoveSeat,
+  onRemovePlace,
+}: {
+  /** The basket, or null when there is none yet: the panel stays, with a grayed out order button. */
+  cart: Cart | null;
+  /** The event the page is about: where "Place order" goes when the basket is still empty. */
+  eventSlug: string;
+  /** Milliseconds left, from `useCountdown`. */
+  left: number | null;
+  /** The performance the page is about: lines of another one say when they are. */
+  performanceSlug: string;
+  timeZone: string;
+  fallback: Locale;
+  pending: boolean;
+  onRemoveSeat: (seat: CartSeat) => void;
+  onRemovePlace: (place: CartPlace) => void;
+}) {
+  const t = useTranslations("public.cart");
+  const format = useFormatter();
+  const locale = useLocale();
+  const euros = (cents: number) => format.number(cents / 100, { style: "currency", currency: "EUR" });
+  const seatName = useSeatName();
+  const list = useRef<HTMLUListElement>(null);
+  const refocus = useRefocusAfterRemove(list, cart, pending);
+  const seats = cart?.seats ?? [];
+  const places = cart?.places ?? [];
+  // Nothing chosen yet: the total stays, the order button is grayed out.
+  const empty = ticketCount(cart) === 0;
+  const when = (slug: string, startsAt: string) =>
+    slug !== performanceSlug && (
+      <span className="block text-sm text-muted-foreground">
+        {format.dateTime(new Date(startsAt), { dateStyle: "medium", timeStyle: "short", timeZone })}
+      </span>
+    );
+
+  return (
+    <>
+      <CartTimer left={left} />
+      <ul ref={list} className="divide-y text-sm">
+        {seats.map((s) => (
+          <li key={`${s.performanceSlug}/${s.seatKey}`} className="flex items-center justify-between gap-2 py-2">
+            <span>
+              {seatName(s)}
+              {when(s.performanceSlug, s.startsAt)}
+            </span>
+            <span className="flex items-center gap-1">
+              {euros(s.unitPriceCents)}
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                disabled={pending}
+                aria-label={t("remove", { seat: seatName(s) })}
+                onClick={(e) => {
+                  refocus(e);
+                  onRemoveSeat(s);
+                }}
+              >
+                <XIcon />
+              </Button>
+            </span>
+          </li>
+        ))}
+        {places.map((p) => {
+          const name = `${p.quantity} × ${resolveText(p.ticketTypeName, locale, fallback)}`;
+          return (
+            <li key={`${p.performanceSlug}/${p.ticketTypeId}`} className="flex items-center justify-between gap-2 py-2">
+              <span>
+                {name}
+                {when(p.performanceSlug, p.startsAt)}
+              </span>
+              <span className="flex items-center gap-1">
+                {euros(p.unitPriceCents * p.quantity)}
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  disabled={pending}
+                  aria-label={t("remove", { seat: name })}
+                  onClick={(e) => {
+                    refocus(e);
+                    onRemovePlace(p);
+                  }}
+                >
+                  <XIcon />
+                </Button>
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+      {/* At the bottom of the panel when the panel is taller than the basket. */}
+      <div className="mt-auto space-y-3">
+        <p className="flex justify-between border-t pt-3 font-semibold">
+          <span>{t("total")}</span>
+          <span>{euros(cart?.totalCents ?? 0)}</span>
+        </p>
+        <Link
+          href={ROUTES.publicCheckout(seats[0]?.eventSlug ?? places[0]?.eventSlug ?? eventSlug)}
+          aria-disabled={empty || undefined}
+          tabIndex={empty ? -1 : undefined}
+          className={cn(buttonVariants(), "w-full", "aria-disabled:pointer-events-none aria-disabled:opacity-50")}
+        >
+          {t("placeOrder")}
+        </Link>
+      </div>
+    </>
+  );
+}
+
+/**
+ * On a phone the basket sits below the plan or the list: this bar at the bottom of the screen keeps the
+ * count, the total, the time left and the way to checkout in sight — also while the basket is empty, with
+ * the order button grayed out until something is chosen. Hidden from screen readers but for its
+ * link: they hear the basket itself (and its changes, through the announcer).
+ */
+export function BasketBar({ cart, left, eventSlug }: { cart: Cart | null; left: number | null; eventSlug: string }) {
+  const t = useTranslations("public.cart");
+  const format = useFormatter();
+  const count = ticketCount(cart);
+  // The time is up: the basket is being cleared, the panel in the page says so.
+  if (left === 0) return null;
+  const empty = count === 0;
+  return (
+    <div className="sticky bottom-0 z-10 -mx-4 flex items-center justify-between gap-3 border-t bg-background px-4 py-3 shadow-lift lg:hidden">
+      <p aria-hidden className="text-sm">
+        <span className="block font-semibold tabular-nums">
+          {t("barSummary", { count, total: format.number((cart?.totalCents ?? 0) / 100, { style: "currency", currency: "EUR" }) })}
+        </span>
+        {left !== null && <span className="tabular-nums text-muted-foreground">{t("barTimer", { time: clock(left) })}</span>}
+      </p>
+      <Link
+        href={ROUTES.publicCheckout(cart?.seats[0]?.eventSlug ?? cart?.places[0]?.eventSlug ?? eventSlug)}
+        aria-disabled={empty || undefined}
+        tabIndex={empty ? -1 : undefined}
+        className={cn(buttonVariants({ size: "sm" }), "aria-disabled:pointer-events-none aria-disabled:opacity-50")}
+      >
+        {t("placeOrder")}
+      </Link>
+    </div>
+  );
+}

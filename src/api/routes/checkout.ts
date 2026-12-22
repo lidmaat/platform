@@ -1,0 +1,115 @@
+import { OpenAPIHono, z } from "@hono/zod-openapi";
+import { deleteCookie, getCookie } from "hono/cookie";
+import { DomainError } from "@/core/errors";
+import { CART_COOKIE } from "@/core/orders";
+import { normalizeEmail, SLUG } from "@/core/text";
+import { findPublicPerformanceId } from "@/modules/events";
+import { checkout, TOKEN_PATTERN } from "@/modules/orders";
+import { KEY } from "@/seating/layout";
+import { defineRoute, LocaleSchema, safeText } from "../kit";
+import { PUBLIC_LIMITS, limitPerIp } from "../middleware";
+
+// Checking out (design doc 05 §3): the basket of this browser becomes an order. The basket's secret is
+// in the cookie; the answer gives it back as the order's secret (`/t/<token>`), because the page
+// cannot read the cookie, and the basket cookie is then over.
+
+const MAX_NAME_LENGTH = 80;
+const MAX_CHOICES = 50;
+
+const BuyerSchema = z
+  .object({
+    firstName: safeText(MAX_NAME_LENGTH).min(1).openapi({ example: "Jan" }),
+    lastName: safeText(MAX_NAME_LENGTH).min(1).openapi({ example: "Peeters" }),
+    email: z.string().trim().pipe(z.email().max(254)).openapi({ example: "jan@example.com" }),
+    phone: safeText(30).min(1).nullable().optional().openapi({ example: "0470 12 34 56" }),
+  })
+  .openapi("Buyer");
+
+const CheckoutBody = z
+  .object({
+    buyer: BuyerSchema,
+    locale: LocaleSchema.openapi({ description: "The language of the buyer's pages and mails." }),
+    termsAccepted: z.literal(true).openapi({ description: "The buyer agreed to the terms. Must be `true`." }),
+    choices: z
+      .array(
+        z.object({
+          eventSlug: z.string().regex(SLUG),
+          performanceSlug: z.string().regex(/^\d{4}-\d{2}-\d{2}-\d{4}$/),
+          seatKey: z.string().regex(KEY),
+          ticketTypeId: z.uuid(),
+        }),
+      )
+      .max(MAX_CHOICES)
+      .openapi({ description: "The ticket type per seat; a seat that is not named keeps the one it has." }),
+    expectedTotalCents: z.number().int().min(0).optional().openapi({
+      description: "The total the buyer saw. When today's prices add up to another total, the order is not placed: `price_changed`.",
+    }),
+  })
+  .openapi("CheckoutBody");
+
+const PlacedOrderSchema = z
+  .object({
+    token: z.string().openapi({ description: "The order's secret: `/t/<token>`." }),
+    number: z.string().openapi({ example: "2026-000123" }),
+    status: z.enum(["pending_payment", "confirmed"]).openapi({ description: "`confirmed` when there was nothing to pay." }),
+    totalCents: z.number().int(),
+  })
+  .openapi("PlacedOrder");
+
+const checkoutRoute = defineRoute({
+  auth: "public",
+  limit: limitPerIp("checkout", PUBLIC_LIMITS.checkout),
+  tag: "Cart",
+  method: "post",
+  path: "/checkout",
+  summary: "Place the order",
+  description:
+    "Turns the basket (cookie) into an order: the buyer's ticket type per seat, today's prices, the buyer's details and an order number. " +
+    "Something to pay: `pending_payment`, the seats stay held until the basket's time is over. Nothing to pay: `confirmed` at once, with tickets. " +
+    "The basket's timer keeps running. All or nothing.",
+  body: CheckoutBody,
+  ok: [200, "The order", PlacedOrderSchema],
+  errors: [
+    "invalid_request",
+    "cart_not_found",
+    "cart_empty",
+    "performance_not_found",
+    "performance_not_on_sale",
+    "seat_not_found",
+    "ticket_type_not_available",
+    "ticket_type_limit",
+    "price_changed",
+  ],
+});
+
+export const checkoutRoutes = new OpenAPIHono().openapi(checkoutRoute, async (c) => {
+  const body = c.req.valid("json");
+  const cookie = getCookie(c, CART_COOKIE);
+  if (!cookie || !TOKEN_PATTERN.test(cookie)) throw new DomainError("cart_not_found");
+
+  const ids = new Map<string, string>();
+  const choices: { performanceId: string; seatKey: string; ticketTypeId: string }[] = [];
+  for (const choice of body.choices) {
+    const key = `${choice.eventSlug}/${choice.performanceSlug}`;
+    const performanceId = ids.get(key) ?? (await findPublicPerformanceId(choice.eventSlug, choice.performanceSlug));
+    if (!performanceId) throw new DomainError("performance_not_found");
+    ids.set(key, performanceId);
+    choices.push({ performanceId, seatKey: choice.seatKey, ticketTypeId: choice.ticketTypeId });
+  }
+
+  const placed = await checkout({
+    token: cookie,
+    buyer: {
+      firstName: body.buyer.firstName,
+      lastName: body.buyer.lastName,
+      email: normalizeEmail(body.buyer.email),
+      phone: body.buyer.phone ?? null,
+    },
+    locale: body.locale,
+    choices,
+    expectedTotalCents: body.expectedTotalCents,
+  });
+  // The basket is an order now; the browser keeps the link, not the cookie.
+  deleteCookie(c, CART_COOKIE, { path: "/" });
+  return c.json({ token: cookie, number: placed.number, status: placed.status, totalCents: placed.totalCents }, 200);
+});
