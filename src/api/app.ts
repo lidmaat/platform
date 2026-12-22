@@ -2,6 +2,7 @@ import { OpenAPIHono } from "@hono/zod-openapi";
 import type { Context, Env, Hono, MiddlewareHandler, Schema } from "hono";
 import { createMiddleware } from "hono/factory";
 import { HTTPException } from "hono/http-exception";
+import { routePath } from "hono/route";
 import { loadStaffSession } from "@/modules/auth";
 import { can, SESSION_COOKIE } from "@/core/security/permissions";
 import { type ApiDocsMode, env } from "@/env";
@@ -105,7 +106,7 @@ export function handleErrors<E extends Env, S extends Schema, B extends string>(
     if (err instanceof DomainError) return domainApiError(err);
     // Hono's own text is for people debugging the framework, and may hold what the client sent.
     if (err instanceof HTTPException && err.status < 500) return new ApiError(err.status, HTTP_ERROR_CODES[err.status] ?? "http_error");
-    logger.error({ err, requestId: c.get("requestId"), method: c.req.method, route: c.req.routePath }, "unhandled API error");
+    logger.error({ err, requestId: c.get("requestId"), method: c.req.method, route: routePath(c) }, "unhandled API error");
     if (isDbUnavailable(err)) return new ApiError(503, "database_unavailable");
     return new ApiError(500, "internal_error");
   };

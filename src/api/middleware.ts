@@ -1,4 +1,5 @@
 import { createMiddleware } from "hono/factory";
+import { routePath } from "hono/route";
 import { type LoadedSession, loadStaffSession, type StaffSession } from "@/modules/auth";
 import { can, type Permission } from "@/core/security/permissions";
 import { CART_COOKIE } from "@/core/orders";
@@ -243,12 +244,13 @@ export const accessLog = createMiddleware(async (c, next) => {
   const entry = {
     requestId,
     method: c.req.method,
-    route: c.req.routePath,
+    // The last matched route is the handler: Hono resets the route index to this middleware after next().
+    route: routePath(c, -1),
     status: c.res.status,
     ms: Math.round(performance.now() - started),
   };
   // A health check runs every few seconds: not worth a line each.
-  if (/\/health(\/|$)/.test(c.req.routePath)) logger.debug(entry, "api request");
+  if (/\/health(\/|$)/.test(entry.route)) logger.debug(entry, "api request");
   else logger.info(entry, "api request");
 });
 

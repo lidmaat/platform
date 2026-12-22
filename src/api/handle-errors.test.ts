@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { describe, expect, it, vi } from "vitest";
+import { logger } from "@/server/logger";
 
 // The error page falls back to the default language when the organization cannot be read.
 vi.mock("@/modules/organization", () => ({ getOrganization: async () => null }));
@@ -25,6 +26,9 @@ function api() {
   app.get("/other", () => {
     throw new Error("some bug");
   });
+  app.get("/items/:token", () => {
+    throw new Error("some bug");
+  });
   return app;
 }
 
@@ -41,5 +45,14 @@ describe("handleErrors maps database connection loss to 503", () => {
     expect(res.status).toBe(500);
     const body = await res.json();
     expect(body.code).toBe("internal_error");
+  });
+});
+
+describe("handleErrors logs an unhandled error", () => {
+  it("with the route, not the path with a token in it", async () => {
+    const error = vi.spyOn(logger, "error").mockImplementation(() => {});
+    await api().request("/items/secret-token-value");
+    expect(error).toHaveBeenLastCalledWith(expect.objectContaining({ route: "/items/:token", method: "GET" }), "unhandled API error");
+    expect(JSON.stringify(error.mock.lastCall)).not.toContain("secret-token-value");
   });
 });
