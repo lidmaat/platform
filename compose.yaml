@@ -20,7 +20,7 @@ services:
 
   # Catches all outgoing mail. Web UI: http://localhost:8025
   mailpit:
-    image: axllent/mailpit:v1.34
+    image: axllent/mailpit:v1.35
     ports:
       - "127.0.0.1:1025:1025"
       - "127.0.0.1:8025:8025"
