@@ -35,7 +35,7 @@ jobs:
     if: needs.release-please.outputs.released == 'true'
     permissions:
       contents: read
-    uses: ./.github/workflows/ci.yml
+    uses: $/.github/workflows/ci.yml
 
   docker:
     needs: [release-please, check]
