@@ -1,5 +1,5 @@
-# Checks on every PR and on main. Release (release.yml) runs them too before it publishes
-# an image.
+# Checks on every PR and on main. The Docker image is only built on release (release.yml),
+# which runs these checks first.
 name: CI
 
 on:
@@ -69,55 +69,3 @@ jobs:
             playwright-report/
             test-results/
           retention-days: 7
-
-  # Does this pull request touch what goes into the image? Then the image job below runs for it
-  # even while BUILD_IMAGE is off. Plain gh, no third-party action.
-  image-changes:
-    if: github.workflow == 'CI' && github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      pull-requests: read
-    outputs:
-      changed: ${{ steps.filter.outputs.changed }}
-    steps:
-      - id: filter
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          PR: ${{ github.event.pull_request.number }}
-        run: |
-          files=$(gh api "repos/$REPO/pulls/$PR/files" --paginate --jq '.[].filename')
-          if echo "$files" | grep -qE '^(Dockerfile|docker/|compose[^/]*\.ya?ml$|Caddyfile|pnpm-lock\.yaml$)'; then
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-          fi
-
-  # The image should build on every change, not only on release: a pull request that breaks
-  # the Dockerfile shows it now. Both platforms of the release (.github/workflows/release.yml).
-  # In a call from the release workflow this is skipped: that workflow builds the image itself.
-  # Always runs in a PR that changes the Dockerfile, docker/, compose*.yaml, Caddyfile or
-  # pnpm-lock.yaml. Otherwise off until the repository variable BUILD_IMAGE is set to "true" (Settings → Secrets and
-  # variables → Actions → Variables): a two-platform build costs a lot of Actions minutes.
-  image:
-    needs: image-changes
-    if: >-
-      !cancelled() && github.workflow == 'CI' &&
-      (vars.BUILD_IMAGE == 'true' || needs.image-changes.outputs.changed == 'true')
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          platforms: linux/amd64,linux/arm64
-          push: false
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
