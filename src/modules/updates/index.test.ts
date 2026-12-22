@@ -26,6 +26,21 @@ describe("latestRelease", () => {
     expect(await latestRelease(answer(200, { tag_name: "v0.5.0" }))).toBe("0.5.0");
   });
 
+  it("asks the dashboard of a hosted instance for the version it offers, not GitHub", async () => {
+    const asked: string[] = [];
+    const fetcher = (url: string) => {
+      asked.push(url);
+      return answer(200, { version: "0.5.1" })();
+    };
+    expect(await latestRelease(fetcher, "https://lidmaat.be")).toBe("0.5.1");
+    expect(asked).toEqual(["https://lidmaat.be/api/v1/platform/version"]);
+  });
+
+  it("gives null when the dashboard offers nothing or answers nonsense", async () => {
+    expect(await latestRelease(answer(404, {}), "https://lidmaat.be")).toBeNull();
+    expect(await latestRelease(answer(200, { version: "latest" }), "https://lidmaat.be")).toBeNull();
+  });
+
   it("gives null when GitHub refuses, answers nonsense or is unreachable", async () => {
     expect(await latestRelease(answer(404, { message: "Not Found" }))).toBeNull();
     expect(await latestRelease(answer(200, { tag_name: "<script>" }))).toBeNull();

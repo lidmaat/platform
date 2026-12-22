@@ -97,7 +97,7 @@ const schema = z
     STORAGE_DIR: z.preprocess(emptyAsUndefined, z.string().default("storage")),
     // Set by the image build to the release (X.Y.Z); "dev" elsewhere. Shown by /api/v1/health.
     APP_VERSION: z.preprocess(emptyAsUndefined, z.string().max(64).default("dev")),
-    // Once a day, ask GitHub whether a newer release exists and tell the administrator (src/modules/updates). Hosted instances: off.
+    // Once an hour, ask whether a newer release exists and tell the administrator (src/modules/updates): GitHub, or the dashboard when hosted.
     UPDATE_CHECK: z.preprocess(emptyAsUndefined, z.enum(["on", "off"]).default("on")),
     LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
   })

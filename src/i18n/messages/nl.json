@@ -265,8 +265,6 @@
     "nothing": "Kies in het menu waar je mee aan de slag wil.",
     "notificationsTitle": "Meldingen",
     "noNotifications": "Geen meldingen.",
-    "updateAvailable": "Lidmaat {version} is beschikbaar (je draait {current}). Zet LIDMAAT_VERSION in je .env op {version} en voer docker compose pull en docker compose up -d uit.",
-    "updateNotes": "Wat is er nieuw",
     "personalEmpty": "Hier zie je straks wat voor jou belangrijk is. Je gegevens, wachtwoord en tweestapsverificatie staan in je account.",
     "toAccount": "Naar je account",
     "ticketsTitle": "Tickets",
@@ -2387,5 +2385,16 @@
     "choose": "Kies de speeldatum waarvoor je tickets verkoopt.",
     "none": "Er is nu geen speeldatum waarvoor je tickets kan verkopen.",
     "toEvents": "Naar de evenementen"
+  },
+  "versionFooter": {
+    "badge": "Nieuwe versie {version}",
+    "title": "Lidmaat {version} is beschikbaar",
+    "running": "Je draait {current}.",
+    "notes": "Wat is er nieuw?",
+    "stepBackup": "Maak eerst een back-up:",
+    "stepVersion": "Zet de versie in het .env-bestand naast compose.prod.yaml:",
+    "stepPull": "Haal de nieuwe versie op en start opnieuw:",
+    "hosted": "Je instantie wordt gehost door Lidmaat. Bijwerken doe je in het Lidmaat-dashboard: nu meteen, of automatisch 's nachts.",
+    "toDashboard": "Naar het dashboard"
   }
 }
