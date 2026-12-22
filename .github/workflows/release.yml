@@ -29,6 +29,9 @@ jobs:
     steps:
       - id: rp
         uses: googleapis/release-please-action@551209b7dd10cb61b2fbcdce28aa097d1e689759 # v5.0.3
+        # Releases come from main, not from the default branch (development).
+        with:
+          target-branch: main
 
   check:
     needs: release-please

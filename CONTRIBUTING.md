@@ -52,7 +52,11 @@ The design decisions the code refers to as "design doc NN" live in the separate
 ## Rules that reviews check
 
 - **Commits**: [Conventional Commits](https://www.conventionalcommits.org/) in English (`feat:`, `fix:`,
-  `docs:`, `chore:` …). Pull requests go against `main`.
+  `docs:`, `chore:` …). Pull requests go against `development`.
+- **Branches**: `development` collects the work (Dependabot included). A maintainer opens a PR from
+  `development` into `main` and merges it with a merge commit, not a squash, so release-please sees each
+  commit and the branches do not drift apart. That PR also builds the Docker image. After a release,
+  merge `main` back into `development` (a PR from `main`) so the release commit is in both.
 - **Language**: code, comments, commits and pull requests in English. The design documents (in the docs repo) are in Dutch.
 - **Errors**: RFC 9457 problems with a stable `code` from `src/core/errors.ts`. A code a page can show
   needs a text under `errors` in both message files.
