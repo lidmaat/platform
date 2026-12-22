@@ -1,6 +1,7 @@
 # release-please keeps a release PR open from Conventional Commits on main.
 # Merging that PR tags a release; this workflow then runs every check (ci.yml) on it and
-# only then publishes the Docker image to GHCR.
+# only then publishes the Docker image to GHCR as ghcr.io/lidmaat/platform:X.Y.Z. Never :latest (ADR-012):
+# hosted instances and self-hosters pin a version, so a bad release reaches nobody by itself.
 name: Release
 
 on:
@@ -32,19 +33,13 @@ jobs:
   check:
     needs: release-please
     if: needs.release-please.outputs.released == 'true'
-    # A called workflow can only keep or narrow what the caller grants. ci.yml's image-changes
-    # job asks for pull-requests: read, so it has to be granted here too, or the whole run
-    # fails at startup.
     permissions:
       contents: read
-      pull-requests: read
-    uses: ./.github/workflows/ci.yml
+    uses: $/.github/workflows/ci.yml
 
-  # Off until the repository variable BUILD_IMAGE is set to "true" (same switch as the image
-  # job in ci.yml): no image is built or published before then.
   docker:
     needs: [release-please, check]
-    if: needs.release-please.outputs.released == 'true' && vars.BUILD_IMAGE == 'true'
+    if: needs.release-please.outputs.released == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -66,9 +61,8 @@ jobs:
           context: .
           platforms: linux/amd64,linux/arm64
           push: true
-          tags: |
-            ghcr.io/${{ github.repository }}:${{ needs.release-please.outputs.version }}
-            ghcr.io/${{ github.repository }}:latest
+          tags: ghcr.io/${{ github.repository }}:${{ needs.release-please.outputs.version }}
+          build-args: APP_VERSION=${{ needs.release-please.outputs.version }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
           # Who built the image from which commit, and what is in it.

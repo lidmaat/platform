@@ -265,6 +265,8 @@
     "nothing": "Kies in het menu waar je mee aan de slag wil.",
     "notificationsTitle": "Meldingen",
     "noNotifications": "Geen meldingen.",
+    "updateAvailable": "Lidmaat {version} is beschikbaar (je draait {current}). Zet LIDMAAT_VERSION in je .env op {version} en voer docker compose pull en docker compose up -d uit.",
+    "updateNotes": "Wat is er nieuw",
     "personalEmpty": "Hier zie je straks wat voor jou belangrijk is. Je gegevens, wachtwoord en tweestapsverificatie staan in je account.",
     "toAccount": "Naar je account",
     "ticketsTitle": "Tickets",

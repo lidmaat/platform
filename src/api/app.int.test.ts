@@ -26,7 +26,7 @@ describe("GET /health", () => {
   it("reports the database as reachable", async () => {
     const res = await api.request(url("/health"));
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ status: "ok", database: "ok", realtime: "idle", worker: "late" });
+    expect(await res.json()).toEqual({ status: "ok", version: "dev", database: "ok", realtime: "idle", worker: "late" });
   });
 
   it("tells whether the background jobs run, from when one last finished", async () => {

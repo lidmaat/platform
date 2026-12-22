@@ -27,6 +27,7 @@ x-app-environment: &app-environment
   APP_URL: ${APP_URL:?set APP_URL in .env}
   BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?set BETTER_AUTH_SECRET in .env}
   BETTER_AUTH_SECRET_PREVIOUS: ${BETTER_AUTH_SECRET_PREVIOUS:-}
+  UPDATE_CHECK: ${UPDATE_CHECK:-}
   SMTP_URL: ${SMTP_URL:?set SMTP_URL in .env}
   MAIL_FROM: ${MAIL_FROM:?set MAIL_FROM in .env}
   SETUP_TOKEN: ${SETUP_TOKEN:-}
@@ -69,7 +70,7 @@ services:
   # state in the process's memory (design doc 02 §2.13), so a second replica would count and broadcast
   # separately. Scaling out needs that state moved to the database first.
   app:
-    image: ghcr.io/kruimol/lidmaat:${LIDMAAT_VERSION:?set LIDMAAT_VERSION in .env, e.g. 0.4.0}
+    image: ghcr.io/lidmaat/platform:${LIDMAAT_VERSION:?set LIDMAAT_VERSION in .env, e.g. 0.4.0}
     restart: unless-stopped
     logging: *logging
     # A shutdown waits for running jobs (up to 25 s, src/server/process.ts); Docker's default
@@ -106,7 +107,7 @@ services:
   # of the image's own, which asks the web server this container does not run. Monitoring from outside:
   # the app's GET /api/v1/health/worker.
   worker:
-    image: ghcr.io/kruimol/lidmaat:${LIDMAAT_VERSION:?set LIDMAAT_VERSION in .env, e.g. 0.4.0}
+    image: ghcr.io/lidmaat/platform:${LIDMAAT_VERSION:?set LIDMAAT_VERSION in .env, e.g. 0.4.0}
     restart: unless-stopped
     logging: *logging
     command: ["node", "--enable-source-maps", "dist/worker.mjs"]
