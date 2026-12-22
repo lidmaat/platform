@@ -1,4 +1,4 @@
-# CodeQL static analysis of the TypeScript/JavaScript code: on PRs, on main and weekly (new
+# CodeQL static analysis of the TypeScript/JavaScript code: on PRs, on main and development and weekly (new
 # queries can find old problems). Results show up under Security → Code scanning.
 #
 # Uploading results needs code scanning: free on public repositories, GitHub Code Security on
@@ -10,7 +10,7 @@ name: CodeQL
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, development]
   schedule:
     - cron: "27 5 * * 1"
 
