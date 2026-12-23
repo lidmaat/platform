@@ -392,20 +392,21 @@ export function DescriptionEditor({
   const ordered = orderLocales({ locales, defaultLocale });
   const [active, setActive] = useState<Locale>(defaultLocale);
   const [dirty, setDirty] = useState(false);
-  useUnsavedGuard(dirty);
   const [saved, setSaved] = useState(false);
   const [withoutAlt, setWithoutAlt] = useState(0);
   const editors = useRef(new Map<Locale, Editor>());
   const { run, pending, error } = useApiAction();
+  useUnsavedGuard(dirty || pending);
 
   async function save() {
     setSaved(false);
+    // Cleared before sending: what is typed while the answer is on its way is unsaved again.
+    setDirty(false);
     const body = Object.fromEntries([...editors.current].map(([l, e]) => [l, e.isEmpty ? null : e.getJSON()]));
     if (await run(() => apiRequest("PATCH", "/events/{id}", { params: { id: eventId }, body: { description: body } }))) {
-      setDirty(false);
       setSaved(true);
       setWithoutAlt([...editors.current.values()].reduce((n, e) => n + imagesWithoutAlt(e.getJSON()), 0));
-    }
+    } else setDirty(true);
   }
 
   return (
@@ -452,7 +453,7 @@ export function DescriptionEditor({
           </Alert>
         )}
         {/* A status region (Alert without destructive): read out when it appears. */}
-        {saved && !error && (
+        {saved && !dirty && !error && (
           <Alert>
             <AlertDescription>
               {t("saved")} {withoutAlt > 0 && t("savedWithoutAlt", { count: withoutAlt })}

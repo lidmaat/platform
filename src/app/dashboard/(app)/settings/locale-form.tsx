@@ -16,14 +16,16 @@ export function LocaleForm({ settings, zones }: { settings: OrganizationSettings
   const t = useTranslations("settings.locales");
   const { save, pending, status, errorFor } = useSaveSettings();
   const [dirty, setDirty] = useState(false);
-  useUnsavedGuard(dirty);
+  useUnsavedGuard(dirty || pending);
 
   function onSubmit(form: FormData) {
+    // Cleared before sending: what is typed while the answer is on its way is unsaved again.
+    setDirty(false);
     void save({
       defaultLocale: String(form.get("defaultLocale")),
       enabledLocales: form.getAll("enabledLocales").map(String),
       timezone: String(form.get("timezone")),
-    }).then((ok) => ok && setDirty(false));
+    }).then((ok) => !ok && setDirty(true));
   }
 
   return (

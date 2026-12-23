@@ -18,7 +18,7 @@ export function BrandingForm({ settings }: { settings: OrganizationSettingsView 
   const t = useTranslations("settings.branding");
   const { save, pending, status, errorFor } = useSaveSettings();
   const [dirty, setDirty] = useState(false);
-  useUnsavedGuard(dirty);
+  useUnsavedGuard(dirty || pending);
   const [color, setColor] = useState(settings.brandColor ?? "");
   const value = color.trim();
   const valid = HEX_COLOR.test(value);
@@ -30,12 +30,14 @@ export function BrandingForm({ settings }: { settings: OrganizationSettingsView 
 
   function onSubmit(form: FormData) {
     if (value && !valid) return;
+    // Cleared before sending: what is typed while the answer is on its way is unsaved again.
+    setDirty(false);
     void save({
       brandColor: value || null,
       websiteUrl: String(form.get("websiteUrl") ?? "").trim() || null,
       termsUrl: String(form.get("termsUrl") ?? "").trim() || null,
       privacyUrl: String(form.get("privacyUrl") ?? "").trim() || null,
-    }).then((ok) => ok && setDirty(false));
+    }).then((ok) => !ok && setDirty(true));
   }
 
   return (
