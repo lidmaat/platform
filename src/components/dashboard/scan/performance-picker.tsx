@@ -9,34 +9,26 @@ import { isLocale, DEFAULT_LOCALE } from "@/core/locale";
 import { resolveText } from "@/core/text";
 import { cn } from "@/lib/utils";
 import { type ScanPerformance } from "@/modules/orders";
-import { formatDate } from "./format";
+import { useScanDates } from "./format";
 import { splitByToday } from "./scan-core";
 
-// Choosing the date to scan for, on the scan page itself (design doc 12 M5.3): at the door a matinee and an evening show, or
-// two events, follow each other, and going to the settings and back would stop the camera. The camera keeps running
-// behind this list, but it scans nothing while the list is open.
+// Choosing the date to scan for, on the scan page itself (design doc 12 M5.3), before the scan mode starts.
 
 export function PerformancePicker({
   performances,
   selectedId,
   onSelect,
-  onOpenChange,
 }: {
   performances: ScanPerformance[];
   selectedId: string | null;
   onSelect: (performanceId: string) => void;
-  /** Tells the scanner to hold still while the list is open. */
-  onOpenChange: (open: boolean) => void;
 }) {
   const t = useTranslations("scan");
   const localeName = useLocale();
   const locale = isLocale(localeName) ? localeName : DEFAULT_LOCALE;
+  const dates = useScanDates();
   const [open, setOpen] = useState(false);
   const currentButton = useRef<HTMLButtonElement>(null);
-  const change = (next: boolean) => {
-    setOpen(next);
-    onOpenChange(next);
-  };
   // Nothing to choose: no performance, or only the one already chosen.
   if (performances.length === 0 || (performances.length === 1 && performances[0]!.id === selectedId)) return null;
 
@@ -56,7 +48,7 @@ export function PerformancePicker({
                   ref={current ? currentButton : undefined}
                   onClick={() => {
                     if (!current) onSelect(p.id);
-                    change(false);
+                    setOpen(false);
                   }}
                   className={cn(
                     "flex min-h-11 w-full items-center gap-3 rounded-lg border px-3 py-2 text-left outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50",
@@ -66,7 +58,7 @@ export function PerformancePicker({
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-semibold">{resolveText(p.eventTitle, locale, locale)}</span>
                     <span className="block text-sm text-muted-foreground">
-                      {formatDate(p.startsAt, locale)}
+                      {dates.dateTime(p.startsAt)}
                       {p.venueName && ` · ${p.venueName}`}
                     </span>
                   </span>
@@ -89,10 +81,10 @@ export function PerformancePicker({
 
   return (
     <>
-      <Button type="button" variant="outline" className="min-h-11" onClick={() => change(true)}>
+      <Button type="button" variant="outline" className="min-h-11" onClick={() => setOpen(true)}>
         {t("changePerformance")}
       </Button>
-      <Dialog open={open} onOpenChange={change}>
+      <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent initialFocus={currentButton} className="max-h-[85dvh] overflow-y-auto sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>{t("pickerTitle")}</DialogTitle>

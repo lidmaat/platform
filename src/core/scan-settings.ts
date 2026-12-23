@@ -1,17 +1,17 @@
 // The scan page's choice of event and date (design doc 12): which performance is scanned for. Kept in a
 // cookie, like the language and the sidebar state — the choice is per device, not per organization,
-// so no table is needed. The settings page (/dashboard/settings/scan) writes it, /dashboard/tickets/scan reads it
+// so no table is needed. The scan page (/dashboard/tickets/scan) writes it and reads it
 // server-side, so the scan page can show the chosen event before the client code runs.
 
 import { isUuid } from "./uuid";
 
-/** Cookie set by the scan settings page. */
+/** Cookie set by the scan page. */
 export const SCAN_SETTINGS_COOKIE = "lidmaat_scan_settings";
 
 /** How long the choice is remembered. */
 const SCAN_SETTINGS_MAX_AGE = 60 * 60 * 24 * 365;
 
-/** What the scan settings page saves: the performance (event + date) to scan for. */
+/** What the scan page saves: the performance (event + date) to scan for. */
 export type ScanSettings = { performanceId: string };
 
 /**

@@ -1,10 +1,9 @@
 import { type Problem } from "@/core/errors";
 import { LIVE_WINDOW_MS } from "@/core/events";
-import { type LocalizedText } from "@/core/text";
 import { type ScanPerformance } from "@/modules/orders";
 import type { components } from "@/api/openapi-types";
 
-// The pure parts of scanning for /dashboard/tickets/scan (scan-client.tsx): result mapping, grouping, the
+// The pure parts of scanning for /dashboard/tickets/scan (scan-client.tsx): result mapping, the
 // repeat-scan guard, the screen's state (scanReducer), beeps. Unit-tested in scan-helpers.test.ts.
 
 // Type for the API's ScanResult which has ISO string dates
@@ -65,29 +64,6 @@ export function resultToColor(result: string): "green" | "orange" | "red" {
   }
 }
 
-export type ScanEventGroup = {
-  eventId: string;
-  eventSlug: string;
-  eventTitle: LocalizedText;
-  performances: ScanPerformance[];
-};
-
-/** Group the scannable performances by event, keeping the order of the list (soonest first). Pure. */
-export function groupPerformancesByEvent(performances: ScanPerformance[]): ScanEventGroup[] {
-  const groups = new Map<string, ScanEventGroup>();
-  for (const p of performances) {
-    const group = groups.get(p.eventId);
-    if (group) group.performances.push(p);
-    else groups.set(p.eventId, { eventId: p.eventId, eventSlug: p.eventSlug, eventTitle: p.eventTitle, performances: [p] });
-  }
-  return [...groups.values()];
-}
-
-/** The readable dropdown value of a performance: "<event-slug>/<performance-slug>", not the uuid. Pure. */
-export function performanceValue(p: Pick<ScanPerformance, "eventSlug" | "slug">): string {
-  return `${p.eventSlug}/${p.slug}`;
-}
-
 /**
  * The last scan we sent to the API, so the camera holding on the same QR does not scan it twice. `retryAt`: it got no
  * answer, and from that moment (ms since epoch) the same QR counts again.
@@ -126,9 +102,7 @@ export type ScanAction =
   | { type: "answered"; request: number; outcome: ApiScanResult }
   | { type: "failed"; request: number; problem: Problem }
   | { type: "related"; request: number; hits: ScanSearchHit[] }
-  | { type: "dismissed" }
-  /** Another performance is scanned for: nothing of the previous one stays on screen, and its answers are dropped. */
-  | { type: "switched" };
+  | { type: "dismissed" };
 
 export const initialScanState: ScanState = { phase: "idle", request: 0, sequence: 0, result: null, counts: null, error: null, related: [] };
 
@@ -160,9 +134,6 @@ export function scanReducer(state: ScanState, action: ScanAction): ScanState {
     case "related":
       if (action.request !== state.request || state.result === null) return state;
       return { ...state, related: action.hits };
-    case "switched":
-      // Request 0 is never sent, so an answer still on its way for the old performance no longer matches.
-      return { ...initialScanState, sequence: state.sequence };
     case "dismissed":
       return { ...state, phase: state.phase === "sending" ? "sending" : "idle", result: null, related: [] };
   }

@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { defaultPerformanceId, groupPerformancesByEvent, isRepeatScan, performanceValue, resultToColor } from "./scan-client";
 import type { ScanPerformance } from "@/modules/orders";
-import { initialScanState, scanReducer, splitByToday, type ApiScanResult, type ScanState } from "./scan-core";
+import {
+  defaultPerformanceId,
+  initialScanState,
+  isRepeatScan,
+  resultToColor,
+  scanReducer,
+  splitByToday,
+  type ApiScanResult,
+  type ScanState,
+} from "./scan-core";
 
 // Helper to create a ScanPerformance
 const performance = (over: Partial<ScanPerformance> = {}): ScanPerformance => ({
@@ -109,36 +117,6 @@ describe("defaultPerformanceId", () => {
   it("handles single performance", () => {
     const single = performance({ id: "single" });
     expect(defaultPerformanceId([single], NOW)).toBe("single");
-  });
-});
-
-describe("groupPerformancesByEvent", () => {
-  it("groups by event, keeping the order of the list", () => {
-    const a1 = performance({ id: "a1", eventId: "event-a" });
-    const b1 = performance({ id: "b1", eventId: "event-b", eventTitle: { nl: "Event B" } });
-    const a2 = performance({ id: "a2", eventId: "event-a", startsAt: new Date("2026-03-15T20:00:00Z") });
-
-    const groups = groupPerformancesByEvent([a1, b1, a2]);
-
-    expect(groups.map((g) => g.eventId)).toEqual(["event-a", "event-b"]);
-    expect(groups[0]?.performances.map((p) => p.id)).toEqual(["a1", "a2"]);
-    expect(groups[1]?.performances.map((p) => p.id)).toEqual(["b1"]);
-    expect(groups[1]?.eventTitle).toEqual({ nl: "Event B" });
-  });
-
-  it("is empty for an empty list", () => {
-    expect(groupPerformancesByEvent([])).toEqual([]);
-  });
-
-  it("carries the event slug along", () => {
-    const groups = groupPerformancesByEvent([performance({ eventSlug: "peter-pan" })]);
-    expect(groups[0]?.eventSlug).toBe("peter-pan");
-  });
-});
-
-describe("performanceValue", () => {
-  it("is the readable slugs, not the uuid", () => {
-    expect(performanceValue(performance({ eventSlug: "peter-pan", slug: "2026-03-14-2000" }))).toBe("peter-pan/2026-03-14-2000");
   });
 });
 
@@ -258,25 +236,6 @@ describe("scanReducer", () => {
       { type: "dismissed" },
     );
     expect(state.phase).toBe("sending");
-  });
-});
-
-describe("scanReducer: switching performance", () => {
-  const ok = {
-    result: "ok",
-    ticket: { ticketId: "t1", orderNumber: "1" },
-    counts: { valid: 10, checkedIn: 3 },
-  } as unknown as ApiScanResult;
-
-  it("clears the screen and drops an answer still on its way for the old performance", () => {
-    const shown = [
-      { type: "sent", request: 1 },
-      { type: "answered", request: 1, outcome: ok },
-      { type: "sent", request: 2 },
-    ].reduce((s, a) => scanReducer(s, a as Parameters<typeof scanReducer>[1]), initialScanState);
-    const switched = scanReducer(shown, { type: "switched" });
-    expect(switched).toMatchObject({ phase: "idle", result: null, counts: null, error: null, related: [], sequence: 1 });
-    expect(scanReducer(switched, { type: "answered", request: 2, outcome: ok })).toBe(switched);
   });
 });
 

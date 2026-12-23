@@ -2,12 +2,10 @@
 
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type RefObject } from "react";
 import { type Problem } from "@/core/errors";
-import { scanSettingsCookie } from "@/core/scan-settings";
 import { apiRequest, settle } from "@/lib/api-client";
 import { type ScanPerformance } from "@/modules/orders";
 import {
   createBeeper,
-  defaultPerformanceId,
   hasTicket,
   initialScanState,
   isRepeatScan,
@@ -62,7 +60,7 @@ async function cameraPermission(): Promise<PermissionState | null> {
 }
 
 export type ScanSession = {
-  /** The performance being scanned for (from the settings cookie, else running/next upcoming). */
+  /** The performance being scanned for. */
   selectedPerformance: ScanPerformance | null;
   /** The counter to show: the last scan's while a result is up, else the last known one, else the page's. */
   counts: ScanCounts | null;
@@ -80,14 +78,11 @@ export type ScanSession = {
   dismissResult: () => void;
   /** Scans a ticket picked in the manual search (its code), like the camera does with a QR. */
   scanCode: (code: string) => void;
-  /** Scans for another performance from now on (remembered on this device, like the settings page does). */
-  selectPerformance: (performanceId: string) => void;
   /** While true, decodes are ignored (a picker is open over the camera); the camera keeps running. */
   setPaused: (paused: boolean) => void;
 };
 
-export function useScanSession(performances: ScanPerformance[], initialPerformanceId: string | null): ScanSession {
-  const [selectedPerformanceId, setSelectedPerformanceId] = useState<string | null>(initialPerformanceId);
+export function useScanSession(performances: ScanPerformance[], performanceId: string): ScanSession {
   const [cameraError, setCameraError] = useState<CameraError | null>(null);
   // Bumped to start the camera again after an error.
   const [cameraAttempt, setCameraAttempt] = useState(0);
@@ -102,30 +97,14 @@ export function useScanSession(performances: ScanPerformance[], initialPerforman
   const sendingRef = useRef(false);
   const requestRef = useRef(0);
   const pausedRef = useRef(false);
-  // The scan callback reads the performance from here, so choosing another one does not restart the camera.
-  const performanceIdRef = useRef(selectedPerformanceId);
-  useEffect(() => {
-    performanceIdRef.current = selectedPerformanceId;
-  }, [selectedPerformanceId]);
-  const hasPerformance = selectedPerformanceId !== null;
   const beeper = useMemo(() => (typeof window === "undefined" ? null : createBeeper()), []);
   useEffect(() => () => beeper?.close(), [beeper]);
 
-  const selectedPerformance = useMemo(
-    () => performances.find((p) => p.id === selectedPerformanceId) ?? null,
-    [performances, selectedPerformanceId],
-  );
-
-  // Without a saved choice, fall back to the running or next upcoming performance
-  useEffect(() => {
-    if (selectedPerformanceId !== null) return;
-    const frame = requestAnimationFrame(() => setSelectedPerformanceId(defaultPerformanceId(performances, new Date())));
-    return () => cancelAnimationFrame(frame);
-  }, [performances, selectedPerformanceId]);
+  const selectedPerformance = useMemo(() => performances.find((p) => p.id === performanceId) ?? null, [performances, performanceId]);
 
   /** Sends one scan, from the camera (`qr`, with `last` for the repeat guard) or from the manual search (`code`). */
   const send = useCallback(
-    (ticket: { qr: string } | { code: string }, performanceId: string, last: LastScan | null) => {
+    (ticket: { qr: string } | { code: string }, last: LastScan | null) => {
       sendingRef.current = true;
       const request = ++requestRef.current;
       dispatch({ type: "sent", request });
@@ -157,39 +136,36 @@ export function useScanSession(performances: ScanPerformance[], initialPerforman
         },
       );
     },
-    [beeper],
+    [beeper, performanceId],
   );
 
   const handleScan = useCallback(
     (qrText: string) => {
-      const performanceId = performanceIdRef.current;
       const now = Date.now();
-      if (!performanceId || pausedRef.current || sendingRef.current || now < pausedUntilRef.current) return;
+      if (pausedRef.current || sendingRef.current || now < pausedUntilRef.current) return;
       // Same QR as the last scan (still in front of the camera): do nothing.
       if (isRepeatScan(lastScanRef.current, qrText, performanceId, now)) return;
       const last: LastScan = { qr: qrText, performanceId };
       lastScanRef.current = last;
-      send({ qr: qrText }, performanceId, last);
+      send({ qr: qrText }, last);
     },
-    [send],
+    [send, performanceId],
   );
 
   const scanCode = useCallback(
     (code: string) => {
-      const performanceId = performanceIdRef.current;
-      if (!performanceId || sendingRef.current) return;
+      if (sendingRef.current) return;
       // A tap: the moment browsers let the beeps play. The ticket the camera saw last may count again after this.
       beeper?.prime();
       lastScanRef.current = null;
-      send({ code }, performanceId, null);
+      send({ code }, null);
     },
     [beeper, send],
   );
 
-  // The camera runs while a performance is chosen. Every await checks whether the effect was cleaned up meanwhile (another
-  // performance, leaving the page, React running it twice in development): then what was started is stopped again.
+  // The camera runs as long as the scan mode is open. Every await checks whether the effect was cleaned up meanwhile
+  // (leaving, React running it twice in development): then what was started is stopped again.
   useEffect(() => {
-    if (!hasPerformance) return;
     let cancelled = false;
     let scanner: { stop: () => void; destroy: () => void } | null = null;
 
@@ -230,7 +206,7 @@ export function useScanSession(performances: ScanPerformance[], initialPerforman
       scanner?.stop();
       scanner?.destroy();
     };
-  }, [hasPerformance, handleScan, cameraAttempt]);
+  }, [handleScan, cameraAttempt]);
 
   const retryCamera = useCallback(() => {
     beeper?.prime();
@@ -244,14 +220,6 @@ export function useScanSession(performances: ScanPerformance[], initialPerforman
     pausedUntilRef.current = Date.now() + PAUSE_AFTER_DISMISS_MS;
     dispatch({ type: "dismissed" });
   }, [beeper]);
-
-  const selectPerformance = useCallback((performanceId: string) => {
-    document.cookie = scanSettingsCookie({ performanceId }, window.location.protocol === "https:");
-    performanceIdRef.current = performanceId;
-    lastScanRef.current = null;
-    setSelectedPerformanceId(performanceId);
-    dispatch({ type: "switched" });
-  }, []);
 
   const setPaused = useCallback((paused: boolean) => {
     pausedRef.current = paused;
@@ -274,7 +242,6 @@ export function useScanSession(performances: ScanPerformance[], initialPerforman
     videoRef,
     dismissResult,
     scanCode,
-    selectPerformance,
     setPaused,
   };
 }
