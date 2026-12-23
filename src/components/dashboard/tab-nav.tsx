@@ -21,7 +21,7 @@ export function TabNav({ label, tabs }: { label: string; tabs: { href: string; l
           href={tab.href}
           aria-current={tab.href === current ? "page" : undefined}
           className={cn(
-            "shrink-0 border-b-2 px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors",
+            "shrink-0 border-b-2 -outline-offset-2 px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors",
             tab.href === current ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
           )}
         >
