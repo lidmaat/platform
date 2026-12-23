@@ -19,7 +19,7 @@ import { performanceTimesError } from "@/core/events";
 import { MAX_TITLE_LENGTH, ROUTES } from "@/core/constants";
 import { resolveText } from "@/core/text";
 import { orderLocales, LOCALE_NAMES, type Locale } from "@/core/locale";
-import { nextDay, zonedParts, zonedTime } from "@/core/time";
+import { DAY_RANGE, nextDay, zonedParts, zonedTime } from "@/core/time";
 import { apiRequest } from "@/lib/api-client";
 import { errorId, invalidProps, localizedFields, useApiAction } from "@/lib/forms";
 import type { Performance, PlanChoice } from "@/modules/events";
@@ -163,7 +163,7 @@ function PerformanceFields({
       <div className="grid gap-4 sm:grid-cols-[1fr_8rem]">
         <Field>
           <FieldLabel htmlFor={id("day")}>{t("day")}</FieldLabel>
-          <Input id={id("day")} name="day" type="date" defaultValue={start?.day} required autoFocus />
+          <Input id={id("day")} name="day" type="date" {...DAY_RANGE} defaultValue={start?.day} required autoFocus />
         </Field>
         <Field data-invalid={!!errorFor("time") || undefined}>
           <FieldLabel htmlFor={id("time")}>{t("time")}</FieldLabel>

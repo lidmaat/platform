@@ -10,6 +10,7 @@ import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field
 import { Input } from "@/components/ui/input";
 import { MAX_TITLE_LENGTH } from "@/core/constants";
 import { resolveText } from "@/core/text";
+import { DAY_RANGE } from "@/core/time";
 import { orderLocales, LOCALE_NAMES, type Locale } from "@/core/locale";
 import { apiRequest } from "@/lib/api-client";
 import { errorId, invalidProps, localizedFields } from "@/lib/forms";
@@ -73,11 +74,19 @@ function SeasonFields({ season, ordered, errorFor }: { season?: Season; ordered:
       <div className="grid gap-4 sm:grid-cols-2">
         <Field data-invalid={!!errorFor("startsOn") || undefined}>
           <FieldLabel htmlFor={id("startsOn")}>{t("startsOn")}</FieldLabel>
-          <Input id={id("startsOn")} name="startsOn" type="date" defaultValue={season?.startsOn} required {...invalid("startsOn")} />
+          <Input
+            id={id("startsOn")}
+            name="startsOn"
+            type="date"
+            {...DAY_RANGE}
+            defaultValue={season?.startsOn}
+            required
+            {...invalid("startsOn")}
+          />
         </Field>
         <Field data-invalid={!!errorFor("endsOn") || undefined}>
           <FieldLabel htmlFor={id("endsOn")}>{t("endsOn")}</FieldLabel>
-          <Input id={id("endsOn")} name="endsOn" type="date" defaultValue={season?.endsOn} required {...invalid("endsOn")} />
+          <Input id={id("endsOn")} name="endsOn" type="date" {...DAY_RANGE} defaultValue={season?.endsOn} required {...invalid("endsOn")} />
         </Field>
       </div>
       {fieldError("startsOn")}

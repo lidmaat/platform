@@ -3,6 +3,7 @@ import { OpenAPIHono, z } from "@hono/zod-openapi";
 import { EVENT_STATUSES, EVENT_VISIBILITIES, PERFORMANCE_STATUSES, PUBLISH_PROBLEMS, PUBLISH_WARNINGS } from "@/core/events";
 import { LOCALES } from "@/core/locale";
 import { MAX_SLUG_LENGTH, SLUG } from "@/core/text";
+import { isPlausibleDate } from "@/core/time";
 import {
   changeEventStatus,
   createEvent,
@@ -33,7 +34,10 @@ import { type StaffEnv } from "../middleware";
 
 // Events and performances (design doc 03 §event, §performance). Needs events.manage.
 
-const instant = z.iso.datetime({ offset: true }).openapi({ example: "2027-03-14T20:00:00+01:00" });
+const instant = z.iso
+  .datetime({ offset: true })
+  .refine(isPlausibleDate, "Not between 2000 and 2100")
+  .openapi({ example: "2027-03-14T20:00:00+01:00" });
 const optionalText = LocalizedTextSchema.transform((t) => Object.fromEntries(Object.entries(t).filter(([, v]) => v)));
 
 const RichTextSchema = z

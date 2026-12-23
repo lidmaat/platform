@@ -2,7 +2,7 @@ import { eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createApi } from "@/api/app";
 import { db } from "@/db";
-import { auditLog, event, file } from "@/db/schema";
+import { auditLog, event, file, seatingPlan } from "@/db/schema";
 import { findEventBySlug } from "@/modules/events";
 import { resetDatabase, seedOrg, signInAs } from "@test/helpers";
 import sharp from "sharp";
@@ -163,6 +163,35 @@ describe("events", () => {
       expect(await json(await addPerformance(ev.id, { startsAt: "2027-03-16T20:00:00+01:00", venueId: venue.id }))).toMatchObject({
         code: "venue_invalid",
       });
+    });
+
+    it("refuse a year nobody means, like 27 typed for 2027", async () => {
+      const ev = await createEvent();
+      const ok = await json<Perf>(await addPerformance(ev.id, { startsAt: "2027-03-14T20:00:00+01:00" }));
+      for (const body of [
+        { startsAt: "0027-03-14T20:00:00+01:00" },
+        { startsAt: "9999-12-31T23:59:59Z" },
+        { doorsOpenAt: "0001-01-01T00:00:00Z" },
+      ]) {
+        const res = await call("PATCH", `/performances/${ok.id}`, admin, body);
+        expect(res.status).toBe(400);
+        expect(await res.json()).toMatchObject({ code: "invalid_request" });
+      }
+    });
+
+    it("say so when their seating plan is deleted at that moment", async () => {
+      const ev = await createEvent();
+      const venue = await json<{ id: string }>(await call("POST", "/venues", admin, { name: "Zaal" }));
+      const plan = await json<{ id: string }>(await call("POST", `/venues/${venue.id}/seating-plans`, admin, { name: "Plan" }));
+      let adding: ReturnType<typeof addPerformance> | undefined;
+      await db().transaction(async (tx) => {
+        await tx.delete(seatingPlan).where(eq(seatingPlan.id, plan.id));
+        // Still sees the plan, then waits for this transaction.
+        adding = addPerformance(ev.id, { startsAt: "2027-03-14T20:00:00+01:00", venueId: venue.id, seatingPlanId: plan.id });
+        await new Promise((resolve) => setTimeout(resolve, 300));
+      });
+      const res = await adding!;
+      expect(await res.json()).toMatchObject({ code: "seating_plan_invalid" });
     });
 
     it("follow a new start time in the URL only while the event is a draft", async () => {

@@ -130,7 +130,11 @@ export const toPerformance = (r: PerformanceRow): Performance => ({
 /** Database rules → our error codes. Only the slug's own constraints: any other duplicate is a bug, not the user's slug. */
 export const write = <T>(fn: () => Promise<T>) =>
   withPgErrors(fn, {
-    foreignKey: { event_season_id_season_id_fk: "season_invalid", performance_venue_id_venue_id_fk: "venue_invalid" },
+    foreignKey: {
+      event_season_id_season_id_fk: "season_invalid",
+      performance_venue_id_venue_id_fk: "venue_invalid",
+      performance_seating_plan_id_seating_plan_id_fk: "seating_plan_invalid",
+    },
     unique: { performance_event_slug_unique: "performance_exists", event_slug_unique: "slug_taken", event_slug_pkey: "slug_taken" },
     check: { performance_ends_after_start: "performance_times", performance_doors_before_start: "performance_times" },
   });
