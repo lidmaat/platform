@@ -1,27 +1,28 @@
-# Full Spectrum Audit: Lidmaat platform, final run (rounds 3 to 6)
+# Full Spectrum Audit: Lidmaat platform, final run (rounds 3 to 7)
 
 **Date**: 2026-12-24
 **Mode**: Repo Health, repeated until a round found nothing more to fix
-**Source**: branch `audit/full-2026-12-23` at `4f914bb` (from `development` at `306592d`)
+**Source**: branch `audit/full-2026-12-23` up to the commit of this report (from `development` at `306592d`)
 **Lenses Run**: 10/10
 **Lenses Skipped**: none (the Rust/Tauri parts of the lenses were read as their Hono/Drizzle/Next.js counterparts)
 
 Earlier runs: `audit-plan-full-2026-12-23.md` (first, C1-C3 and R1-R24) and `audit-plan-full-2026-12-23-2.md` (second, S1-S7).
 
-**How far this run went.** One report for four rounds, because each looked in a different way:
+**How far this run went.** One report for five rounds, because each looked in a different way:
 
 | Round | How | Found |
 |---|---|---|
 | 3 | All source files, CI, Dockerfile, Compose and scripts read line by line | F1-F4, F6-F9, F14, F16 |
 | 4 | Per kind of mistake: permissions, time zones, stale state, foreign keys, translations; about 68,000 made-up API requests; about 14,000 simultaneous sales, cancels, scans and refunds | F1, F5, F10-F13, F15 |
 | 5 | A browser over 33 kinds of page, as administrator, in Dutch (360 and 1280 px) and English (320 px), dialogs and menus opened: console, hydration, overflow, untranslated text, focus, axe with best practices | F17 |
-| 6 | Every change since the second run read again as a reviewer | nothing |
+| 6 | Every change since the second run read again as a reviewer; stress and API tests repeated | F18, by the API test |
+| 7 | The kind of mistake of F18 looked up in every route; about 45,000 made-up requests with more empty and half-filled bodies | nothing |
 
 The split of findings over rounds 3 and 4 is approximate. Accepted decisions (THREAT-MODEL N1-N4, one replica, no dark mode yet, no
 paid-purchase e2e) are not findings.
 
-Checks on this state: typecheck, lint, format, import cycles and OpenAPI pass; 1271 tests in 119 files pass; `pnpm build` passes; all 22 browser
-tests pass. The last API fuzz run (18,000 requests) gave no 500. The last stress run gave no deadlock, no seat sold twice and no lost ticket.
+Checks on this state: typecheck, lint, format, import cycles and OpenAPI pass; 1273 tests in 119 files pass; `pnpm build` passes; all 22 browser
+tests pass. The last API fuzz runs (45,000 requests) gave no 500. The last stress run gave no deadlock, no seat sold twice and no lost ticket.
 
 **Not tested**: the containers themselves, and restoring a backup (no Docker on this machine; the backup loops ran with stubbed commands);
 real payments at Stripe or Bancontact; a real screen reader; browsers other than Chromium; the dashboard as a role other than administrator in the
@@ -96,6 +97,7 @@ Found and fixed in these rounds, besides F1-F3:
 | F15 | Removing a seating plan while a performance chose it gave a 500 | Backend | `seating_plan_invalid` |
 | F16 | The retry link of a guest list lost its language; the resend limit existed twice | DX, Maintainer | Fixed |
 | F17 | Wide tables did not scroll by keyboard in every browser; the menu was in no landmark; a heading level was skipped | A11y | Focusable tables, `nav`, `h2` |
+| F18 | Changing an event or season without any field gave a 500 | Backend | Accepted, nothing changes |
 
 ---
 
@@ -196,7 +198,7 @@ Strict, no `any` and no suppressions. Client types come from the generated OpenA
 
 **Files reviewed**: all of `src/api`, `src/modules`, `src/server`, `src/db`, `src/core`.
 
-**Critical issues**: none open; F1 and F3 are fixed. **Recommendations**: none open; S1, F4-F6, F12, F13 and F15 are fixed.
+**Critical issues**: none open; F1 and F3 are fixed. **Recommendations**: none open; S1, F4-F6, F12, F13, F15 and F18 are fixed.
 
 **Nice-to-haves**: the buyer of an anonymous sale is stored as `Kassaverkoop`, in Dutch for every organization.
 
