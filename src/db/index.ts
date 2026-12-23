@@ -73,15 +73,18 @@ export async function advisoryLock(tx: Tx, key: number, sub?: string): Promise<v
  *
  * Lock order, to keep two staff members from deadlocking: always lock the parent before its
  * children (an event before its performances and ticket types), never the other way round.
+ *
+ * `strength`: "no key update" for a row that others only point at while it is locked (writing an order line for a performance).
  */
 export async function lockRow<T extends PgTable & { id: PgColumn }>(
   tx: Tx,
   table: T,
   id: string,
   notFound: ErrorCode,
+  strength: "update" | "no key update" = "update",
 ): Promise<T["$inferSelect"]> {
   const source: PgTable = table;
-  const [row] = await tx.select().from(source).where(eq(table.id, id)).for("update");
+  const [row] = await tx.select().from(source).where(eq(table.id, id)).for(strength);
   if (!row) throw new DomainError(notFound);
   return row;
 }

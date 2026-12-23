@@ -14,6 +14,7 @@ import { db, one, type Reader, type Tx } from "@/db";
 import { event, order, orderLine, organization, payment, performance, performanceSeat, seat, ticketType } from "@/db/schema";
 import { type LocalizedText } from "@/core/text";
 import { announcePlaces, announceSeatChanges } from "@/modules/events/live-seats";
+import { lockSeats } from "@/modules/events/locks";
 import { frozenLayout } from "@/modules/events/frozen-layout";
 import { placesOfLine } from "@/modules/events/places";
 import { singleSeatRule } from "@/seating/singles";
@@ -441,20 +442,15 @@ export async function releaseSeats(token: string, performanceId: string, seatKey
   return db().transaction(async (tx) => {
     const cart = await openCart(tx, token, now);
     if (!cart) throw new DomainError("cart_not_found");
-    const mine = await tx
-      .select({ seatId: performanceSeat.seatId, key: seat.seatKey })
-      .from(performanceSeat)
-      .innerJoin(seat, eq(seat.id, performanceSeat.seatId))
-      .where(
-        and(
-          eq(performanceSeat.performanceId, performanceId),
-          eq(performanceSeat.orderId, cart.id),
-          eq(performanceSeat.status, "held"),
-          inArray(seat.seatKey, [...seatKeys]),
-        ),
-      )
-      .orderBy(asc(performanceSeat.seatId))
-      .for("update", { of: [performanceSeat] });
+    const mine = await lockSeats(
+      tx,
+      and(
+        eq(performanceSeat.performanceId, performanceId),
+        eq(performanceSeat.orderId, cart.id),
+        eq(performanceSeat.status, "held"),
+        inArray(seat.seatKey, [...seatKeys]),
+      ),
+    );
     const ids = mine.map((s) => s.seatId);
     if (ids.length > 0) {
       await tx
@@ -499,11 +495,7 @@ export async function expireCarts(now = new Date()): Promise<number> {
       .select({ performanceId: orderLine.performanceId })
       .from(orderLine)
       .where(and(inArray(orderLine.orderId, ids), isNull(orderLine.seatId), eq(orderLine.kind, "ticket")));
-    const freed = await tx
-      .select({ performanceId: performanceSeat.performanceId, key: seat.seatKey })
-      .from(performanceSeat)
-      .innerJoin(seat, eq(seat.id, performanceSeat.seatId))
-      .where(and(inArray(performanceSeat.orderId, ids), eq(performanceSeat.status, "held")));
+    const freed = await lockSeats(tx, and(inArray(performanceSeat.orderId, ids), eq(performanceSeat.status, "held")));
     await tx
       .update(performanceSeat)
       .set({ status: "available", orderId: null, holdExpiresAt: null })

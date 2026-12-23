@@ -10,6 +10,7 @@ import { type LocalizedText } from "@/core/text";
 import { db, lockRow, type Tx } from "@/db";
 import { event, order, orderLine, payment, performance, performanceSeat, seat, ticket, ticketType } from "@/db/schema";
 import { announcePlaces, announceSeatChanges } from "@/modules/events/live-seats";
+import { lockSeats } from "@/modules/events/locks";
 import { providerById } from "@/modules/payments/registry";
 import { recordChange } from "@/modules/audit";
 import { listOrderMails, type MailRow, originalOrderMail } from "@/modules/mail/log";
@@ -328,11 +329,7 @@ export async function cancelOrder(orderId: string, input: CancelInput, actor: Ac
           ? sql`(${performanceSeat.performanceId}, ${performanceSeat.seatId}) in (${sql.join(seatsOfChosen, sql`, `)})`
           : sql`false`,
     );
-    const freed = await tx
-      .select({ performanceId: performanceSeat.performanceId, key: seat.seatKey })
-      .from(performanceSeat)
-      .innerJoin(seat, eq(seat.id, performanceSeat.seatId))
-      .where(seatFilter);
+    const freed = await lockSeats(tx, seatFilter);
     await tx.update(performanceSeat).set({ status: "available", orderId: null, holdExpiresAt: null }).where(seatFilter);
     if (chosen.length > 0) {
       await tx

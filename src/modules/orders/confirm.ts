@@ -7,6 +7,7 @@ import { logger } from "@/server/logger";
 import { unsealOrNull } from "@/server/seal";
 import { queueEmail } from "@/modules/mail/send";
 import { announceSeatChanges } from "@/modules/events/live-seats";
+import { lockSeats } from "@/modules/events/locks";
 import { announceOrder } from "./live";
 import { newTicketCode, ORDER_TOKEN_PURPOSE } from "./token";
 
@@ -37,12 +38,7 @@ export async function stillHeld(tx: Tx, orderId: string, paidCents: number): Pro
   const wanted = lines.flatMap((l) => (l.seatId ? [`${l.performanceId}/${l.seatId}`] : []));
   if (wanted.length === 0) return true;
   // The seats that are still its own. One another request is taking right now is waited for, and then no longer matches.
-  const mine = await tx
-    .select({ performanceId: performanceSeat.performanceId, seatId: performanceSeat.seatId })
-    .from(performanceSeat)
-    .where(and(eq(performanceSeat.orderId, orderId), eq(performanceSeat.status, "held")))
-    .orderBy(asc(performanceSeat.seatId))
-    .for("update");
+  const mine = await lockSeats(tx, and(eq(performanceSeat.orderId, orderId), eq(performanceSeat.status, "held")));
   const held = new Set(mine.map((s) => `${s.performanceId}/${s.seatId}`));
   return wanted.every((key) => held.has(key));
 }
@@ -73,10 +69,12 @@ export async function confirmOrder(tx: Tx, orderId: string, now: Date): Promise<
   );
   if (tickets.length > 0) await tx.insert(ticket).values(tickets);
 
+  const heldSeats = and(eq(performanceSeat.orderId, orderId), eq(performanceSeat.status, "held"));
+  await lockSeats(tx, heldSeats);
   await tx
     .update(performanceSeat)
     .set({ status: "sold" satisfies SeatStatus, holdExpiresAt: null })
-    .where(and(eq(performanceSeat.orderId, orderId), eq(performanceSeat.status, "held")));
+    .where(heldSeats);
   const byPerformance = Map.groupBy(
     lines.filter((l) => l.seatKey),
     (l) => l.line.performanceId!,

@@ -9,6 +9,7 @@ import { db, one } from "@/db";
 import { event, order, orderLine, organization, payment, performance, performanceSeat, seat, ticketType, venue } from "@/db/schema";
 import { recordChange } from "@/modules/audit";
 import { announcePlaces, announceSeatChanges } from "@/modules/events/live-seats";
+import { PERFORMANCE_LOCK } from "@/modules/events/locks";
 import { placesTaken } from "@/modules/events/places";
 import { seal } from "@/server/seal";
 import { describe, nextOrderNumber } from "./checkout";
@@ -61,9 +62,7 @@ export async function sellAtBoxOffice(input: BoxOfficeInput, actor: Actor, now =
       .innerJoin(event, eq(event.id, performance.eventId))
       .where(eq(performance.id, input.performanceId));
     if (!found) throw new DomainError("performance_not_found");
-    if ((found.event.status !== "published" && found.event.status !== "closed") || found.performance.status === "cancelled") {
-      throw new DomainError("performance_not_on_sale");
-    }
+    if (found.event.status !== "published" && found.event.status !== "closed") throw new DomainError("performance_not_on_sale");
     const performanceId = found.performance.id;
     const types = new Map((await tx.select().from(ticketType).where(eq(ticketType.eventId, found.event.id))).map((t) => [t.id, t]));
     const typeOf = (id: string, path: string) => {
@@ -73,8 +72,9 @@ export async function sellAtBoxOffice(input: BoxOfficeInput, actor: Actor, now =
     };
 
     // Everyone counting places or tickets of this performance waits here (like setPlaces and checkout).
-    // Read again under the lock: staff may have changed its capacity or plan meanwhile.
-    found.performance = one(await tx.select().from(performance).where(eq(performance.id, performanceId)).for("update"));
+    // Read again under the lock: staff may have changed its capacity or plan, or cancelled it, meanwhile.
+    found.performance = one(await tx.select().from(performance).where(eq(performance.id, performanceId)).for(PERFORMANCE_LOCK));
+    if (found.performance.status === "cancelled") throw new DomainError("performance_not_on_sale");
 
     // Seats: free, blocked or in a basket whose time is over. The single-seat rule reads the seats next to them too.
     const rule = keys.length
