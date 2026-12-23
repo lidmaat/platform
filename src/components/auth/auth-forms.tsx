@@ -253,9 +253,11 @@ export function ForgotPasswordForm() {
 
   if (sentTo) {
     return (
-      <AuthCard title={t("sentTitle")} description={t("sent", { email: sentTo, minutes: RESET_LINK_MINUTES })}>
-        {backToLogin}
-      </AuthCard>
+      <div role="alert">
+        <AuthCard title={t("sentTitle")} description={t("sent", { email: sentTo, minutes: RESET_LINK_MINUTES })}>
+          {backToLogin}
+        </AuthCard>
+      </div>
     );
   }
 
