@@ -204,7 +204,8 @@ export function PlacePicker({
                   >
                     <MinusIcon />
                   </Button>
-                  <span className="w-6 text-center tabular-nums" aria-label={tp("quantity", { ticket: name })}>
+                  <span className="w-6 text-center tabular-nums">
+                    <span className="sr-only">{tp("quantity", { ticket: name })} </span>
                     {quantity}
                   </span>
                   <Button

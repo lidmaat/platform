@@ -181,6 +181,8 @@ export function SeatMap({
   function onPointerMove(e: PointerEvent<SVGSVGElement>) {
     const last = pointers.current.get(e.pointerId);
     if (!last) return;
+    // Let go outside the plan, before the drag captured the pointer: no pointerup came here.
+    if (e.buttons === 0) return onPointerUp(e);
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     const all = [...pointers.current.values()];
     if (all.length === 2) {
