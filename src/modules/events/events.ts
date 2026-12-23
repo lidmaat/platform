@@ -314,6 +314,8 @@ export async function updateEvent(id: string, input: EventPatch, actor: Actor): 
         await tx
           .update(event)
           .set({
+            // Always something to set: a change without fields is no error.
+            updatedAt: new Date(),
             ...patch,
             ...described,
             ...(preventSingleSeats === undefined ? {} : { settings: { ...current.settings, preventSingleSeats } }),

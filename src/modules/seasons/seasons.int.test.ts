@@ -78,6 +78,13 @@ describe("/seasons", () => {
     expect(new Set(slugs).size).toBe(2);
   });
 
+  it("takes a change without fields as no change", async () => {
+    const season = await create(s2027);
+    const res = await call("PATCH", `/seasons/${season.id}`, admin, {});
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual(season);
+  });
+
   it("refuses a change that ends before it starts", async () => {
     const season = await create(s2027);
     const res = await call("PATCH", `/seasons/${season.id}`, admin, { endsOn: "2027-01-01" });

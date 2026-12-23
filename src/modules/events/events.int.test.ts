@@ -77,6 +77,13 @@ describe("events", () => {
       expect(await res.json()).toMatchObject({ code: "season_invalid" });
     });
 
+    it("takes a change without fields as no change", async () => {
+      const ev = await createEvent();
+      const res = await call("PATCH", `/events/${ev.id}`, admin, {});
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({ slug: ev.slug, title: ev.title });
+    });
+
     it("can be duplicated without performances and season", async () => {
       const season = await json<{ id: string }>(
         await call("POST", "/seasons", admin, { name: { nl: "S" }, startsOn: "2027-01-01", endsOn: "2027-12-31" }),
