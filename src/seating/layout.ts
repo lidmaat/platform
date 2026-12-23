@@ -37,6 +37,12 @@ export type SeatTag = (typeof SEAT_TAGS)[number];
 export const KEY = /^[A-Za-z0-9_-]{1,40}$/;
 const key = z.string().regex(KEY);
 const coord = z.number().finite().min(0).max(MAX_SIZE);
+/** Rows and seats may reach past the walls while a plan is drawn; layoutIssues reports it (outside_plan). */
+const looseCoord = z
+  .number()
+  .finite()
+  .min(-5 * MAX_SIZE)
+  .max(5 * MAX_SIZE);
 const label = z.string().trim().min(1).max(20);
 const text = z.object(
   Object.fromEntries(LOCALES.map((l) => [l, z.string().trim().max(100).optional()])) as Record<
@@ -48,8 +54,8 @@ const text = z.object(
 const SeatSchema = z.object({
   key,
   label,
-  x: coord,
-  y: coord,
+  x: looseCoord,
+  y: looseCoord,
   zone: key.optional(),
   tags: z.array(z.enum(SEAT_TAGS)).max(SEAT_TAGS.length).optional(),
   /** Rows only: an aisle (or other gap) to the right of this seat. */
@@ -65,8 +71,8 @@ const SeatSchema = z.object({
  */
 const RowGeometrySchema = z.object({
   /** The middle of the row. */
-  x: coord,
-  y: coord,
+  x: looseCoord,
+  y: looseCoord,
   count: z.number().int().min(1).max(200),
   seatWidth: z.number().finite().min(20).max(200),
   /** straight, or parallel to the front of the stage. */

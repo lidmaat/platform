@@ -2428,13 +2428,13 @@
                             "properties": {
                               "x": {
                                 "type": "number",
-                                "minimum": 0,
-                                "maximum": 10000
+                                "minimum": -50000,
+                                "maximum": 50000
                               },
                               "y": {
                                 "type": "number",
-                                "minimum": 0,
-                                "maximum": 10000
+                                "minimum": -50000,
+                                "maximum": 50000
                               },
                               "count": {
                                 "type": "integer",
@@ -2522,13 +2522,13 @@
                                 },
                                 "x": {
                                   "type": "number",
-                                  "minimum": 0,
-                                  "maximum": 10000
+                                  "minimum": -50000,
+                                  "maximum": 50000
                                 },
                                 "y": {
                                   "type": "number",
-                                  "minimum": 0,
-                                  "maximum": 10000
+                                  "minimum": -50000,
+                                  "maximum": 50000
                                 },
                                 "zone": {
                                   "type": "string",
@@ -2650,13 +2650,13 @@
                                 },
                                 "x": {
                                   "type": "number",
-                                  "minimum": 0,
-                                  "maximum": 10000
+                                  "minimum": -50000,
+                                  "maximum": 50000
                                 },
                                 "y": {
                                   "type": "number",
-                                  "minimum": 0,
-                                  "maximum": 10000
+                                  "minimum": -50000,
+                                  "maximum": 50000
                                 },
                                 "zone": {
                                   "type": "string",

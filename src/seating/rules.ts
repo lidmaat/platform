@@ -50,7 +50,8 @@ export function layoutIssues(layout: Layout): LayoutIssue[] {
         if (seatLabels.has(seat.label.toLowerCase())) issues.push({ code: "duplicate_seat_label", path: seatPath });
         seatLabels.add(seat.label.toLowerCase());
         if (seat.zone && !zones.has(seat.zone)) issues.push({ code: "unknown_zone", path: seatPath });
-        if (seat.x > layout.width || seat.y > layout.height) issues.push({ code: "outside_plan", path: seatPath });
+        if (seat.x < 0 || seat.y < 0 || seat.x > layout.width || seat.y > layout.height)
+          issues.push({ code: "outside_plan", path: seatPath });
         else if (layout.stage && onStage(layout.stage, seat.x, seat.y)) issues.push({ code: "on_stage", path: seatPath });
       }
     }
