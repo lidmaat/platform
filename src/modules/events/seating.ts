@@ -160,10 +160,10 @@ export async function zonesOf(
 ): Promise<EventZone[]> {
   const versionIds = [...new Set(rows.flatMap((r) => (r.seatingPlanVersionId ? [r.seatingPlanVersionId] : [])))];
   const planIds = [...new Set(rows.flatMap((r) => (r.seatingPlanId && !r.seatingPlanVersionId ? [r.seatingPlanId] : [])))];
-  const [versions, plans] = await Promise.all([
-    frozenLayouts(q, versionIds),
-    planIds.length ? q.select({ layout: seatingPlan.draftLayout }).from(seatingPlan).where(inArray(seatingPlan.id, planIds)) : [],
-  ]);
+  const versions = await frozenLayouts(q, versionIds);
+  const plans = planIds.length
+    ? await q.select({ layout: seatingPlan.draftLayout }).from(seatingPlan).where(inArray(seatingPlan.id, planIds))
+    : [];
   const zones = new Map<string, EventZone>();
   for (const layout of [...versions.values(), ...plans.map((p) => readLayout(p.layout))]) {
     const counts = seatsPerZone(layout);
@@ -263,15 +263,13 @@ async function seatRows(tx: Tx, row: PerformanceRow, keys: readonly string[], st
  */
 async function singlesLeftBy(tx: Tx, row: PerformanceRow, keys: readonly string[]): Promise<number> {
   if (!row.seatingPlanVersionId) return 0;
-  const [layout, seats] = await Promise.all([
-    frozenLayout(tx, row.seatingPlanVersionId),
-    tx
-      .select({ key: seat.seatKey, status: performanceSeat.status })
-      .from(performanceSeat)
-      .innerJoin(seat, eq(seat.id, performanceSeat.seatId))
-      .where(eq(performanceSeat.performanceId, row.id)),
-  ]);
+  const layout = await frozenLayout(tx, row.seatingPlanVersionId);
   if (!layout) return 0;
+  const seats = await tx
+    .select({ key: seat.seatKey, status: performanceSeat.status })
+    .from(performanceSeat)
+    .innerJoin(seat, eq(seat.id, performanceSeat.seatId))
+    .where(eq(performanceSeat.performanceId, row.id));
   const free = new Set(seats.filter((s) => s.status === "available").map((s) => s.key));
   return singleSeatRule(layout).newSingles(keys, (key) => free.has(key)).length;
 }

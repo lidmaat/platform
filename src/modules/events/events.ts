@@ -157,11 +157,10 @@ export const eventLabel = (row: Pick<EventRow, "slug">) => row.slug;
 /** An event with everything on its page. `q`: the caller's transaction, if any. */
 export async function detail(row: EventRow, q: Reader = db()): Promise<EventDetail> {
   const fileIds = [...row.descriptionFileIds, ...(row.imageFileId ? [row.imageFileId] : [])];
-  const [performances, images, ticketTypes] = await Promise.all([
-    q.select().from(performance).where(eq(performance.eventId, row.id)).orderBy(asc(performance.startsAt)),
-    fileIds.length ? q.select().from(file).where(inArray(file.id, fileIds)) : [],
-    listTicketTypes(row.id, q),
-  ]);
+  // One after the other: `q` may be a transaction, and one connection takes one query at a time.
+  const performances = await q.select().from(performance).where(eq(performance.eventId, row.id)).orderBy(asc(performance.startsAt));
+  const images = fileIds.length ? await q.select().from(file).where(inArray(file.id, fileIds)) : [];
+  const ticketTypes = await listTicketTypes(row.id, q);
   const view = new Map(images.map((f) => [f.id, toFileView(f)]));
   const zones = await zonesOf(performances, q);
   return {
@@ -427,7 +426,9 @@ function publishInput(
 async function publishCheckOf(e: EventDetail, q: Reader, now: Date): Promise<PublishCheck> {
   const planIds = e.performances.flatMap((p) => (p.seatingPlanId && !p.seatingPlanVersionId ? [p.seatingPlanId] : []));
   const versionIds = e.performances.flatMap((p) => (p.seatingPlanVersionId ? [p.seatingPlanVersionId] : []));
-  const [ready, outdated, provider] = await Promise.all([plansReady(q, planIds), outdatedVersions(q, versionIds), defaultProvider(q)]);
+  const ready = await plansReady(q, planIds);
+  const outdated = await outdatedVersions(q, versionIds);
+  const provider = await defaultProvider(q);
   return checkPublish(publishInput(e, ready, outdated, provider !== null), now);
 }
 
