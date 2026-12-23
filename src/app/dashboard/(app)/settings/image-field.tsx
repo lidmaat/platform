@@ -11,6 +11,7 @@ import { FieldDescription, FieldLabel } from "@/components/ui/field";
 import { type FilePurpose, MAX_UPLOAD_BYTES } from "@/core/files";
 import type { FileView } from "@/modules/files";
 import { apiRequest } from "@/lib/api-client";
+import { useProblemText } from "@/lib/forms";
 import { cn } from "@/lib/utils";
 
 const ACCEPT = "image/png,image/jpeg,image/webp,image/svg+xml";
@@ -52,7 +53,7 @@ export function ImageField({
   alsoAsIcon?: boolean;
 }) {
   const t = useTranslations("settings.branding");
-  const common = useTranslations("common");
+  const problemText = useProblemText();
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
   const [pending, setPending] = useState(false);
@@ -61,7 +62,7 @@ export function ImageField({
   async function save(patch: Partial<Record<FileField, string | null>>) {
     const saved = await apiRequest("PATCH", "/settings", { body: patch });
     if (!saved.ok) {
-      setError(common(saved.problem.code === "network_error" ? "networkError" : "unexpectedError"));
+      setError(problemText(saved.problem));
       return;
     }
     router.refresh();
@@ -85,7 +86,7 @@ export function ImageField({
           ? t("unsupported")
           : code === "payload_too_large"
             ? t("tooLarge", { mb: MAX_MB })
-            : common(code === "network_error" ? "networkError" : "unexpectedError"),
+            : problemText(uploaded.problem),
       );
     }
     setPending(false);

@@ -506,7 +506,6 @@
       "pickerHint": "Choose a payment method below to configure it.",
       "activeBadge": "Active",
       "inactiveBadge": "Inactive",
-      "selectAria": "Show settings of {provider}",
       "providers": {
         "bancontact_pay": {
           "name": "Bancontact Pay",
@@ -2037,6 +2036,7 @@
       "attentionResolveConfirm": "Settled",
       "note": "Internal note",
       "noteHint": "Only visible to staff.",
+      "noteSaved": "Note saved.",
       "noteSave": "Save note",
       "cancelOrder": "Cancel",
       "cancelTitle": "Cancel in order {number}",
@@ -2060,6 +2060,7 @@
       "resendTitle": "Send tickets again",
       "resendDescription": "The confirmation mail with the tickets goes out again.",
       "resendTo": "To another address (leave empty: the buyer's address)",
+      "resendToOnly": "To which address",
       "resendSend": "Send",
       "resendDone": "The mail is ready to be sent to {email}.",
       "mails": "Mails",
@@ -2241,6 +2242,7 @@
         "mono": "Typewriter (Courier)"
       },
       "size": "Font size (pt)",
+      "width": "Width (%)",
       "bold": "Bold",
       "color": "Colour",
       "align": "Alignment",

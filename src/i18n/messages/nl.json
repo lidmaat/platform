@@ -506,7 +506,6 @@
       "pickerHint": "Kies hieronder een betaalmethode om in te stellen.",
       "activeBadge": "Actief",
       "inactiveBadge": "Inactief",
-      "selectAria": "Instellingen van {provider} tonen",
       "providers": {
         "bancontact_pay": {
           "name": "Bancontact Pay",
@@ -2037,6 +2036,7 @@
       "attentionResolveConfirm": "Afgehandeld",
       "note": "Interne notitie",
       "noteHint": "Enkel zichtbaar voor medewerkers.",
+      "noteSaved": "Notitie opgeslagen.",
       "noteSave": "Notitie opslaan",
       "cancelOrder": "Annuleren",
       "cancelTitle": "Annuleren bij bestelling {number}",
@@ -2060,6 +2060,7 @@
       "resendTitle": "Tickets opnieuw sturen",
       "resendDescription": "De bevestigingsmail met de tickets gaat opnieuw weg.",
       "resendTo": "Naar een ander adres (leeg laten: het adres van de koper)",
+      "resendToOnly": "Naar welk adres",
       "resendSend": "Versturen",
       "resendDone": "De mail staat klaar om te versturen naar {email}.",
       "mails": "Mails",
@@ -2241,6 +2242,7 @@
         "mono": "Typemachine (Courier)"
       },
       "size": "Lettergrootte (pt)",
+      "width": "Breedte (%)",
       "bold": "Vet",
       "color": "Kleur",
       "align": "Uitlijning",

@@ -18,7 +18,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { performanceTimesError } from "@/core/events";
 import { MAX_TITLE_LENGTH, ROUTES } from "@/core/constants";
 import { resolveText } from "@/core/text";
-import { LOCALE_NAMES, type Locale } from "@/core/locale";
+import { orderLocales, LOCALE_NAMES, type Locale } from "@/core/locale";
 import { nextDay, zonedParts, zonedTime } from "@/core/time";
 import { apiRequest } from "@/lib/api-client";
 import { errorId, invalidProps, localizedFields, useApiAction } from "@/lib/forms";
@@ -37,9 +37,6 @@ type Context = {
   defaultLocale: Locale;
   timeZone: string;
 };
-
-/** Default language first. */
-const orderLocales = ({ locales, defaultLocale }: Context) => [defaultLocale, ...locales.filter((l) => l !== defaultLocale)];
 
 /** The field each error belongs to (the keys of `id()` in the fields), with the body fields of the API. */
 const errorFields = (ordered: Locale[]) => ({

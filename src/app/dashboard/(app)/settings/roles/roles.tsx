@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { MAX_TITLE_LENGTH } from "@/core/constants";
-import { LOCALE_NAMES, type Locale } from "@/core/locale";
+import { orderLocales, LOCALE_NAMES, type Locale } from "@/core/locale";
 import { type Permission, PERMISSION_GROUPS } from "@/core/security/permissions";
 import { type LocalizedText, resolveText } from "@/core/text";
 import { apiRequest } from "@/lib/api-client";
@@ -32,8 +32,6 @@ type Role = {
   /** The viewer's own role. */
   own: boolean;
 };
-
-const orderLocales = ({ locales, defaultLocale }: Languages) => [defaultLocale, ...locales.filter((l) => l !== defaultLocale)];
 
 const errorFields = (ordered: Locale[]) => Object.fromEntries(ordered.map((l) => [`name.${l}`, `name-${l}`]));
 

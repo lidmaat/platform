@@ -28,7 +28,8 @@ import {
   sheetLayout,
 } from "@/core/name-cards";
 import { apiRequest } from "@/lib/api-client";
-import { useApiAction } from "@/lib/forms";
+import { useApiAction, useProblemText } from "@/lib/forms";
+import { useUnsavedGuard } from "@/lib/use-unsaved-guard";
 import { cn } from "@/lib/utils";
 import type { FileView } from "@/modules/files";
 
@@ -60,7 +61,7 @@ type Props = { eventId: string; saved: NameCardDesign | null; background: FileVi
 
 export function NameCardEditor({ eventId, saved, background }: Props) {
   const t = useTranslations("nameCard");
-  const common = useTranslations("common");
+  const problemText = useProblemText();
   const [design, setDesign] = useState<NameCardDesign>(saved ?? defaultNameCard());
   const [image, setImage] = useState<FileView | null>(background);
   const [selected, setSelected] = useState<NameCardFieldKind>("name");
@@ -81,7 +82,11 @@ export function NameCardEditor({ eventId, saved, background }: Props) {
     return result;
   });
 
-  const dirty = !saved || stable({ design, image: image?.id ?? null }) !== stable({ design: saved, image: background?.id ?? null });
+  const changed =
+    stable({ design, image: image?.id ?? null }) !== stable({ design: saved ?? defaultNameCard(), image: background?.id ?? null });
+  useUnsavedGuard(changed);
+  // The card it starts with can be saved as it is.
+  const dirty = !saved || changed;
   const layout = sheetLayout(design);
   const perSheet = layout.columns * layout.rows;
   const preset = NAME_CARD_PRESETS.find((p) => p.widthMm === design.widthMm && p.heightMm === design.heightMm)?.key ?? "custom";
@@ -131,7 +136,7 @@ export function NameCardEditor({ eventId, saved, background }: Props) {
           ? t("background.unsupported")
           : code === "payload_too_large"
             ? t("background.tooLarge", { mb: MAX_MB })
-            : common("unexpectedError"),
+            : problemText(uploaded.problem),
       );
       return;
     }
@@ -220,7 +225,9 @@ export function NameCardEditor({ eventId, saved, background }: Props) {
                 <AlertDescription>{uploadError}</AlertDescription>
               </Alert>
             )}
-            {notice && <p className="text-sm text-muted-foreground">{notice}</p>}
+            <p role="status" className="text-sm text-muted-foreground empty:hidden">
+              {notice}
+            </p>
           </Panel>
 
           <Panel title={t("card.title")}>
@@ -447,6 +454,14 @@ function FieldPanel({
                 />
               </Field>
             </div>
+            <NumberField
+              id={id("width")}
+              label={t("width")}
+              value={Math.round(field.width * 100)}
+              min={5}
+              max={100}
+              onChange={(percent) => onChange({ width: percent / 100, x: round(Math.min(field.x, 1 - percent / 100)) })}
+            />
             <div className="grid grid-cols-2 items-end gap-3">
               <Field>
                 <FieldLabel htmlFor={id("align")}>{t("align")}</FieldLabel>

@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { EVENT_VISIBILITIES } from "@/core/events";
-import { LOCALE_NAMES, type Locale } from "@/core/locale";
+import { orderLocales, LOCALE_NAMES, type Locale } from "@/core/locale";
 import { MAX_SLUG_LENGTH } from "@/core/text";
 import { type EventDetail } from "@/modules/events";
 import { apiRequest } from "@/lib/api-client";
@@ -36,7 +36,7 @@ export function EventForm({
   const [saved, setSaved] = useState(false);
   const [dirty, setDirty] = useState(false);
   useUnsavedGuard(dirty);
-  const ordered = [defaultLocale, ...locales.filter((l) => l !== defaultLocale)];
+  const ordered = orderLocales({ locales, defaultLocale });
 
   async function onSubmit(form: FormData) {
     setSaved(false);

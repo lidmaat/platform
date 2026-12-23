@@ -2,7 +2,9 @@
 
 import { NativeSelect } from "@/components/ui/native-select";
 import { errorId, invalidProps, submitHandler } from "@/lib/forms";
+import { useUnsavedGuard } from "@/lib/use-unsaved-guard";
 import { useTranslations } from "next-intl";
+import { useState } from "react";
 import { SaveBar, Section } from "@/components/dashboard/page-parts";
 import { LocaleFields } from "@/components/common/locale";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
@@ -13,18 +15,20 @@ import { useSaveSettings } from "./use-save-settings";
 export function LocaleForm({ settings, zones }: { settings: OrganizationSettingsView; zones: string[] }) {
   const t = useTranslations("settings.locales");
   const { save, pending, status, errorFor } = useSaveSettings();
+  const [dirty, setDirty] = useState(false);
+  useUnsavedGuard(dirty);
 
   function onSubmit(form: FormData) {
     void save({
       defaultLocale: String(form.get("defaultLocale")),
       enabledLocales: form.getAll("enabledLocales").map(String),
       timezone: String(form.get("timezone")),
-    });
+    }).then((ok) => ok && setDirty(false));
   }
 
   return (
     <Section title={t("title")} description={t("description")}>
-      <form onSubmit={submitHandler(onSubmit)}>
+      <form onSubmit={submitHandler(onSubmit)} onInput={() => setDirty(true)}>
         <FieldGroup>
           <LocaleFields
             defaultLocale={settings.defaultLocale}

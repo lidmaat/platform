@@ -105,9 +105,11 @@ export default async function OrderPage({ params }: PageProps<"/dashboard/ticket
           <dt className="text-muted-foreground">{t("buyer")}</dt>
           <dd>
             {order.buyer.firstName} {order.buyer.lastName}
-            <a href={`mailto:${order.buyer.email}`} className="block underline-offset-4 hover:underline">
-              {order.buyer.email}
-            </a>
+            {order.buyer.email && (
+              <a href={`mailto:${order.buyer.email}`} className="block underline-offset-4 hover:underline">
+                {order.buyer.email}
+              </a>
+            )}
           </dd>
           {order.buyer.phone && (
             <>
@@ -291,7 +293,6 @@ export default async function OrderPage({ params }: PageProps<"/dashboard/ticket
     </div>
   );
 }
-
 
 // The mails that can be about an order; another one shows by its own name.
 const ORDER_MAILS = ["orderConfirmed", "orderCancelled", "ticketsCancelled", "orderExpired"] as const;
