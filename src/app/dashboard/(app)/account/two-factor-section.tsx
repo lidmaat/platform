@@ -224,6 +224,7 @@ function ScanStep({ totpURI, onVerified }: { totpURI: string; onVerified: () => 
 function BackupCodes({ codes, onDone }: { codes: string[]; onDone: () => void }) {
   const t = useTranslations("account.twoFactor");
   const [copied, setCopied] = useState(false);
+  const [copyFailed, setCopyFailed] = useState(false);
   const text = codes.join("\n");
 
   function download() {
@@ -257,6 +258,7 @@ function BackupCodes({ codes, onDone }: { codes: string[]; onDone: () => void })
               () => true,
               () => false,
             );
+            setCopyFailed(!written);
             if (!written) return;
             setCopied(true);
             setTimeout(() => setCopied(false), 2000);
@@ -270,6 +272,11 @@ function BackupCodes({ codes, onDone }: { codes: string[]; onDone: () => void })
           {t("download")}
         </Button>
       </div>
+      {copyFailed && (
+        <p role="alert" className="text-sm text-destructive">
+          {t("copyFailed")}
+        </p>
+      )}
       <DialogFooter>
         <Button onClick={onDone}>{t("codesDone")}</Button>
       </DialogFooter>

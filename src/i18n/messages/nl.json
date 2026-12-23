@@ -491,6 +491,7 @@
       "codesDescription": "Ben je je telefoon kwijt, dan log je in met een van deze codes. Elke code werkt één keer. Bewaar ze op een veilige plek, bv. in je wachtwoordbeheerder; je ziet ze hierna niet meer.",
       "copy": "Kopiëren",
       "copied": "Gekopieerd",
+      "copyFailed": "Kopiëren lukte niet. Download de codes of schrijf ze over.",
       "download": "Downloaden",
       "codesFileHeader": "Lidmaat – reservecodes voor tweestapsverificatie. Elke code werkt één keer.",
       "codesDone": "Ik heb ze bewaard",

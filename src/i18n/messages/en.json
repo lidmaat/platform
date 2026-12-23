@@ -491,6 +491,7 @@
       "codesDescription": "If you lose your phone, log in with one of these codes. Each code works once. Keep them somewhere safe, e.g. in your password manager; you won't see them again.",
       "copy": "Copy",
       "copied": "Copied",
+      "copyFailed": "Copying did not work. Download the codes or write them down.",
       "download": "Download",
       "codesFileHeader": "Lidmaat – backup codes for two-step verification. Each code works once.",
       "codesDone": "I've saved them",
