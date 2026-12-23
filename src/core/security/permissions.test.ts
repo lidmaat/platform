@@ -84,9 +84,20 @@ describe("formatSetupCode", () => {
   });
 
   it("skips bytes that would make some symbols more likely", () => {
-    // 248..255 would map to the first 8 symbols a second time.
-    const random = new Uint8Array([...Array(8).fill(250), ...Array(16).fill(30)]);
+    // The low five bits of 31 and 255 are 31, one past the last symbol.
+    const random = new Uint8Array([...Array(4).fill(31), ...Array(4).fill(255), ...Array(16).fill(30)]);
     expect(formatSetupCode(random)).toBe("ZZZZ-ZZZZ-ZZZZ-ZZZZ");
+  });
+
+  it("makes every symbol equally likely", () => {
+    const counts = new Map<string, number>();
+    for (let byte = 0; byte < 256; byte++) {
+      if (byte % 32 === 31) continue;
+      const symbol = formatSetupCode(new Uint8Array(16).fill(byte)).charAt(0);
+      counts.set(symbol, (counts.get(symbol) ?? 0) + 1);
+    }
+    expect(counts.size).toBe(31);
+    expect(new Set(counts.values())).toEqual(new Set([8]));
   });
 
   it("refuses too few usable random bytes", () => {
