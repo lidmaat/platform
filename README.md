@@ -103,13 +103,13 @@ Restoring a day's backup (replace `DATE`; this overwrites what is there now):
 
 ```bash
 C="docker compose -f compose.prod.yaml"
-$C stop app
+$C stop app worker
 $C exec -T postgres dropdb -U postgres --force lidmaat
 $C exec -T postgres createdb -U postgres -O lidmaat lidmaat
 $C exec -T postgres pg_restore -U postgres -d lidmaat --no-owner --role=lidmaat < backups/lidmaat-DATE.dump
 $C run --rm --no-deps --entrypoint sh -v ./backups:/backups:ro app \
   -c "find /app/storage -mindepth 1 -delete && tar -xzf /backups/storage-DATE.tar.gz -C /app/storage"
-$C start app
+$C start app worker
 ```
 
 Upgrading: read the release notes, make a backup now
