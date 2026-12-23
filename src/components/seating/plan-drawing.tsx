@@ -21,10 +21,10 @@ export { SEAT_RADIUS };
 const PLAN_BACKGROUND = "#ffffff";
 /** Seats without a zone; dark enough to see on the background (WCAG 1.4.11: 3:1). */
 export const NO_ZONE = "#64748b";
-/** Seats that cannot be chosen (exempt from 1.4.11); each also has its own mark. */
 /** What a seat shows: its status, or (in the live hall) that its ticket was scanned at the door. */
 export type SeatLook = SeatStatus | "checked_in";
 
+/** Seats that cannot be chosen (exempt from 1.4.11); each also has its own mark. */
 export const STATE_FILL: Partial<Record<SeatLook, string>> = {
   held: "#f59e0b",
   sold: "#a3a3a3",
@@ -190,8 +190,10 @@ export function seatLook(layout: Layout): (seat: { x: number; y: number }) => { 
   return (seat) => ({ style, facing: style === "chair" ? facingAngle(stage, seat.x, seat.y) : 0 });
 }
 
-/** One seat: its shape (by tag), label, and rings for selected/focused. Place inside a <g>. */
-/** Memoised: a seat object only changes when the seat does, so a plan redraws just what changed. */
+/**
+ * One seat: its shape (by tag), label, and rings for selected/focused. Place inside a <g>. Memoised: a seat object only
+ * changes when the seat does, so a plan redraws just what changed.
+ */
 export const SeatGlyph = memo(function SeatGlyph({
   seat,
   fill,
