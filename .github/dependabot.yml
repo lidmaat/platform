@@ -34,7 +34,8 @@ updates:
       prefix: chore(docker)
 
   - package-ecosystem: docker-compose
-    directory: /
+    # The hosted instance's compose too: its Postgres is pinned the same way.
+    directories: ["/", "/deploy/hosted"]
     target-branch: development
     schedule:
       interval: weekly
