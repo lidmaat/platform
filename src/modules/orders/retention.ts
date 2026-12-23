@@ -1,6 +1,6 @@
 import { and, eq, inArray, isNotNull, isNull, lt, notExists, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { order, orderLine, payment, performanceSeat } from "@/db/schema";
+import { emailLog, order, orderLine, payment, performanceSeat } from "@/db/schema";
 
 // How long what never became a sale is kept (design doc 03 §order, AVG: storage limitation). A nightly job
 // runs it. Confirmed orders stay, also when cancelled later: they are the books.
@@ -87,5 +87,24 @@ export async function pruneOldOrders(now = new Date()): Promise<{ removed: numbe
       ),
     )
     .returning({ id: order.id });
+  // Their mails hold the address too: the log of an order without a buyer goes, sooner than EMAIL_LOG_RETENTION_DAYS.
+  await db()
+    .delete(emailLog)
+    .where(
+      inArray(
+        emailLog.orderId,
+        db()
+          .select({ id: order.id })
+          .from(order)
+          .where(
+            and(
+              inArray(order.status, ["expired", "cancelled"]),
+              isNull(order.confirmedAt),
+              isNotNull(order.number),
+              isNull(order.buyerFirstName),
+            ),
+          ),
+      ),
+    );
   return { removed, anonymised: anonymised.length };
 }

@@ -1,7 +1,7 @@
 import "@/api/app";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db";
-import { order, payment, webhookEvent } from "@/db/schema";
+import { emailLog, order, payment, webhookEvent } from "@/db/schema";
 import { pruneWebhookEvents, simulateTestOutcome, startPayment } from "@/modules/payments";
 import { stopRealtime } from "@/modules/realtime/hub";
 import { stopQueue } from "@/server/queue";
@@ -96,6 +96,10 @@ describe("pruneOldOrders: cancelled orders", () => {
       ["cancelled", null],
       ["cancelled", "sold@example.com"],
     ]);
+    // The mail log held the address too.
+    const mailed = (await db().select().from(emailLog)).map((m) => m.toEmail);
+    expect(mailed).toContain("sold@example.com");
+    expect(mailed).not.toContain("unpaid@example.com");
   });
 });
 
