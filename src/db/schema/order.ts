@@ -52,11 +52,12 @@ export const order = pgTable(
     index("order_number_trgm_idx").using("gin", t.number.op("gin_trgm_ops")),
     index("order_buyer_email_trgm_idx").using("gin", t.buyerEmail.op("gin_trgm_ops")),
     index("order_buyer_name_trgm_idx").using("gin", sql`(${t.buyerFirstName} || ' ' || ${t.buyerLastName}) gin_trgm_ops`),
-    // A basket has no buyer yet (and neither has one that ran out before checkout); every other order has. An e-mail
+    // A basket has no buyer yet (and neither has one that ran out before checkout), and one cancelled before it was
+    // confirmed loses its buyer after a while (modules/orders/retention.ts); every other order has one. An e-mail
     // address is only needed online: at the box office a buyer can take their tickets on paper (design doc 05 §7).
     check(
       "order_buyer_after_cart",
-      sql`${t.status} in ('cart', 'expired') or (${t.buyerFirstName} is not null and ${t.buyerLastName} is not null and (${t.buyerEmail} is not null or ${t.channel} <> 'online'))`,
+      sql`${t.status} in ('cart', 'expired') or (${t.status} = 'cancelled' and ${t.confirmedAt} is null) or (${t.buyerFirstName} is not null and ${t.buyerLastName} is not null and (${t.buyerEmail} is not null or ${t.channel} <> 'online'))`,
     ),
     check("order_amounts", sql`${t.subtotalCents} >= 0 and ${t.discountCents} >= 0 and ${t.totalCents} >= 0`),
   ],

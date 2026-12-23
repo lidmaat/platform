@@ -7,7 +7,7 @@ import { stopRealtime } from "@/modules/realtime/hub";
 import { stopQueue } from "@/server/queue";
 import { resetDatabase, seedOrg, signInAs } from "@test/helpers";
 import { publishedRowEvent, seatKeysOf } from "@test/shop";
-import { checkout, expireCarts, holdSeats, pruneOldOrders } from "./index";
+import { cancelOrder, checkout, expireCarts, holdSeats, pruneOldOrders } from "./index";
 
 // What never became a sale is not kept for ever (AVG: storage limitation).
 
@@ -69,6 +69,33 @@ describe("pruneOldOrders", () => {
 
     // A second run changes nothing.
     expect(await pruneOldOrders(new Date(now.getTime() + 100 * DAY))).toEqual({ removed: 0, anonymised: 0 });
+  });
+});
+
+describe("pruneOldOrders: cancelled orders", () => {
+  const place = async (offset: number, email: string, now: Date) => {
+    const cart = await hold(offset, now);
+    await checkout({ token: cart.token!, buyer: { ...buyer, email }, locale: "nl", choices: [] }, now);
+    return cart.token!;
+  };
+
+  it("clears the ones that were never confirmed nor paid, and keeps the sales", async () => {
+    const now = new Date();
+    const actor = { type: "system" as const, userId: null, name: null, ip: null };
+    await place(0, "unpaid@example.com", now);
+    const sold = await place(1, "sold@example.com", now);
+    await startPayment(sold, (t) => `/t/${t}`, now);
+    const [paid] = await db().select().from(payment);
+    await simulateTestOutcome(paid!.providerPaymentId!, "paid");
+    for (const { id } of await db().select({ id: order.id }).from(order)) await cancelOrder(id, {}, actor, now);
+
+    expect(await pruneOldOrders(new Date(now.getTime() + 80 * DAY))).toEqual({ removed: 0, anonymised: 0 });
+    expect(await pruneOldOrders(new Date(now.getTime() + 100 * DAY))).toEqual({ removed: 0, anonymised: 1 });
+    const rows = await db().select().from(order).orderBy(order.createdAt);
+    expect(rows.map((r) => [r.status, r.buyerEmail])).toEqual([
+      ["cancelled", null],
+      ["cancelled", "sold@example.com"],
+    ]);
   });
 });
 
