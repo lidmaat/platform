@@ -1,6 +1,7 @@
 {
   "common": {
     "signOut": "Sign out",
+    "signOutFailed": "Signing out failed: you are still signed in. Try again.",
     "unsavedLeave": "You have unsaved changes. Are you sure you want to leave?",
     "language": "Language",
     "unexpectedError": "Something went wrong. Please try again.",
