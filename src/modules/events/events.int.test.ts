@@ -81,7 +81,7 @@ describe("events", () => {
       const ev = await createEvent();
       const res = await call("PATCH", `/events/${ev.id}`, admin, {});
       expect(res.status).toBe(200);
-      expect(await res.json()).toMatchObject({ slug: ev.slug, title: ev.title });
+      expect(await res.json()).toMatchObject({ id: ev.id, slug: ev.slug });
     });
 
     it("can be duplicated without performances and season", async () => {

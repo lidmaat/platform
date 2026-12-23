@@ -77,7 +77,13 @@ export async function updateSeason(id: string, patch: Partial<SeasonInput>, acto
     db().transaction(async (tx) => {
       const current = await lockRow(tx, season, id, "season_not_found");
       // `updatedAt` so there is always something to set: a change without fields is no error.
-      const row = one(await tx.update(season).set({ ...patch, updatedAt: new Date() }).where(eq(season.id, id)).returning());
+      const row = one(
+        await tx
+          .update(season)
+          .set({ ...patch, updatedAt: new Date() })
+          .where(eq(season.id, id))
+          .returning(),
+      );
       await recordChange(tx, actor, {
         action: "season.update",
         entity: { type: "season", id: id, label: row.slug },
