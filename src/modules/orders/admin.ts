@@ -303,7 +303,8 @@ export async function cancelOrder(orderId: string, input: CancelInput, actor: Ac
   let viaProviderCents = 0;
   await db().transaction(async (tx) => {
     const row = await lockRow(tx, order, orderId, "order_not_found");
-    if (row.status !== "pending_payment" && (row.status !== "confirmed" || input.onlyUnpaid)) throw new DomainError("order_not_cancellable");
+    if (row.status !== "pending_payment" && (row.status !== "confirmed" || input.onlyUnpaid))
+      throw new DomainError("order_not_cancellable");
 
     const valid = await tx
       .select({ id: ticket.id, performanceId: ticket.performanceId, seatId: ticket.seatId })

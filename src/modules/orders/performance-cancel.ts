@@ -51,12 +51,7 @@ export async function cancelImpact(performanceId: string): Promise<CancelImpact>
       : await db()
           .selectDistinct({ provider: payment.provider })
           .from(payment)
-          .where(
-            and(
-              eq(payment.status, "paid"),
-              inArray(payment.orderId, [...new Set(rows.map((r) => r.orderId))]),
-            ),
-          );
+          .where(and(eq(payment.status, "paid"), inArray(payment.orderId, [...new Set(rows.map((r) => r.orderId))])));
   return {
     orders: new Set(rows.map((r) => r.orderId)).size + unpaid.length,
     tickets: rows.length + unpaid.reduce((n, o) => n + o.quantity, 0),
