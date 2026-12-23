@@ -167,7 +167,7 @@ export function TwoFactorStep({ onVerified, onRestart }: { onVerified: () => voi
   );
 }
 
-export function LoginForm({ passwordChanged = false }: { passwordChanged?: boolean }) {
+export function LoginForm({ passwordChanged = false, ssoFailed = false }: { passwordChanged?: boolean; ssoFailed?: boolean }) {
   const t = useTranslations("login");
   const router = useRouter();
   const { pending, error, submit } = useAuthForm();
@@ -205,6 +205,11 @@ export function LoginForm({ passwordChanged = false }: { passwordChanged?: boole
           {passwordChanged && !error && (
             <Alert>
               <AlertDescription>{t("passwordChanged")}</AlertDescription>
+            </Alert>
+          )}
+          {ssoFailed && !error && (
+            <Alert>
+              <AlertDescription>{t("ssoFailed")}</AlertDescription>
             </Alert>
           )}
           <Field>

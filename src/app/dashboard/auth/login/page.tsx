@@ -15,7 +15,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/dashboard/
   const session = await getSession();
   await requireSetUp();
   if (session) redirect(ROUTES.dashboard);
-  // ?reset=done: back from the reset page.
-  const { reset } = await searchParams;
-  return <LoginForm passwordChanged={reset === "done"} />;
+  // ?reset=done: back from the reset page. ?sso=failed: "Open beheer" in the Lidmaat dashboard was refused (src/modules/auth/sso-plugin.ts).
+  const { reset, sso } = await searchParams;
+  return <LoginForm passwordChanged={reset === "done"} ssoFailed={sso === "failed"} />;
 }
