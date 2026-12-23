@@ -389,9 +389,9 @@ export function SeatPicker({
 
       <aside aria-label={t("title")} className="flex flex-col gap-3 self-start rounded-xl border bg-card p-4 lg:sticky lg:top-4">
         {/* tabIndex: the focus comes here when the last ticket is removed. */}
-        <h3 tabIndex={-1} className="font-semibold focus:outline-none">
+        <h2 tabIndex={-1} className="font-semibold focus:outline-none">
           {t("title")}
-        </h3>
+        </h2>
 
         {canOrder && (availability === "all_held" || availability === "sold_out") && (
           <Alert>

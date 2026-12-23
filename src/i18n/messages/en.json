@@ -12,6 +12,7 @@
     "fieldInvalid": "This value is not valid.",
     "close": "Close",
     "menu": "Menu",
+    "table": "Table",
     "menuDescription": "The admin navigation.",
     "toggleMenu": "Show or hide the menu"
   },
