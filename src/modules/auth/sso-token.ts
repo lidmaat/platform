@@ -42,40 +42,70 @@ function json(part: string): Record<string, unknown> | null {
   }
 }
 
-export function verifySsoToken(
+export type DashboardTokenOptions = { keys: Map<string, KeyObject>; issuer: string; audience: string; now?: number };
+
+/**
+ * Every token the dashboard signs (single sign-on here, usage figures in src/modules/usage/token.ts): EdDSA with a known `kid`, our
+ * `typ`, issuer and audience, short-lived. `claims` checks what is particular to the type. The one gate in front of SSO and /usage.
+ */
+export function verifyDashboardToken(
   token: string,
-  options: { keys: Map<string, KeyObject>; issuer: string; audience: string; now?: number },
-): { ok: true; claims: SsoClaims } | { ok: false; reason: SsoFailure } {
+  options: DashboardTokenOptions & {
+    typ: string;
+    maxLength: number;
+    maxLifetime: number;
+    claims: (payload: Record<string, unknown>) => boolean;
+  },
+):
+  | { ok: true; payload: Record<string, unknown> & { iss: string; aud: string; iat: number; exp: number } }
+  | { ok: false; reason: SsoFailure } {
   const parts = token.split(".");
-  if (parts.length !== 3 || token.length > 2048) return { ok: false, reason: "malformed" };
+  if (parts.length !== 3 || token.length > options.maxLength) return { ok: false, reason: "malformed" };
   const [h, p, s] = parts as [string, string, string];
   const header = json(h);
   const payload = json(p);
   if (!header || !payload) return { ok: false, reason: "malformed" };
-  if (header.alg !== "EdDSA" || header.typ !== TYPE || typeof header.kid !== "string") return { ok: false, reason: "malformed" };
+  if (header.alg !== "EdDSA" || header.typ !== options.typ || typeof header.kid !== "string") return { ok: false, reason: "malformed" };
   const key = options.keys.get(header.kid);
   if (!key) return { ok: false, reason: "unknown_key" };
   if (!verify(null, Buffer.from(`${h}.${p}`), key, b64(s))) return { ok: false, reason: "bad_signature" };
 
   const now = options.now ?? Math.floor(Date.now() / 1000);
-  const { iss, aud, sub, jti, iat, exp, role, email_verified } = payload;
+  const { iss, aud, iat, exp } = payload;
   if (
     iss !== options.issuer ||
     aud !== options.audience ||
-    typeof sub !== "string" ||
-    !sub.includes("@") ||
-    typeof jti !== "string" ||
-    jti.length < 16 ||
-    jti.length > 100 ||
     typeof iat !== "number" ||
     typeof exp !== "number" ||
-    (role !== "owner" && role !== "admin") ||
-    email_verified !== true ||
-    exp - iat > SSO_MAX_LIFETIME_SECONDS ||
-    iat > now + CLOCK_SKEW_SECONDS
+    exp - iat > options.maxLifetime ||
+    iat > now + CLOCK_SKEW_SECONDS ||
+    !options.claims(payload)
   ) {
     return { ok: false, reason: "bad_claims" };
   }
   if (exp <= now) return { ok: false, reason: "expired" };
-  return { ok: true, claims: { iss, aud, sub, jti, iat, exp, role } };
+  return { ok: true, payload: { ...payload, iss, aud, iat, exp } };
+}
+
+export function verifySsoToken(
+  token: string,
+  options: DashboardTokenOptions,
+): { ok: true; claims: SsoClaims } | { ok: false; reason: SsoFailure } {
+  const checked = verifyDashboardToken(token, {
+    ...options,
+    typ: TYPE,
+    maxLength: 2048,
+    maxLifetime: SSO_MAX_LIFETIME_SECONDS,
+    claims: ({ sub, jti, role, email_verified }) =>
+      typeof sub === "string" &&
+      sub.includes("@") &&
+      typeof jti === "string" &&
+      jti.length >= 16 &&
+      jti.length <= 100 &&
+      (role === "owner" || role === "admin") &&
+      email_verified === true,
+  });
+  if (!checked.ok) return checked;
+  const { iss, aud, sub, jti, iat, exp, role } = checked.payload;
+  return { ok: true, claims: { iss, aud, iat, exp, sub: sub as string, jti: jti as string, role: role as SsoClaims["role"] } };
 }

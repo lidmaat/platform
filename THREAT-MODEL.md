@@ -154,6 +154,7 @@ Not shipped: `test/`, `e2e/`, `scripts/` (load tests, build helpers), `**/*.test
     `src/modules/auth/session.ts` `requireStaffPage`; `src/proxy.ts` `needsLogin` (redirect only).
   - I16 A state-changing request with a session or basket cookie must come from a trusted origin. Enforced:
     `src/api/middleware.ts` `requireSameOrigin`; Better Auth `disableOriginCheck: false` in `src/modules/auth/index.ts`.
+    The dashboard's origin (P8) is trusted only for `POST /api/auth/sso/consume` (`trustedOriginsFor`), never for `/api/v1`.
   - I17 Bodies are capped (100 KB JSON); larger uploads and layouts are read only after the staff check. Enforced:
     `src/api/app.ts` `createApi` (`staffOnly`), `src/api/middleware.ts` `limitBody`.
   - I18 Rich text is reduced to a whitelist (links http/https/mailto only, images only by file id) before it is stored;

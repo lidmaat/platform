@@ -8,7 +8,9 @@ import { consumeSsoToken } from "./sso";
 
 // POST /api/auth/sso/consume: the dashboard's "open beheer" button posts a form here (the token is in the body, never in a
 // URL). A good token gives a normal staff session and goes to the dashboard; anything else goes to the login page, without
-// saying why (the reason is in our log). The origin of the dashboard is a trusted origin for this reason (src/env.ts).
+// saying why (the reason is in our log). The origin of the dashboard is a trusted origin for this path only (src/modules/auth/index.ts).
+
+export const SSO_CONSUME_PATH = "/api/auth/sso/consume";
 
 export const dashboardSso = () => ({
   id: "dashboard-sso",

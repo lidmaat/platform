@@ -16,7 +16,7 @@ import { nextCookies } from "better-auth/next-js";
 import { twoFactor } from "better-auth/plugins";
 import { db } from "@/db";
 import * as schema from "@/db/schema";
-import { env } from "@/env";
+import { env, type Env } from "@/env";
 import { logger } from "@/server/logger";
 import {
   auditActionFor,
@@ -28,7 +28,7 @@ import {
   signInAttempts,
   signOutOtherSessions,
 } from "./hooks";
-import { dashboardSso } from "./sso-plugin";
+import { dashboardSso, SSO_CONSUME_PATH } from "./sso-plugin";
 import { userActor } from "@/modules/audit/actor";
 import { alertAdminsTwoFactorOff } from "@/modules/staff/alerts";
 import { processState } from "@/server/process-state";
@@ -57,7 +57,7 @@ function createAuth() {
       log: (level, message, ...args) => logger[level]({ args: args.length ? args : undefined }, `[better-auth] ${message}`),
     },
     secret: config.BETTER_AUTH_SECRET,
-    trustedOrigins: env().TRUSTED_ORIGINS,
+    trustedOrigins: (request) => trustedOriginsFor(request, config),
     database: drizzleAdapter(db(), {
       provider: "pg",
       schema: {
@@ -203,6 +203,15 @@ function createAuth() {
 }
 
 export type Auth = ReturnType<typeof createAuth>;
+
+/**
+ * The dashboard's origin only where its "Open beheer" button posts (src/modules/auth/sso-plugin.ts): script on the dashboard must not
+ * reach the rest of the instance with the session of someone signed in here.
+ */
+function trustedOriginsFor(request: Request | undefined, config: Env): string[] {
+  const sso = config.DASHBOARD_ORIGIN && config.DASHBOARD_PUBLIC_KEY && request && new URL(request.url).pathname === SSO_CONSUME_PATH;
+  return sso ? [...config.TRUSTED_ORIGINS, config.DASHBOARD_ORIGIN!] : config.TRUSTED_ORIGINS;
+}
 
 // Created lazily so that importing this module never needs the environment (build time).
 const state = processState("auth", () => ({ auth: undefined as Auth | undefined }));

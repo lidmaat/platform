@@ -54,8 +54,15 @@ services:
       caddy.reverse_proxy: "{{upstreams 3000}}"
 
   db:
-    image: postgres:18
+    # Pinned like compose.prod.yaml; Dependabot updates both (.github/dependabot.yml).
+    image: postgres:18.7@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
     restart: unless-stopped
+    # Only what the entrypoint needs to set up its data folder and switch to the postgres user.
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    security_opt: ["no-new-privileges:true"]
+    # One association's database is small; the limit keeps one instance from filling the shared server.
+    mem_limit: 512m
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
@@ -73,7 +80,7 @@ services:
       start_period: 1m
 
   backup:
-    image: postgres:18
+    image: postgres:18.7@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
     restart: unless-stopped
     depends_on:
       db:
