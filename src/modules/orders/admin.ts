@@ -287,6 +287,8 @@ export type CancelInput = {
    * `"all"` is then everything that can go back after the cancelling.
    */
   refund?: { amountCents: number | "all"; reason?: string | null; viaProvider?: boolean };
+  /** Refuse an order that was paid in the meantime. */
+  onlyUnpaid?: boolean;
   /** Why, for the buyer's mail. */
   because?: "performance_cancelled";
 };
@@ -301,7 +303,7 @@ export async function cancelOrder(orderId: string, input: CancelInput, actor: Ac
   let viaProviderCents = 0;
   await db().transaction(async (tx) => {
     const row = await lockRow(tx, order, orderId, "order_not_found");
-    if (row.status !== "confirmed" && row.status !== "pending_payment") throw new DomainError("order_not_cancellable");
+    if (row.status !== "pending_payment" && (row.status !== "confirmed" || input.onlyUnpaid)) throw new DomainError("order_not_cancellable");
 
     const valid = await tx
       .select({ id: ticket.id, performanceId: ticket.performanceId, seatId: ticket.seatId })
