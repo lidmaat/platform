@@ -1,5 +1,4 @@
 import { type Problem } from "@/core/errors";
-import { LIVE_WINDOW_MS } from "@/core/events";
 import { type ScanPerformance } from "@/modules/orders";
 import type { components } from "@/api/openapi-types";
 
@@ -10,30 +9,6 @@ import type { components } from "@/api/openapi-types";
 export type ApiScanResult = components["schemas"]["ScanResult"];
 // Type for scan search hits
 export type ScanSearchHit = components["schemas"]["ScanSearchHit"][number];
-
-/**
- * Pick the default performance: currently running, else the next upcoming.
- * Pure: no side effects, same input → same output.
- */
-export function defaultPerformanceId(performances: ScanPerformance[], now: Date): string | null {
-  if (performances.length === 0) return null;
-
-  // Find performances that are currently running (started, and still within LIVE_WINDOW_MS)
-  const running = performances.filter((p) => p.startsAt <= now && now < new Date(p.startsAt.getTime() + LIVE_WINDOW_MS));
-  if (running.length > 0) {
-    // Return the one that started most recently (closest to now but in the past)
-    return running.reduce((best, current) => (current.startsAt > best.startsAt ? current : best)).id;
-  }
-
-  // No running performance: pick the next upcoming (soonest startsAt in the future)
-  const upcoming = performances.filter((p) => p.startsAt > now);
-  if (upcoming.length > 0) {
-    return upcoming.reduce((best, current) => (current.startsAt < best.startsAt ? current : best)).id;
-  }
-
-  // All performances are in the past (within 6h window) — pick the most recent
-  return performances.reduce((best, current) => (current.startsAt > best.startsAt ? current : best)).id;
-}
 
 /**
  * The performances of today (or still running from yesterday evening) and the ones after, each in the list's order: the

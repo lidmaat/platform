@@ -1,15 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ScanPerformance } from "@/modules/orders";
-import {
-  defaultPerformanceId,
-  initialScanState,
-  isRepeatScan,
-  resultToColor,
-  scanReducer,
-  splitByToday,
-  type ApiScanResult,
-  type ScanState,
-} from "./scan-core";
+import { initialScanState, isRepeatScan, resultToColor, scanReducer, splitByToday, type ApiScanResult, type ScanState } from "./scan-core";
 
 // Helper to create a ScanPerformance
 const performance = (over: Partial<ScanPerformance> = {}): ScanPerformance => ({
@@ -22,102 +13,6 @@ const performance = (over: Partial<ScanPerformance> = {}): ScanPerformance => ({
   venueName: "Venue A",
   counts: { valid: 100, checkedIn: 0 },
   ...over,
-});
-
-describe("defaultPerformanceId", () => {
-  const NOW = new Date("2026-03-14T19:30:00Z");
-
-  it("returns null for an empty list", () => {
-    expect(defaultPerformanceId([], NOW)).toBeNull();
-  });
-
-  it("returns the currently running performance", () => {
-    const running = performance({
-      id: "running",
-      startsAt: new Date("2026-03-14T19:00:00Z"), // Started 30 minutes ago
-    });
-    const upcoming = performance({
-      id: "upcoming",
-      startsAt: new Date("2026-03-14T21:00:00Z"),
-    });
-
-    expect(defaultPerformanceId([running, upcoming], NOW)).toBe("running");
-  });
-
-  it("returns the most recently started performance among multiple running ones", () => {
-    const early = performance({
-      id: "early",
-      startsAt: new Date("2026-03-14T18:00:00Z"), // Started 1.5 hours ago
-    });
-    const recent = performance({
-      id: "recent",
-      startsAt: new Date("2026-03-14T19:15:00Z"), // Started 15 minutes ago
-    });
-    const oldest = performance({
-      id: "oldest",
-      startsAt: new Date("2026-03-14T17:00:00Z"), // Started 2.5 hours ago
-    });
-
-    expect(defaultPerformanceId([early, recent, oldest], NOW)).toBe("recent");
-  });
-
-  it("returns the next upcoming performance when none is currently running", () => {
-    const past = performance({
-      id: "past",
-      startsAt: new Date("2026-03-14T10:00:00Z"), // Started 9.5 hours ago, outside 6h window
-    });
-    const upcoming = performance({
-      id: "upcoming",
-      startsAt: new Date("2026-03-14T21:00:00Z"), // Starts in 1.5 hours
-    });
-    const later = performance({
-      id: "later",
-      startsAt: new Date("2026-03-14T22:00:00Z"), // Starts in 2.5 hours
-    });
-
-    expect(defaultPerformanceId([past, upcoming, later], NOW)).toBe("upcoming");
-  });
-
-  it("returns the soonest upcoming performance", () => {
-    const first = performance({
-      id: "first",
-      startsAt: new Date("2026-03-15T10:00:00Z"), // Next day morning
-    });
-    const second = performance({
-      id: "second",
-      startsAt: new Date("2026-03-15T09:00:00Z"), // Next day morning, earlier
-    });
-
-    expect(defaultPerformanceId([first, second], NOW)).toBe("second");
-  });
-
-  it("returns the most recent past performance when all are in the past", () => {
-    const oldest = performance({
-      id: "oldest",
-      startsAt: new Date("2026-03-14T17:00:00Z"), // Started 2.5 hours ago
-    });
-    const recent = performance({
-      id: "recent",
-      startsAt: new Date("2026-03-14T18:30:00Z"), // Started 1 hour ago
-    });
-
-    expect(defaultPerformanceId([oldest, recent], NOW)).toBe("recent");
-  });
-
-  it("handles performance at exactly the 6 hour boundary", () => {
-    const atBoundary = performance({
-      id: "boundary",
-      startsAt: new Date("2026-03-14T13:30:00Z"), // Exactly 6 hours before NOW
-    });
-
-    // At exactly 6 hours, the performance is still considered (gte in the query)
-    expect(defaultPerformanceId([atBoundary], NOW)).toBe("boundary");
-  });
-
-  it("handles single performance", () => {
-    const single = performance({ id: "single" });
-    expect(defaultPerformanceId([single], NOW)).toBe("single");
-  });
 });
 
 describe("isRepeatScan", () => {

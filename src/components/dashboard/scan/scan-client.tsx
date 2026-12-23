@@ -10,7 +10,7 @@ import { resolveText } from "@/core/text";
 import { type ScanPerformance } from "@/modules/orders";
 import { useScanDates } from "./format";
 import { PerformancePicker } from "./performance-picker";
-import { defaultPerformanceId } from "./scan-core";
+import { nearestPerformance } from "@/core/events";
 import { ScanMode } from "./scan-mode";
 
 // The client of /dashboard/tickets/scan (design doc 12 M5.3): first which performance (remembered on this
@@ -29,8 +29,8 @@ export function ScanClient({ performances, initialPerformanceId }: ScanClientPro
   const dates = useScanDates();
   const router = useRouter();
   const [chosenId, setChosenId] = useState<string | null>(initialPerformanceId);
-  // Without a saved choice: the running or next upcoming performance.
-  const [fallbackId] = useState(() => defaultPerformanceId(performances, new Date()));
+  // Without a saved choice: the performance that starts closest to now.
+  const [fallbackId] = useState(() => nearestPerformance(performances, new Date())?.id ?? null);
   const [scanning, setScanning] = useState(false);
   const performanceId = chosenId ?? fallbackId;
   const performance = performances.find((p) => p.id === performanceId) ?? null;
