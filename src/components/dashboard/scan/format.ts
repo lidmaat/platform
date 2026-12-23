@@ -17,19 +17,21 @@ export function formatTicketType(ticketType: LocalizedText, locale: Locale): str
 }
 
 const TIME = { hour: "2-digit", minute: "2-digit" } as const;
+const DAY = { weekday: "short", day: "numeric", month: "short" } as const;
+const DATE_TIME = { year: "numeric", month: "short", day: "numeric", ...TIME } as const;
 
 /** Dates in the reader's language and the organization's time zone (not the device's: a phone may be set to another one). */
 export function useScanDates() {
   const format = useFormatter();
-  return useMemo(() => {
-    const as = (options: Parameters<typeof format.dateTime>[1] & object) => (date: Date | string) => format.dateTime(new Date(date), options);
-    return {
+  return useMemo(
+    () => ({
       /** "20:00" */
-      time: as(TIME),
+      time: (date: Date | string) => format.dateTime(new Date(date), TIME),
       /** "vr 13 dec" */
-      day: as({ weekday: "short", day: "numeric", month: "short" }),
+      day: (date: Date | string) => format.dateTime(new Date(date), DAY),
       /** "14 mrt 2027, 20:00" */
-      dateTime: as({ year: "numeric", month: "short", day: "numeric", ...TIME }),
-    };
-  }, [format]);
+      dateTime: (date: Date | string) => format.dateTime(new Date(date), DATE_TIME),
+    }),
+    [format],
+  );
 }
