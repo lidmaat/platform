@@ -57,7 +57,7 @@ export function needsStartTls(smtpUrl: string, allowPlain = false): boolean {
 export async function deliverEmail(job: EmailJob, options: { transport: Transporter; lastAttempt: boolean }) {
   const [log] = await db().select().from(emailLog).where(eq(emailLog.id, job.logId));
   if (!log) throw new Error(`email_log ${job.logId} not found`);
-  if (log.status === "sent") return; // already done (job delivered twice)
+  if (log.status === "sent" || log.status === "sent_unlogged") return; // already done (job delivered twice)
 
   // A job that does not fit its template (queued by an older version, or tampered with) will
   // not fit on the next attempt either: failed at once, no retries.
