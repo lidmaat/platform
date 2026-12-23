@@ -99,7 +99,7 @@ const transferOwnershipRoute = defineRoute({
   description: "Only the owner can, and only to another admin. The previous owner stays an admin.",
   params: IdParams,
   ok: [204, "Handed over"],
-  errors: ["staff_not_found", "cannot_change_self", "owner_must_be_admin", "not_owner"],
+  errors: ["staff_not_found", "cannot_change_self", "owner_must_be_admin", "not_owner", "permission_not_yours", "not_allowed"],
 });
 
 const removeRoute = defineRoute({
@@ -135,7 +135,7 @@ const createInviteRoute = defineRoute({
   description:
     "Mails a link that works once: for 2 days when the role can hand out access or change the organization, else for 7. " +
     "An earlier open invite to the same address stops working. Only for a role with nothing more than you may do yourself.",
-  body: z.object({ email: z.email().openapi({ example: "jan@deplanken.be" }), roleId: z.uuid() }).openapi("CreateInvite"),
+  body: z.object({ email: z.email().max(254).openapi({ example: "jan@deplanken.be" }), roleId: z.uuid() }).openapi("CreateInvite"),
   ok: [201, "Invited", z.object({ id: z.uuid() })],
   errors: ["invalid_request", "already_staff", "role_not_found", "permission_not_yours", "not_allowed"],
 });
@@ -161,7 +161,7 @@ const revokeInviteRoute = defineRoute({
   summary: "Revoke an invite",
   params: IdParams,
   ok: [204, "Revoked"],
-  errors: ["invite_not_found"],
+  errors: ["invite_not_found", "permission_not_yours", "not_allowed"],
 });
 
 const getInviteRoute = defineRoute({

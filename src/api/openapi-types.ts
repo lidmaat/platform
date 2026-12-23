@@ -670,6 +670,8 @@ export interface paths {
                  * @description `not_staff`: This account has no access to the admin.
                  *     `missing_permission`: You do not have the permission for this.
                  *     `not_owner`: Only the owner can hand ownership over.
+                 *     `permission_not_yours`: You can only give or take away permissions you have yourself.
+                 *     `not_allowed`: Your own access changed: you can no longer manage staff.
                  */
                 403: {
                     headers: {
@@ -989,6 +991,8 @@ export interface paths {
                 /**
                  * @description `not_staff`: This account has no access to the admin.
                  *     `missing_permission`: You do not have the permission for this.
+                 *     `permission_not_yours`: You can only give or take away permissions you have yourself.
+                 *     `not_allowed`: Your own access changed: you can no longer manage staff.
                  */
                 403: {
                     headers: {
