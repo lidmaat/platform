@@ -1,4 +1,4 @@
-import { and, asc, eq, gte, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray } from "drizzle-orm";
 import type { Actor } from "@/core/audit";
 import { DomainError } from "@/core/errors";
 import { LIVE_WINDOW_MS, priceInZone, type SeatStatus } from "@/core/events";
@@ -14,7 +14,7 @@ import { placesTaken } from "@/modules/events/places";
 import { seal } from "@/server/seal";
 import { describe, nextOrderNumber } from "./checkout";
 import { confirmOrder } from "./confirm";
-import { refuseSingleSeats, seatHoldMinutes, singleSeatRuleOf, ticketsOfTypeAtPerformance } from "./holds";
+import { dropHeldLines, refuseSingleSeats, seatHoldMinutes, singleSeatRuleOf, ticketsOfTypeAtPerformance } from "./holds";
 import { hashToken, newToken, ORDER_TOKEN_PURPOSE } from "./token";
 
 // Selling at the box office (design doc 05 §7, "Bestelling toevoegen"): staff pick seats or a number of places, a ticket type
@@ -88,6 +88,7 @@ export async function sellAtBoxOffice(input: BoxOfficeInput, actor: Actor, now =
             key: seat.seatKey,
             zoneKey: seat.zoneKey,
             status: performanceSeat.status,
+            orderId: performanceSeat.orderId,
             holdExpiresAt: performanceSeat.holdExpiresAt,
           })
           .from(performanceSeat)
@@ -188,19 +189,7 @@ export async function sellAtBoxOffice(input: BoxOfficeInput, actor: Actor, now =
     );
     if (seats.length > 0) {
       // A seat of a basket whose time is over leaves that basket (as in holdSeats).
-      const stale = seats.filter((s) => s.status === "held");
-      if (stale.length > 0) {
-        await tx.delete(orderLine).where(
-          and(
-            eq(orderLine.performanceId, performanceId),
-            inArray(
-              orderLine.seatId,
-              stale.map((s) => s.seatId),
-            ),
-            sql`${orderLine.orderId} <> ${created.id}`,
-          ),
-        );
-      }
+      await dropHeldLines(tx, performanceId, seats);
       await tx
         .update(performanceSeat)
         .set({ status: "held" satisfies SeatStatus, orderId: created.id, holdExpiresAt: expiresAt, blockReason: null })
