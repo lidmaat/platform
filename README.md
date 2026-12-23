@@ -136,7 +136,7 @@ counts the mails that gave up in the last day (`failedMailsLastDay`): send those
 order. Point an uptime monitor at both. The `worker` container turns unhealthy when its minutely job
 has not finished for 3 minutes, and after 5 minutes it exits so Docker restarts it (a stalled worker
 does not crash by itself). The `backup` container turns unhealthy
-(`docker compose -f compose.prod.yaml ps`) when no database dump is younger than 25 hours. The
+(`docker compose -f compose.prod.yaml ps`) when the last database dump or the last copy of the uploaded files is older than 25 hours. The
 Caddy access log leaves out query strings and the tokens in ticket, order, invite and reset links. Error
 responses carry a `requestId`; it finds the line in `docker compose logs app`.
 
