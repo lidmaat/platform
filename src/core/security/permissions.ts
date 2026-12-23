@@ -140,16 +140,14 @@ const ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
 const GROUPS = 4;
 const GROUP_LENGTH = 4;
 const SETUP_CODE_LENGTH = GROUPS * GROUP_LENGTH;
-/** Bytes at or above this would make the first symbols more likely (256 is no multiple of 31). */
-const UNBIASED_BELOW = 256 - (256 % ALPHABET.length);
 
 /**
- * Formats random bytes as e.g. "7KQ2-M9XA-4HTR-B3ZP" (16 symbols, ~79 bits). Bytes that
- * would bias the symbols are skipped, so pass more than 16: 32 are enough
- * but for a chance of about 1 in 10^9.
+ * Formats random bytes as e.g. "7KQ2-M9XA-4HTR-B3ZP" (16 symbols, ~79 bits). The low five
+ * bits of a byte pick one of the 31 symbols; 31 itself has none and is skipped, so pass
+ * more than 16: 32 are enough but for a chance of about 1 in 10^9.
  */
 export function formatSetupCode(random: Uint8Array): string {
-  const symbols = [...random].filter((b) => b < UNBIASED_BELOW).map((b) => ALPHABET[b % ALPHABET.length]);
+  const symbols = [...random].map((b) => ALPHABET[b & 31]).filter((symbol) => symbol !== undefined);
   if (symbols.length < SETUP_CODE_LENGTH) throw new Error("not enough usable random bytes");
   const groups = Array.from({ length: GROUPS }, (_, g) => symbols.slice(g * GROUP_LENGTH, (g + 1) * GROUP_LENGTH).join(""));
   return groups.join("-");
