@@ -20,9 +20,11 @@ export const ADDRESS_LIMITS = { street: 200, postalCode: 20, city: 100 } as cons
 export const MIN_PASSWORD_LENGTH = 12;
 export const MAX_PASSWORD_LENGTH = 128;
 
+/** Failed confirmations sent again per click, at most: a click after a long outage does not flood the mail server or the request. */
+export const MAX_RESEND_AT_ONCE = 200;
+
 // The pages of the app, so a path is written once (links, redirects, tests). Their folders are
 // under src/app; Next.js checks `PageProps<"…">` against those.
-
 export const ROUTES = {
   setup: "/setup",
   // Everything behind a login lives under /dashboard (design doc 14 §4), so the top level stays free for the

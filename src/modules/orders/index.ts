@@ -32,7 +32,7 @@ export {
   type OrderFilters,
   type OrderRow,
 } from "./admin";
-export { countFailedConfirmations, MAX_RESEND_AT_ONCE, resendFailedConfirmations } from "./failed-mails";
+export { countFailedConfirmations, resendFailedConfirmations } from "./failed-mails";
 export {
   reconcileRefunds,
   recordRefund,
