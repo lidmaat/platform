@@ -93,11 +93,15 @@ export function apiDocsMode(): ApiDocsMode {
 // The driver's error sits in `cause` (src/db/index.ts pgError). 503, not 500: the instance is sick,
 // not the request, and a load balancer may treat them differently.
 const PG_CONNECTION_LOST = /^(08[0-9A-Z]{3}|53300|57P0[123])$/;
+const dbCause = (err: Error) => (err as { cause?: { code?: string; message?: string } }).cause;
 const isDbUnavailable = (err: Error): boolean => {
-  const cause = (err as { cause?: { code?: string; message?: string } }).cause;
+  const cause = dbCause(err);
   if (!cause) return false;
   return PG_CONNECTION_LOST.test(cause.code ?? "") || /timeout exceeded when trying to connect/.test(cause.message ?? "");
 };
+
+// Text Postgres cannot hold: a NUL character in a text value (22021) or in jsonb (22P05). The sender's mistake, not ours.
+const PG_BAD_TEXT = /^(22021|22P05)$/;
 
 /** The answers for everything that goes wrong: shared with the tests of middleware. */
 export function handleErrors<E extends Env, S extends Schema, B extends string>(app: Hono<E, S, B>) {
@@ -106,6 +110,7 @@ export function handleErrors<E extends Env, S extends Schema, B extends string>(
     if (err instanceof DomainError) return domainApiError(err);
     // Hono's own text is for people debugging the framework, and may hold what the client sent.
     if (err instanceof HTTPException && err.status < 500) return new ApiError(err.status, HTTP_ERROR_CODES[err.status] ?? "http_error");
+    if (PG_BAD_TEXT.test(dbCause(err)?.code ?? "")) return new ApiError(400, "invalid_request");
     logger.error({ err, requestId: c.get("requestId"), method: c.req.method, route: routePath(c) }, "unhandled API error");
     if (isDbUnavailable(err)) return new ApiError(503, "database_unavailable");
     return new ApiError(500, "internal_error");
