@@ -14,7 +14,6 @@ import { getSeatingPlan } from "@/modules/venues";
 // The seating plan editor. Desktop and tablet only (design doc 08): on a phone the
 // page says so instead.
 
-
 // generateMetadata and the page both ask for the plan: read it once per request.
 const getPlan = cache(getSeatingPlan);
 

@@ -17,7 +17,6 @@ import { getSeatingPlan } from "@/modules/venues";
 
 // One seating plan, shown (editing is on its own page).
 
-
 // generateMetadata and the page both ask for the plan: read it once per request.
 const getPlan = cache(getSeatingPlan);
 
