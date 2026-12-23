@@ -170,7 +170,10 @@ const performanceFields = {
         "Choosing one also gives it to the event's other performances in that venue without a plan. Cannot change once frozen (published).",
     }),
   label: optionalText,
-  status: z.enum(PERFORMANCE_STATUSES).openapi({ description: "`cancelled` cancels the performance; `scheduled` restores it." }),
+  status: z.enum(PERFORMANCE_STATUSES).openapi({
+    description:
+      "`cancelled` cancels the performance but leaves its orders as they are (`POST /performances/{id}/cancel` cancels those too); `scheduled` restores it.",
+  }),
 };
 const CreatePerformanceSchema = z
   .object(performanceFields)

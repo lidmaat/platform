@@ -8704,7 +8704,7 @@ export interface components {
                 en?: string;
             };
             /**
-             * @description `cancelled` cancels the performance; `scheduled` restores it.
+             * @description `cancelled` cancels the performance but leaves its orders as they are (`POST /performances/{id}/cancel` cancels those too); `scheduled` restores it.
              * @enum {string}
              */
             status?: "scheduled" | "cancelled";
