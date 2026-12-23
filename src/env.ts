@@ -156,12 +156,8 @@ const schema = z
       TEST_PAYMENTS: (value.TEST_PAYMENTS ?? (value.NODE_ENV === "production" ? "off" : "on")) === "on",
       // Origins whose pages may use the session: the API and Better Auth.
       // The own addresses of the organization (EXTRA_DOMAINS) are added too. Mails and links still use APP_URL.
-      // Also the origin of the dashboard when single sign-on is on: its button posts a form to /api/auth/sso/consume.
-      TRUSTED_ORIGINS: [
-        new URL(appUrl).origin,
-        ...value.EXTRA_DOMAINS.map((host) => `https://${host}`),
-        ...(value.DASHBOARD_ORIGIN && value.DASHBOARD_PUBLIC_KEY ? [new URL(value.DASHBOARD_ORIGIN).origin] : []),
-      ],
+      // Not the dashboard: it is trusted for /api/auth/sso/consume only (src/modules/auth/index.ts).
+      TRUSTED_ORIGINS: [new URL(appUrl).origin, ...value.EXTRA_DOMAINS.map((host) => `https://${host}`)],
       DASHBOARD_ORIGIN: value.DASHBOARD_ORIGIN ? new URL(value.DASHBOARD_ORIGIN).origin : undefined,
     };
   });

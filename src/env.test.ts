@@ -101,4 +101,10 @@ describe("EXTRA_DOMAINS", () => {
     expect(parseEnv(withApp).TRUSTED_ORIGINS).toEqual(["https://plank.lidmaat.app"]);
     expect(() => parseEnv({ ...withApp, EXTRA_DOMAINS: "https://x.be/path" })).toThrow();
   });
+
+  it("leaves the dashboard out: it is trusted for single sign-on only (src/modules/auth/index.ts)", () => {
+    const env = parseEnv({ ...withApp, DASHBOARD_PUBLIC_KEY: "1:abcdefghijklmnop", DASHBOARD_ORIGIN: "https://lidmaat.be/" });
+    expect(env.TRUSTED_ORIGINS).toEqual(["https://plank.lidmaat.app"]);
+    expect(env.DASHBOARD_ORIGIN).toBe("https://lidmaat.be");
+  });
 });

@@ -5,6 +5,7 @@ import { db } from "@/db";
 import { session, ssoTokenUse } from "@/db/schema";
 import { createStaffAccount } from "@/modules/staff";
 import { PASSWORD, resetDatabase, roleIdOf, seedOrg, stopQueueWhenDone, stubEnvForSuite } from "@test/helpers";
+import { createApi } from "@/api/app";
 import { auth } from "./index";
 
 const { publicKey, privateKey } = generateKeyPairSync("ed25519");
@@ -112,5 +113,32 @@ describe("dashboard single sign-on", () => {
     );
     expect(second.status).toBe(302);
     expect(new URL(second.headers.get("location")!).pathname).toBe("/dashboard");
+  });
+});
+
+describe("the dashboard origin outside single sign-on", () => {
+  async function sessionCookie() {
+    const res = await consume(token(await staffAccount()));
+    return res.headers.get("set-cookie")!.split(";")[0]!;
+  }
+
+  it("is refused by the API for a request with the session cookie", async () => {
+    const res = await createApi().request("http://localhost:3000/api/v1/nope", {
+      method: "POST",
+      headers: { origin: DASHBOARD, cookie: await sessionCookie() },
+    });
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ code: "origin_not_allowed" });
+  });
+
+  it("is refused by the other sign-in routes", async () => {
+    const res = await auth().handler(
+      new Request("http://localhost:3000/api/auth/sign-out", {
+        method: "POST",
+        headers: { origin: DASHBOARD, cookie: await sessionCookie(), "content-type": "application/json" },
+        body: "{}",
+      }),
+    );
+    expect(res.status).toBe(403);
   });
 });
