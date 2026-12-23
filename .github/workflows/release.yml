@@ -44,7 +44,8 @@ jobs:
     needs: [release-please, check]
     if: needs.release-please.outputs.released == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # The arm64 half is built under QEMU: the first release ran past 30 minutes.
+    timeout-minutes: 45
     permissions:
       contents: read
       packages: write
