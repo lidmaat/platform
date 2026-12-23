@@ -8,6 +8,7 @@ import { ExternalLinkIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { ROUTES } from "@/core/constants";
+import { isUuid } from "@/core/uuid";
 import { DEFAULT_LOCALE, isLocale } from "@/core/locale";
 import { can } from "@/core/security/permissions";
 import { resolveText } from "@/core/text";
@@ -291,8 +292,6 @@ export default async function OrderPage({ params }: PageProps<"/dashboard/ticket
   );
 }
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const isUuid = (value: string) => UUID.test(value);
 
 // The mails that can be about an order; another one shows by its own name.
 const ORDER_MAILS = ["orderConfirmed", "orderCancelled", "ticketsCancelled", "orderExpired"] as const;
