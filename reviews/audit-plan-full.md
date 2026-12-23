@@ -1,78 +1,101 @@
-# Full Spectrum Audit: Lidmaat platform, second run
+# Full Spectrum Audit: Lidmaat platform, final run (rounds 3 to 6)
 
-**Date**: 2026-12-23
-**Mode**: Repo Health, after the fixes of the first run
-**Source**: branch `audit/full-2026-12-23` at `6ee29f6` (from `development` at `306592d`)
+**Date**: 2026-12-24
+**Mode**: Repo Health, repeated until a round found nothing more to fix
+**Source**: branch `audit/full-2026-12-23` at `4f914bb` (from `development` at `306592d`)
 **Lenses Run**: 10/10
 **Lenses Skipped**: none (the Rust/Tauri parts of the lenses were read as their Hono/Drizzle/Next.js counterparts)
 
-The first run of the same day is `reviews/audit-plan-full-2026-12-23.md`; its numbers (C1-C3, R1-R24) are used here.
+Earlier runs: `audit-plan-full-2026-12-23.md` (first, C1-C3 and R1-R24) and `audit-plan-full-2026-12-23-2.md` (second, S1-S7).
 
-**How far this run went.** Read again: baskets and holds, checkout, confirming, payments, payment reconcile, refunds, retention, and every
-code change on this branch. Read for the first time: the rest of README, CONTRIBUTING and `scripts/load`. **Not** read again: code this branch
-does not touch outside those modules; for it the first run stands. The lens tables below say so where it matters.
-Accepted decisions (THREAT-MODEL N1-N4, one replica, no dark mode yet, no paid-purchase e2e) are not findings.
+**How far this run went.** One report for four rounds, because each looked in a different way:
 
-Checks on this state: typecheck, lint, format, import cycles and OpenAPI pass; 1256 tests in 118 files pass; `pnpm build` passes;
-all 22 browser tests pass (including axe). `pnpm audit`: 2 moderate, both `minimatch` in lint tooling (S2).
-Not run: the containers themselves (no Docker on this machine), so the changes to Compose, the hosted backup and the restore steps are
-checked by reading; the backup loop was also run with stubbed commands.
+| Round | How | Found |
+|---|---|---|
+| 3 | All source files, CI, Dockerfile, Compose and scripts read line by line | F1-F4, F6-F9, F14, F16 |
+| 4 | Per kind of mistake: permissions, time zones, stale state, foreign keys, translations; about 68,000 made-up API requests; about 14,000 simultaneous sales, cancels, scans and refunds | F1, F5, F10-F13, F15 |
+| 5 | A browser over 33 kinds of page, as administrator, in Dutch (360 and 1280 px) and English (320 px), dialogs and menus opened: console, hydration, overflow, untranslated text, focus, axe with best practices | F17 |
+| 6 | Every change since the second run read again as a reviewer | nothing |
+
+The split of findings over rounds 3 and 4 is approximate. Accepted decisions (THREAT-MODEL N1-N4, one replica, no dark mode yet, no
+paid-purchase e2e) are not findings.
+
+Checks on this state: typecheck, lint, format, import cycles and OpenAPI pass; 1271 tests in 119 files pass; `pnpm build` passes; all 22 browser
+tests pass. The last API fuzz run (18,000 requests) gave no 500. The last stress run gave no deadlock, no seat sold twice and no lost ticket.
+
+**Not tested**: the containers themselves, and restoring a backup (no Docker on this machine; the backup loops ran with stubbed commands);
+real payments at Stripe or Bancontact; a real screen reader; browsers other than Chromium; the dashboard as a role other than administrator in the
+browser (permissions were compared by reading).
 
 ---
 
 ## Master Verdict: APPROVE
 
-All three critical issues of the first run are fixed, and so are its recommendations except the `minimatch` part of R17 and
-most of R23 (exports used only in their own file, harmless). This run fixed four more things (S3, S5, S6, S7); the restore steps that left
-the worker running mattered most. What is left: a choice about personal data, a check on the host, and an advisory in lint tooling.
+Nothing critical or recommended is open. The first two runs had missed the most serious problems found here: a hall plan that could not be saved (F2),
+a buyer who got an error on a seat of an earlier cancelled order (F1) and deadlocks between staff and buyers (F3). The last round found nothing new.
+That is no proof that no bug is left: what was not tested is listed above.
 
 ## Verdict by Lens
 
-| # | Lens | First run | Now | Critical | Recommendations left |
+| # | Lens | Second run | Now | Critical | Recommendations left |
 |---|------|-----------|-----|----------|-----------------|
-| 1 | Design Engineer | APPROVE WITH CHANGES | APPROVE | 0 | 0 |
-| 2 | UX Engineer | APPROVE WITH CHANGES | APPROVE | 0 | 0 |
-| 3 | Frontend Engineer | APPROVE WITH CHANGES | APPROVE | 0 | 0 |
-| 4 | Backend Engineer | APPROVE WITH CHANGES | APPROVE | 0 | 1 |
+| 1 | Design Engineer | APPROVE | APPROVE | 0 | 0 |
+| 2 | UX Engineer | APPROVE | APPROVE | 0 | 0 |
+| 3 | Frontend Engineer | APPROVE | APPROVE | 0 | 0 |
+| 4 | Backend Engineer | APPROVE | APPROVE | 0 | 0 |
 | 5 | Structural Engineer | APPROVE | APPROVE | 0 | 0 |
-| 6 | Repo Maintainer | APPROVE WITH CHANGES | APPROVE | 0 | 1 |
-| 7 | Production Readiness | APPROVE WITH CHANGES | APPROVE | 0 | 2 |
+| 6 | Repo Maintainer | APPROVE | APPROVE | 0 | 0 |
+| 7 | Production Readiness | APPROVE | APPROVE | 0 | 0 |
 | 8 | DX Engineer | APPROVE | APPROVE | 0 | 0 |
 | 9 | Performance Engineer | APPROVE | APPROVE | 0 | 0 |
-| 10 | Accessibility Engineer | APPROVE WITH CHANGES | APPROVE | 0 | 0 |
+| 10 | Accessibility Engineer | APPROVE | APPROVE | 0 | 0 |
 
 ## All Critical Issues (Must Fix)
 
-None open.
+None open. Found and fixed in these rounds:
 
-| # | Issue of the first run | Fix | Proof |
-|---|-------|----------|---------|
-| C1 | Cancelling a performance forgot unpaid orders | Found through `order_line`, cancelled first, refused when paid meanwhile | integration tests |
-| C2 | Hosted backup deleted old dumps while new ones failed | Prunes only after a good dump; healthcheck added | loop run with stubs, not in a container |
-| C3 | Scan mode could not be left with assistive technology | A click without a pointer leaves at once | browser test |
+| # | Issue | Lens(es) | File(s) | Impact | Fix |
+|---|-------|----------|---------|--------|-----|
+| F1 | Holding or selling a seat again deleted the lines of the cancelled order that had it before | Backend | `orders/holds.ts`, `orders/box-office.ts` | An error for the buyer when that order had tickets, otherwise silently lost history | Only the lines of the order that holds the seat now go |
+| F2 | A table or shape placed over the top or left edge got negative coordinates | UX, Frontend | `seating/edit.ts` | The whole plan could no longer be saved | Moved back inside the plan |
+| F3 | Staff and buyers locked performances and seats in different orders | Backend, Perf | `events/locks.ts`, `orders/*` | Deadlocks: a failed sale or change at busy moments | One order and one lock helper |
 
 ## Cross-Cutting Concerns
 
 | Concern | Flagged By | Root Cause | Unified Fix |
 |---------|-----------|------------|-------------|
-| Buyer details of orders that were never paid | Backend, Prod | `retention.ts` clears `expired` only; since C1 more unpaid orders end as `cancelled` | S1: clear cancelled orders without a paid payment after the same 90 days |
+| Seats that change hands | Backend, UX | Each path had its own locking and cleaning up | `lockSeats` and `dropHeldLines`, used everywhere (F1, F3) |
+| Input that is valid but absurd | Backend, UX | Formats were checked, ranges were not | F5 and F13 refuse it with a 400 |
+| Personal data of sales that never happened | Backend, Prod | Only expired orders were cleared | S1 and F4, after 90 days |
 
 ## All Recommendations
 
-| # | Recommendation | Lens | File(s) | Fix |
-|---|---------------|------|---------|-----|
-| S1 | Orders cancelled while unpaid keep name, e-mail and phone for good. A choice for the maintainer: today's comment says cancelled orders are "the books" | Backend, Prod | `src/modules/orders/retention.ts` | See above |
-| S2 | `minimatch` advisory (denial of service) in lint tooling; the fix needs a major version its parent does not accept | Maintainer | `pnpm-lock.yaml` | Wait for `typescript-eslint` |
-| S4 | Whether uploads of hosted instances are backed up cannot be seen in this repo; the backup service there covers the database only | Prod | `deploy/hosted/instance.yaml` | Confirm on the host, or add them |
+None open. Those of the second run:
 
-Found and fixed in this run:
+| # | Recommendation | Now |
+|---|---------------|-----|
+| S1 | Buyer details of orders cancelled before they were paid | Cleared after 90 days, by decision of the maintainer |
+| S2 | `minimatch` advisory in lint tooling | Fixed by updating `typescript-eslint`; `pnpm audit` is clean |
+| S4 | Uploads of hosted instances were not backed up | In the backup loop and its healthcheck |
+
+Found and fixed in these rounds, besides F1-F3:
 
 | # | Issue | Lens | Fix |
 |---|-------|------|-----|
-| S3 | `orderConfirmed` for an order cancelled before the mail left was retried for about three hours; after 15 minutes that also made `/health/worker` answer 503 | Backend, Prod | Ends as failed at once; test failed first |
-| S5 | When signing out failed nothing was shown: on a shared computer someone stays signed in unnoticed | UX | A message, also without network |
-| S6 | The restore steps stopped `app` only: the worker reconnects after `dropdb --force` and can write into a half restored database | Prod, DX | README stops and starts `worker` too |
-| S7 | After asking for a password reset the form is replaced without an announcement | A11y | `role="alert"` |
+| F4 | The mail log kept the address of an order whose buyer was cleared | Backend | Cleared with the buyer |
+| F5 | A NUL character in a text gave a 500 | Backend | 400 `invalid_request` |
+| F6 | An image added to a description during the nightly clean-up could be deleted | Backend | Checked again in the delete itself |
+| F7 | One of the two dashboard settings without the other was accepted outside production | DX | Both or none, everywhere |
+| F8 | At the box office a seat someone else just took stayed chosen, so every next try failed | UX | Dropped from the choice |
+| F9 | Dragging the seat map and letting go outside it kept it moving; three controls had a wrong role or name | Frontend, A11y | Fixed |
+| F10 | Scanner and box office opened on the matinee while people came in for the evening | UX | The performance closest to now |
+| F11 | What was typed during a save counted as saved | Frontend | Five forms ask before leaving |
+| F12 | The box office role saw the revenue of an event | Backend, UX | Only with `reports.view` |
+| F13 | Typing year 27 stored the year 0027 | Backend, UX | 2000 to 2100 only |
+| F14 | Copying backup codes failed silently | UX | A message |
+| F15 | Removing a seating plan while a performance chose it gave a 500 | Backend | `seating_plan_invalid` |
+| F16 | The retry link of a guest list lost its language; the resend limit existed twice | DX, Maintainer | Fixed |
+| F17 | Wide tables did not scroll by keyboard in every browser; the menu was in no landmark; a heading level was skipped | A11y | Focusable tables, `nav`, `h2` |
 
 ---
 
@@ -84,28 +107,28 @@ Found and fixed in this run:
 
 **Verdict**: APPROVE
 
-**Files reviewed**: `globals.css`, `tab-nav.tsx` and all changed components.
+**Files reviewed**: all components and `globals.css`; 33 kinds of page in the browser at 320, 360 and 1280 px.
 
 **Critical issues**: none. **Recommendations**: none. **Nice-to-haves**: none.
 
 ### Design System Compliance
-The new focus ring uses `--ring`; the changes add no colour, radius or type outside the tokens.
+No colour, radius or type outside the tokens. The new focus ring of tables uses `--ring`.
 
 ### Visual State Coverage
 
 | Component/Element | Hover | Focus | Active | Disabled | Loading | Empty | Error | Dark Mode |
 |---|---|---|---|---|---|---|---|---|
-| Plain links, buttons, tabs | OK | OK (R15 fixed) | OK | OK | n/a | n/a | n/a | not designed (decision) |
-| Scan mode | OK | OK | OK | OK | OK | OK | OK (R4 fixed) | not designed |
-| Order note, seat blocking | OK | OK | OK | OK | OK | OK | OK | not designed |
-| Everything else | first run | | | | | | | |
+| Links, buttons, tabs, menus | OK | OK | OK | OK | OK | n/a | n/a | not designed (decision) |
+| Tables | OK | OK (F17) | n/a | n/a | OK | OK | n/a | not designed |
+| Forms, dialogs | OK | OK | OK | OK | OK | n/a | OK | not designed |
+| Seat maps, plan editor, scan mode | OK | OK | OK | OK | OK | OK | OK | not designed |
 
 ### Verdict Details
 - Design Token Fidelity: PASS
 - Visual State Coverage: PASS
 - Dark Mode Parity: PASS (deliberately not designed yet)
 - Animation Quality: PASS
-- Visual Consistency: PASS
+- Visual Consistency: PASS (no page scrolls sideways, also at 320 px)
 
 ---
 
@@ -113,27 +136,26 @@ The new focus ring uses `--ring`; the changes add no colour, radius or type outs
 
 **Verdict**: APPROVE
 
-**Files reviewed**: scan mode, settings forms, name card, description editor, order page, seat blocking, sign-out.
+**Files reviewed**: every public and dashboard page and its forms.
 
-**Critical issues**: none. **Recommendations**: none open; S5 is fixed.
+**Critical issues**: none open; F2 is fixed. **Recommendations**: none open; F8, F10-F14 are fixed.
 
-**Nice-to-haves**: copying backup codes says nothing when the browser refuses (the codes stay on screen, and downloading works); a second seat
-clicked while the first is being held is dropped.
+**Nice-to-haves**: a second seat clicked within the tens of milliseconds in which the first is being held is dropped.
 
 ### User Journey Map
 
 | Journey | Step | State |
 |---|---|---|
 | Buy | Choose seats, details, pay, tickets by mail | OK |
-| Buy | Pay later, performance is cancelled meanwhile | OK (was C1): cancelled, with a mail |
-| Door | Choose performance, scan, phone locked and picked up again | OK (was R1, R2) |
-| Door | Let a group in | OK (was R13) |
-| Organize | Edit name card, description or settings, click away | OK (was R9): asks first |
-| Organize | Upload without network | OK (was R8) |
-| Account | Sign out without network | OK (S5), not tried in a browser |
+| Buy | Choose a seat of an earlier cancelled order | OK (F1) |
+| Buy | Pay after the time is over | OK: flagged, staff decide (by design) |
+| Box office | Sell a seat someone else just took | OK (F8) |
+| Door | Open the scanner between two performances | OK (F10) |
+| Organize | Draw a hall up to its edges and save | OK (F2) |
+| Organize | Keep typing during a save, then leave | OK (F11): asks first |
 
 ### Interaction Consistency Check
-The unsaved guard and result messages now follow one pattern in the forms named in R9 and R10.
+Saving, unsaved work, errors and dialogs follow one pattern each. In the crawl every opened dialog and menu closed with Escape and gave the focus back.
 
 ### Verdict Details
 - Discoverability: PASS
@@ -148,16 +170,16 @@ The unsaved guard and result messages now follow one pattern in the forms named 
 
 **Verdict**: APPROVE
 
-**Files reviewed**: every changed component, `useScanDates`, `useOverlayFocus`, `useKiosk`.
+**Files reviewed**: all of `src/app`, `src/components`, `src/lib`, `src/seating`.
 
-**Critical issues**: none. **Recommendations**: none. **Nice-to-haves**: none.
+**Critical issues**: none. **Recommendations**: none open; F9 and F11 are fixed. **Nice-to-haves**: none.
 
 ### Render Path Analysis
-`useScanDates` is memoised on the formatter. The wake lock, focus and hint effects each clean up after themselves, including under a double mount
-in development. No change adds a render to scanning or to the seat plan.
+Timers and listeners are cleaned up on unmount. The seat map renders on pan, zoom and live updates only. The crawl showed no hydration mismatch
+and no console error, apart from the browser's own line for a real 404.
 
 ### Type Safety Assessment
-Strict, no `any` and no suppressions. The UUID gap (R6) is closed: one `isUuid`.
+Strict, no `any` and no suppressions. Client types come from the generated OpenAPI file, which CI compares with the routes.
 
 ### Verdict Details
 - Component Architecture: PASS
@@ -172,34 +194,31 @@ Strict, no `any` and no suppressions. The UUID gap (R6) is closed: one `isUuid`.
 
 **Verdict**: APPROVE
 
-**Files reviewed**: `orders/holds`, `checkout`, `confirm`, `refunds`, `retention`, `performance-cancel`, `payments/payments`, `payments/reconcile`,
-`mail/worker`, `events/events`, `events/seating`, changed routes.
+**Files reviewed**: all of `src/api`, `src/modules`, `src/server`, `src/db`, `src/core`.
 
-**Critical issues**: none. **Recommendations**: S1. S3 is fixed.
+**Critical issues**: none open; F1 and F3 are fixed. **Recommendations**: none open; S1, F4-F6, F12, F13 and F15 are fixed.
 
-**Nice-to-haves**: `DASHBOARD_PUBLIC_KEY`/`ORIGIN` pairing is validated only in production; `Kassaverkoop` is stored in Dutch.
+**Nice-to-haves**: the buyer of an anonymous sale is stored as `Kassaverkoop`, in Dutch for every organization.
 
 ### Error Path Analysis
-- A payment that comes in for an order that ended, lost its seats, or whose performance was cancelled never gives tickets: it is flagged and staff who
-  may refund get a mail.
-- An unpaid order paid at the same moment as the cancelling: the order's lock decides. Either it is cancelled and the money flagged, or the
-  cancelling is refused and the order is handled as a paid one.
-- A refund without an answer stays reserved and is settled by the reconcile job; each now gets its turn (R14).
+- Database errors a user can cause have a code of their own; every other becomes a logged 500 without details, or a 503 when the database is away.
+- A payment for an order that ended never gives tickets: it is flagged and staff who may refund get a mail.
+- Every error code without its own text falls back to a general one in both languages.
 
 ### Resource Lifecycle Audit
 
 | Resource | Allocated In | Cleaned Up In | Error Path Cleanup | Risk |
 |---|---|---|---|---|
+| Seats and places | `orders/holds` | expiry, cancel, taken over | yes (F1) | low |
 | Provider payment | `payments` | cancel, expiry, reconcile | yes | low |
-| Seats and places | `orders/holds` | expiry, cancel | yes (C1 fixed) | low |
-| Buyer details | checkout | nightly retention | not for cancelled unpaid orders (S1) | medium |
-| Others | first run | | | low |
+| Buyer details | checkout | nightly retention | yes (S1, F4) | low |
+| Uploaded files | `files` | nightly clean-up | yes (F6) | low |
 
 ### Verdict Details
 - Error Handling: PASS
-- Concurrency Safety: PASS (order first, then payment or seats; seats in a fixed order)
-- Resource Management: CONCERNS (S1)
-- API Correctness: PASS
+- Concurrency Safety: PASS (stress test)
+- Resource Management: PASS
+- API Correctness: PASS (fuzz test)
 - File System Safety: PASS
 
 ---
@@ -208,29 +227,30 @@ Strict, no `any` and no suppressions. The UUID gap (R6) is closed: one `isUuid`.
 
 **Verdict**: APPROVE
 
-**Files reviewed**: changed imports, `scripts/check-cycles` output.
+**Files reviewed**: all imports, `scripts/check-cycles` output.
 
 **Critical issues**: none. **Recommendations**: none.
 
-**Nice-to-haves**: the tolerated module cycle auth, events, mail, orders, payments, realtime, staff is still large.
+**Nice-to-haves**: the tolerated module cycle auth, events, mail, orders, payments, realtime, staff is large. Splitting it is a project of its own.
 
 ### Dependency Map
 ```
-app, components -> lib, seating, module indexes (types)
+app, components -> lib, seating, core, module indexes
 api/routes      -> modules -> core, db
-core/uuid, core/locale (new shared rules) <- app, core
+modules/orders  -> modules/events/locks (one lock order for both)
 ```
 
 ### Boundary Crossing Analysis
 
 | Crossing | From -> To | Clean? | Notes |
 |---|---|---|---|
-| New shared rules | app -> `core/uuid`, `core/locale` | yes | replace copies |
-| Performance cancel to orders | `performance-cancel` -> `cancelOrder` | yes | one road for cancelling |
+| Locks | orders -> `events/locks` | yes | replaces own queries |
+| Shared limits | component -> `core/constants` | yes | replaces a copy (F16) |
+| Database from pages or API | none | yes | refused by ESLint |
 
 ### Verdict Details
 - Dependency Direction: PASS
-- Module Coupling: PASS
+- Module Coupling: PASS (known cycle)
 - Cohesion: PASS
 - Layer Boundaries: PASS
 - Change Propagation: PASS
@@ -241,27 +261,27 @@ core/uuid, core/locale (new shared rules) <- app, core
 
 **Verdict**: APPROVE
 
-**Files reviewed**: the branch diff, README, CONTRIBUTING, lint and knip output.
+**Files reviewed**: whole repository, branch diff, CI, lint and knip output.
 
-**Critical issues**: none. **Recommendations**: S2.
+**Critical issues**: none. **Recommendations**: none open; S2 and F16 are fixed.
 
-**Nice-to-haves**: `FailedMailsAlert` repeats the server's `MAX_RESEND_AT_ONCE`. Commit `8af7e70` has a type error on its own that `49028aa`
-fixes: take the two together when bisecting.
+**Nice-to-haves**: some exports are used only in their own file. Commit `8af7e70` has a type error on its own that `49028aa` fixes.
 
 ### Convention Compliance Checklist
 
 | Convention | Status | Notes |
 |---|---|---|
 | File placement, naming | OK | |
-| Barrel exports | OK | unused scan barrel removed |
+| Barrel exports | OK | |
 | Import ordering, type imports, aliases | OK | |
-| No dead code left | OK | scan leftovers and unused exports removed |
+| No dead code left | OK | |
 | Structured logging | OK | |
 | No lint suppressions | OK | |
 | CLAUDE.md present | OK | |
+| Translations | OK | same keys and placeholders in `nl` and `en` |
 
 ### Reuse Opportunities
-None left of the first run: R6, R7 and R8 are one helper each.
+None left: the copies found are now `lockSeats`, `dropHeldLines`, `nearestPerformance`, `DaySchema` and `MAX_RESEND_AT_ONCE`.
 
 ### Verdict Details
 - File Organization: PASS
@@ -276,28 +296,32 @@ None left of the first run: R6, R7 and R8 are one helper each.
 
 **Verdict**: APPROVE
 
-**Files reviewed**: `compose.prod.yaml`, `deploy/hosted/instance.yaml`, README (backups, restoring, upgrading, secrets), `scripts/load`.
+**Files reviewed**: Dockerfile, Compose files, `deploy/hosted`, workflows, startup, queue, health checks, README.
 
-**Critical issues**: none. **Recommendations**: S1, S4. S3 and S6 are fixed.
+**Critical issues**: none. **Recommendations**: none open; S4 is fixed.
 
-**Nice-to-haves**: practise a restore once with the README steps on a test server.
+**Nice-to-haves**: practise a restore once with the README steps on a test server. Hosted instances now keep about two weeks of daily copies of
+their uploads: watch the disk of a host with many images.
 
 ### Failure Mode Analysis
 
 | Scenario | What Fails | User Impact | Recovery | Handled? |
 |---|---|---|---|---|
-| Dump fails for weeks (hosted) | new backups | none | old ones stay, container unhealthy | yes (C2) |
-| Restoring a backup | app and worker stopped | downtime | README steps | yes (S6), not tried here |
-| Mail sent but not logged | log | no second mail | status `sent_unlogged` is skipped | yes (R12) |
-| First start of a self-hosted instance | nothing | none | healthcheck waits for the real server | yes (R16), not tried here |
-| Database, provider or SMTP away | first run | | | yes |
+| Copy of the database or uploads fails | new backups | none | old ones stay, container unhealthy | yes (S4) |
+| Rush at the start of a sale | nothing | none | locks in one order | yes (F3) |
+| Database away | requests | 503 | reconnects | yes |
+| Mail server away for hours | confirmations | no tickets yet | sent again in one click | yes |
+| Rolling back over migration 0042 | nothing | none | it only loosens a check | yes, by reading |
 
 ### Environment Checklist
 
 | Concern | Dev | Prod | Gap? |
 |---|---|---|---|
-| File paths | local folder | volume | hosted uploads: S4 |
-| Network, permissions, config, build output | first run | | no |
+| File paths | local folder | volume | no |
+| Network | loopback | proxy, checked at start | no |
+| Permissions | own user | non-root | no |
+| Config | `.env.example` | validated at start | no (F7) |
+| Build output | same | image | image not built here |
 
 ### Verdict Details
 - E2E Flow: PASS
@@ -312,9 +336,9 @@ None left of the first run: R6, R7 and R8 are one helper each.
 
 **Verdict**: APPROVE
 
-**Files reviewed**: README, CONTRIBUTING, `scripts/load`, OpenAPI changes.
+**Files reviewed**: README, CONTRIBUTING, scripts, `src/env.ts`, OpenAPI.
 
-**Critical issues**: none. **Recommendations**: none.
+**Critical issues**: none. **Recommendations**: none open; F7 is fixed.
 
 **Nice-to-haves**: there is no documented way to run the tests without Docker.
 
@@ -322,12 +346,12 @@ None left of the first run: R6, R7 and R8 are one helper each.
 
 | Error Scenario | Current Message | What Developer Needs | Suggested Message |
 |---|---|---|---|
-| Bad id in a dashboard URL | 404 page (R6 fixed) | same | keep |
-| Staff routes refusing | codes documented (R18 fixed) | same | keep |
-| `PATCH` status `cancelled` | OpenAPI now says that orders stay | same | keep |
+| One dashboard setting missing | names both settings (F7) | same | keep |
+| Date out of range | `Not between 2000 and 2100`, with the field | same | keep |
+| Text the database cannot hold | 400 `invalid_request` | same | keep |
 
 ### Developer Journey
-Unchanged from the first run: setup wizard and demo data first, `pnpm check` daily.
+Setup wizard and demo data first, `pnpm check` daily; CI runs the same.
 
 ### Verdict Details
 - Error Quality: PASS
@@ -342,21 +366,22 @@ Unchanged from the first run: setup wizard and demo data first, `pnpm check` dai
 
 **Verdict**: APPROVE
 
-**Files reviewed**: holds, checkout, the sequential queries of R11, scan mode effects.
+**Files reviewed**: holds, checkout, confirm, live updates, queue, seat map.
 
-**Critical issues**: none. **Recommendations**: none. **Nice-to-haves**: none.
+**Critical issues**: none open; F3 is fixed. **Recommendations**: none. **Nice-to-haves**: none.
 
-### Resource Budget (measured by reading, not under load)
+### Resource Budget (by reading and the stress test, not a load test on production hardware)
 
-| Resource | First run | Now | Concern? |
+| Resource | Second run | Now | Concern? |
 |---|---|---|---|
-| Queries for an event page | 3 at once | 3 in turn | no: a few short queries |
-| Event listeners | removed on unmount | one more in scan mode, also removed | no |
-| Scan limit | 60 a minute | 300 a minute per account | no |
+| Queries per checkout | base | one short shared lock more | no |
+| Queries per confirmation | base | one lock query more | no |
+| Event listeners | removed on unmount | same | no |
+| Memory per hour | bounded caches | same | no |
 
 ### Hot Path Analysis
-Holding a seat locks the chosen seats and their neighbours, and reads the whole hall only when a seat would be left alone. Checkout takes the
-performance's lock only for a ticket type with its own maximum.
+Buyers of one performance wait for each other only when places or a ticket type with a maximum are counted; numbered seats lock only those seats and
+their neighbours. Staff changes no longer block a buyer who is writing order lines.
 
 ### Verdict Details
 - Memory Management: PASS
@@ -371,30 +396,30 @@ performance's lock only for a ticket type with its own maximum.
 
 **Verdict**: APPROVE
 
-**Files reviewed**: scan mode, name card, seat blocking, order note, payment tiles, forgotten password, `e2e/a11y`.
+**Files reviewed**: all components; axe (WCAG 2.2 AA and best practices) on 33 kinds of page, their menus and dialogs.
 
-**Critical issues**: none. **Recommendations**: none open; S7 is fixed.
+**Critical issues**: none. **Recommendations**: none open; F9 and F17 are fixed.
 
-**Nice-to-haves**: the toolbar of the seating plan editor has no arrow keys.
+**Nice-to-haves**: the fields on the name card are named after what they show ("Box for Name"), not after the sample text in them: axe's experimental
+rule for voice control reports that. A table that fits the screen is a tab stop too.
 
 ### Keyboard Navigation Walkthrough
 
 | Step | Action | Expected Focus | Expected Announcement | Handled? |
 |---|---|---|---|---|
-| Scan mode | start | in the scan mode, page behind it inert | "Scan mode" | yes, browser test |
-| Scan mode | leave with assistive technology | start button | none | yes, browser test |
-| Name card | change the field width | number field | label and value | yes |
-| Seat blocking, order note | save | stays | result | yes |
-| Forgotten password | send | page | "mail sent" | yes (S7), not tried with a screen reader |
+| Any dialog or menu | open, Escape | back on its button | title | yes, crawl |
+| Wide table on a phone | Tab, arrow keys | the table | "Table" | yes (F17) |
+| Basket | remove the last ticket | its heading | "Your seats" | yes |
+| Scan mode | start, leave | overlay, start button | "Scan mode" | yes, browser test |
 
 ### ARIA Checklist
 
 | Element | Role | Label | States | Keyboard | Notes |
 |---|---|---|---|---|---|
-| Scan overlay | region | OK | n/a | OK | |
-| Provider tile | button | from its content | OK | OK | R22 fixed |
-| Result messages | status, alert | OK | n/a | n/a | |
-| Others | first run | | | | |
+| Dashboard menu | navigation | "Menu" | OK | OK | F17 |
+| Tools of the plan editor | group | OK | pressed | Tab, letters | F9 |
+| Quantity of a ticket | text | read with its number | n/a | n/a | F9 |
+| Messages | status, alert | OK | n/a | n/a | |
 
 ### Verdict Details
 - Screen Reader Compatibility: PASS (by roles and axe; no real screen reader was used)
