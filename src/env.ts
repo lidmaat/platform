@@ -1,6 +1,7 @@
 import { isIP } from "node:net";
 import { z } from "zod";
 import { processState } from "@/server/process-state";
+import { isHttps } from "./server/http";
 
 /** Who may read /api/v1/openapi.json (API_DOCS). */
 const API_DOCS_MODES = ["public", "admin", "off"] as const;
@@ -17,8 +18,6 @@ function isAddressOrRange(value: string): boolean {
   const n = Number(bits);
   return /^\d+$/.test(bits) && n <= (version === 4 ? 32 : 128);
 }
-
-const isHttps = (url: string) => new URL(url).protocol === "https:";
 
 /** localhost or a loopback address: only reachable from this machine. */
 function isLoopback(url: string): boolean {

@@ -29,4 +29,4 @@ export {
 export { findPublicEvent, findPublicPerformanceId, listPublicEvents, type PublicEvent, type PublicPerformance } from "./public";
 export { blockSeats, getPerformanceSeats, MAX_BLOCK_REASON, type PerformanceSeats, renewSeating, unblockSeats } from "./seating";
 export { findPublicPerformance, type PublicPerformancePage, seatStateSnapshot, type ZonePrice } from "./public-performance";
-export { type CheckoutPage, type CheckoutTicketType, findCheckoutPage } from "./public-checkout";
+export { type CheckoutPage, type CheckoutTicketType, findCheckoutPage } from "./public";

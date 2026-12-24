@@ -4,26 +4,18 @@ import { createApi } from "@/api/app";
 import { db } from "@/db";
 import { performanceSeat } from "@/db/schema";
 import tsjb from "@/seating/fixtures/tsjb-grid.json";
-import { resetDatabase, seedOrg, signInAs, takeSeats } from "@test/helpers";
+import { resetDatabase, seedOrg, signInAs, takeSeats, apiCall, json } from "@test/helpers";
 import { findPublicEvent, listPublicEvents } from "./public";
 import { findPublicPerformance } from "./public-performance";
 
 // What buyers may see of events: published only, past dates marked as ended, honest availability.
 
 const api = createApi();
-const ORIGIN = "http://localhost:3000";
 let admin: string;
 const year = new Date().getFullYear() + 1;
 const at = (day: number) => `${year}-03-${String(day).padStart(2, "0")}T20:00:00+01:00`;
 
-function call(method: string, path: string, body?: object) {
-  return api.request(`${ORIGIN}/api/v1${path}`, {
-    method,
-    headers: { origin: ORIGIN, cookie: admin, ...(body ? { "content-type": "application/json" } : {}) },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-}
-const json = async <T = Record<string, unknown>>(res: Response | Promise<Response>) => (await (await res).json()) as T;
+const call = (method: string, path: string, body?: object) => apiCall(api, method, path, { cookie: admin, body });
 
 async function newEvent(title: string, { publish = true, free = 5 }: { publish?: boolean; free?: number } = {}) {
   const { id, slug } = await json<{ id: string; slug: string }>(call("POST", "/events", { title: { nl: title } }));

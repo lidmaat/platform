@@ -27,7 +27,8 @@ import { defaultProvider } from "@/modules/payments";
 import { KEY } from "@/seating/layout";
 import { actorOf, defineRoute, IdParams, iso, LocaleSchema, orNull, safeText } from "../kit";
 import { limitPerStaff, type StaffEnv } from "../middleware";
-import { STATUSES, OrderRowSchema, OrderDetailSchema } from "./order-schemas";
+import { PLACED_STATUSES } from "@/core/orders";
+import { OrderRowSchema, OrderDetailSchema } from "./order-schemas";
 
 // Orders for the staff (design doc 05 §5): finding, reading, cancelling, recording refunds, a note and sending the tickets again.
 // Reading needs orders.view; cancelling, refunds and settling late payments orders.refund (money is involved);
@@ -47,7 +48,7 @@ const listRoute = defineRoute({
     "Newest first, 50 per page. Baskets that were never ordered are not listed, nor orders that ran out unpaid (unless `status=expired`, or a payment came in after all).",
   query: z.object({
     q: z.string().trim().max(100).optional().openapi({ description: "Part of the number, the buyer's name or e-mail address." }),
-    status: z.enum(STATUSES).optional(),
+    status: z.enum(PLACED_STATUSES).optional(),
     attention: z.literal("true").optional().openapi({ description: "Only orders paid after they ran out." }),
     page: z.coerce.number().int().min(1).max(10_000).default(1),
   }),

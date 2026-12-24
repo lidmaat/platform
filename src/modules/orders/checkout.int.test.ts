@@ -3,12 +3,12 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createApi } from "@/api/app";
 import { DomainError } from "@/core/errors";
 import { db } from "@/db";
-import { order, orderLine, performanceSeat, seat, ticket, ticketType } from "@/db/schema";
-import { emptyLayout } from "@/seating/layout";
+import { order, orderLine, performanceSeat, ticket, ticketType } from "@/db/schema";
 import { stopRealtime } from "@/modules/realtime/hub";
 import { stopQueue } from "@/server/queue";
-import { resetDatabase, seedOrg, signInAs } from "@test/helpers";
+import { resetDatabase, seedOrg, signInAs, apiCall, json, failure } from "@test/helpers";
 import { checkout, expireCarts, findOrder, getCart, holdSeats, releaseSeats, type CheckoutInput } from "./index";
+import { seatKeysOf, rowPlan } from "@test/shop";
 
 // Checking out: the basket becomes an order (design doc 05 §3, step 5–6).
 
@@ -18,36 +18,7 @@ let admin: string;
 const year = new Date().getFullYear() + 1;
 const at = (day: number) => `${year}-03-${String(day).padStart(2, "0")}T20:00:00+01:00`;
 
-function call(method: string, path: string, body?: object) {
-  return api.request(`${ORIGIN}/api/v1${path}`, {
-    method,
-    headers: { origin: ORIGIN, cookie: admin, ...(body ? { "content-type": "application/json" } : {}) },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-}
-const json = async <T = Record<string, unknown>>(res: Response | Promise<Response>) => (await (await res).json()) as T;
-
-/** A row of six seats side by side. */
-async function rowPlan(venueId: string): Promise<string> {
-  const plan = await json<{ id: string; revision: number }>(call("POST", `/venues/${venueId}/seating-plans`, { name: "Rij" }));
-  const layout = emptyLayout();
-  layout.sections = [
-    {
-      key: "s",
-      label: {},
-      groups: [
-        {
-          kind: "row",
-          key: "r",
-          label: "A",
-          seats: Array.from({ length: 6 }, (_, i) => ({ key: `a${i + 1}`, label: String(i + 1), x: 200 + i * 52, y: 600 })),
-        },
-      ],
-    },
-  ] as typeof layout.sections;
-  expect((await call("PUT", `/seating-plans/${plan.id}/layout`, { revision: plan.revision, layout })).status).toBe(200);
-  return plan.id;
-}
+const call = (method: string, path: string, body?: object) => apiCall(api, method, path, { cookie: admin, body });
 
 type TicketTypeBody = {
   name: object;
@@ -61,7 +32,7 @@ type TicketTypeBody = {
 /** A published event on a row of six seats, with the given ticket types (default: Volwassene € 12,50). */
 async function publishedEvent(types: TicketTypeBody[] = [{ name: { nl: "Volwassene" }, pricing: "fixed", priceCents: 1250 }]) {
   const venueId = (await json<{ id: string }>(call("POST", "/venues", { name: `Zaal ${Math.random()}` }))).id;
-  const planId = await rowPlan(venueId);
+  const planId = await rowPlan(admin, venueId);
   const eventId = (await json<{ id: string }>(call("POST", "/events", { title: { nl: `Peter Pan ${Math.random()}` } }))).id;
   const typeIds: string[] = [];
   for (const body of types) typeIds.push((await json<{ id: string }>(call("POST", `/events/${eventId}/ticket-types`, body))).id);
@@ -72,27 +43,10 @@ async function publishedEvent(types: TicketTypeBody[] = [{ name: { nl: "Volwasse
   return { eventId, performanceId, typeIds };
 }
 
-const keysOf = async (performanceId: string) =>
-  (
-    await db()
-      .select({ key: seat.seatKey })
-      .from(performanceSeat)
-      .innerJoin(seat, eq(seat.id, performanceSeat.seatId))
-      .where(eq(performanceSeat.performanceId, performanceId))
-      .orderBy(seat.sortOrder)
-  ).map((r) => r.key);
 const seatStatuses = async (performanceId: string) =>
   (await db().select({ status: performanceSeat.status }).from(performanceSeat).where(eq(performanceSeat.performanceId, performanceId))).map(
     (r) => r.status,
   );
-const failure = async (p: Promise<unknown>) => {
-  try {
-    await p;
-  } catch (err) {
-    return err as DomainError;
-  }
-  throw new Error("expected a DomainError");
-};
 
 const buyer = { firstName: "Jan", lastName: "Peeters", email: "jan@example.com", phone: null };
 const input = (token: string, extra: Partial<CheckoutInput> = {}): CheckoutInput => ({ token, buyer, locale: "nl", choices: [], ...extra });
@@ -106,7 +60,7 @@ beforeEach(async () => {
 describe("checkout", () => {
   it("makes an order that waits for payment, with a number, the buyer and the prices", async () => {
     const { performanceId } = await publishedEvent();
-    const [a, b, c] = (await keysOf(performanceId)) as [string, string, string];
+    const [a, b, c] = (await seatKeysOf(performanceId)) as [string, string, string];
     const now = new Date();
     const cart = await holdSeats({ token: null, performanceId, seatKeys: [a, b] }, now);
 
@@ -144,7 +98,7 @@ describe("checkout", () => {
       { name: { nl: "Volwassene" }, pricing: "fixed", priceCents: 1250 },
       { name: { nl: "Kind" }, pricing: "fixed", priceCents: 800 },
     ]);
-    const [a, b] = (await keysOf(performanceId)) as [string, string];
+    const [a, b] = (await seatKeysOf(performanceId)) as [string, string];
     const cart = await holdSeats({ token: null, performanceId, seatKeys: [a, b] });
     expect(cart.totalCents).toBe(2500);
 
@@ -161,7 +115,7 @@ describe("checkout", () => {
 
   it("refuses when the prices changed since the buyer saw the total, and places it with the new total", async () => {
     const { performanceId, typeIds } = await publishedEvent();
-    const [a, b] = (await keysOf(performanceId)) as [string, string];
+    const [a, b] = (await seatKeysOf(performanceId)) as [string, string];
     const cart = await holdSeats({ token: null, performanceId, seatKeys: [a, b] });
     expect(cart.totalCents).toBe(2500);
     await db().update(ticketType).set({ priceCents: 1500 }).where(eq(ticketType.id, typeIds[0]!));
@@ -175,7 +129,7 @@ describe("checkout", () => {
 
   it("confirms a free order at once: tickets made, seats sold", async () => {
     const { performanceId } = await publishedEvent([{ name: { nl: "Gratis" }, pricing: "free" }]);
-    const [a, b] = (await keysOf(performanceId)) as [string, string];
+    const [a, b] = (await seatKeysOf(performanceId)) as [string, string];
     const cart = await holdSeats({ token: null, performanceId, seatKeys: [a, b] });
 
     const placed = await checkout(input(cart.token!));
@@ -198,7 +152,7 @@ describe("checkout", () => {
       { name: { nl: "Volwassene" }, pricing: "fixed", priceCents: 1250, maxPerOrder: 1 },
       { name: { nl: "Kassa" }, pricing: "free", visibility: "box_office_only" },
     ]);
-    const [a, b] = (await keysOf(performanceId)) as [string, string];
+    const [a, b] = (await seatKeysOf(performanceId)) as [string, string];
     const cart = await holdSeats({ token: null, performanceId, seatKeys: [a, b] });
 
     expect(
@@ -214,7 +168,7 @@ describe("checkout", () => {
 
   it("refuses an empty basket, a basket that ran out and choices about other seats", async () => {
     const { performanceId, typeIds } = await publishedEvent();
-    const [a, b] = (await keysOf(performanceId)) as [string, string];
+    const [a, b] = (await seatKeysOf(performanceId)) as [string, string];
     const now = new Date();
     const cart = await holdSeats({ token: null, performanceId, seatKeys: [a] }, now);
 
@@ -232,7 +186,7 @@ describe("checkout", () => {
 
   it("lets only one of two simultaneous checkouts of a basket through", async () => {
     const { performanceId } = await publishedEvent();
-    const [a] = (await keysOf(performanceId)) as [string];
+    const [a] = (await seatKeysOf(performanceId)) as [string];
     const cart = await holdSeats({ token: null, performanceId, seatKeys: [a] });
     const results = await Promise.allSettled([checkout(input(cart.token!)), checkout(input(cart.token!))]);
     expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
@@ -242,7 +196,7 @@ describe("checkout", () => {
 
   it("lets an order that was never paid run out like a basket", async () => {
     const { performanceId } = await publishedEvent();
-    const [a] = (await keysOf(performanceId)) as [string];
+    const [a] = (await seatKeysOf(performanceId)) as [string];
     const now = new Date();
     const cart = await holdSeats({ token: null, performanceId, seatKeys: [a] }, now);
     await checkout(input(cart.token!), now);
@@ -262,7 +216,7 @@ describe("the order page", () => {
 
   it("shows an order to whoever has the secret, and no basket", async () => {
     const { performanceId } = await publishedEvent();
-    const [a, b] = (await keysOf(performanceId)) as [string, string];
+    const [a, b] = (await seatKeysOf(performanceId)) as [string, string];
     const cart = await holdSeats({ token: null, performanceId, seatKeys: [a, b] });
     expect(await findOrder(cart.token!)).toBeNull();
 
@@ -283,7 +237,7 @@ describe("the order page", () => {
 
   it("lists the tickets of a confirmed order", async () => {
     const { performanceId } = await publishedEvent([{ name: { nl: "Gratis" }, pricing: "free" }]);
-    const [a, b] = (await keysOf(performanceId)) as [string, string];
+    const [a, b] = (await seatKeysOf(performanceId)) as [string, string];
     const cart = await holdSeats({ token: null, performanceId, seatKeys: [a, b] });
     await checkout(input(cart.token!));
     const view = (await findOrder(cart.token!))!;
@@ -309,7 +263,7 @@ describe("the order page", () => {
 
   it("lets the buyer follow the order by its secret and tells them when it ran out", async () => {
     const { performanceId } = await publishedEvent();
-    const [a] = (await keysOf(performanceId)) as [string];
+    const [a] = (await seatKeysOf(performanceId)) as [string];
     const now = new Date();
     const cart = await holdSeats({ token: null, performanceId, seatKeys: [a] }, now);
     const stream = (token: string) => api.request(`${ORIGIN}/api/v1/realtime/stream?room=order:${token}`);

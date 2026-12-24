@@ -3,8 +3,7 @@ import { ORDER_CHANNELS, ORDER_STATUSES, TICKET_STATUSES } from "@/core/orders";
 import { PAYMENT_PROVIDERS, PAYMENT_STATUSES, REFUND_MODES, REFUND_STATUSES } from "@/core/payments";
 import { LocalizedTextSchema, orNull } from "../kit";
 
-const SeatSchema = orNull(z.object({ groupKind: z.string(), groupLabel: z.string(), label: z.string() }));
-export const STATUSES = ORDER_STATUSES.filter((s) => s !== "cart") as [Exclude<(typeof ORDER_STATUSES)[number], "cart">, ...never[]];
+export const SeatSchema = orNull(z.object({ groupKind: z.string(), groupLabel: z.string(), label: z.string() }));
 
 export const OrderRowSchema = z
   .object({

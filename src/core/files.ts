@@ -31,6 +31,10 @@ export function outputFormat(purpose: FilePurpose): OutputFormat {
 }
 
 export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+export const MAX_UPLOAD_MB = MAX_UPLOAD_BYTES / 1024 / 1024;
+
+/** What a file picker for photos offers. */
+export const PHOTO_ACCEPT = "image/png,image/jpeg,image/webp";
 
 /** Larger images are refused before decoding (decompression bombs). */
 export const MAX_INPUT_PIXELS = 50_000_000;

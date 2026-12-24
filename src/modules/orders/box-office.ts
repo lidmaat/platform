@@ -11,12 +11,12 @@ import { recordChange } from "@/modules/audit";
 import { announcePlaces, announceSeatChanges } from "@/modules/events/live-seats";
 import { PERFORMANCE_LOCK } from "@/modules/events/locks";
 import { placesTaken } from "@/modules/events/places";
-import { seal } from "@/server/seal";
+import { seal, hashToken, newToken } from "@/server/seal";
 import { describe, nextOrderNumber } from "./checkout";
 import { confirmOrder } from "./confirm";
 import { dropHeldLines, refuseSingleSeats, singleSeatRuleOf, ticketsOfTypeAtPerformance } from "./holds";
 import { seatHoldMinutes } from "./cart";
-import { hashToken, liveAround, newToken, ORDER_TOKEN_PURPOSE } from "./shared";
+import { liveAround, ORDER_TOKEN_PURPOSE } from "./shared";
 
 // Selling at the box office (design doc 05 §7, "Bestelling toevoegen"): staff pick seats or a number of places, a ticket type
 // for each, the buyer and how they pay, and the order is made in one transaction, with no basket in between. Staff may

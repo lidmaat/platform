@@ -3,6 +3,9 @@
 export const ORDER_STATUSES = ["cart", "pending_payment", "confirmed", "expired", "cancelled"] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 
+/** The statuses of an order that was placed: everything but a basket. */
+export const PLACED_STATUSES = ORDER_STATUSES.filter((s) => s !== "cart") as [Exclude<OrderStatus, "cart">, ...never[]];
+
 export const ORDER_CHANNELS = ["online", "box_office", "admin"] as const;
 export type OrderChannel = (typeof ORDER_CHANNELS)[number];
 

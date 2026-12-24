@@ -1,13 +1,11 @@
 "use client";
 
 import { cn } from "@/lib/utils";
-import { type Layout, type Stage } from "@/seating/layout";
+import { type Layout, type Point, type Stage } from "@/seating/layout";
 import { type Gap, type Guide } from "@/seating/interact";
 import { stageBounds, towardsAudience, type View } from "@/seating/geometry";
 import { useMetres } from "./editor-fields";
 import { type Measure } from "./editor-tools";
-
-export type Point = { x: number; y: number };
 
 /** The hints shown while dragging or placing: lines it snapped to, distances, a size. */
 export type Hints = { guides: Guide[]; gaps: Gap[]; size?: { at: Point; text: string } };

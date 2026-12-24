@@ -8,7 +8,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { NativeSelect } from "@/components/ui/native-select";
-import { MAX_UPLOAD_BYTES } from "@/core/files";
+import { MAX_UPLOAD_BYTES, MAX_UPLOAD_MB, PHOTO_ACCEPT } from "@/core/files";
 import {
   defaultNameCard,
   NAME_CARD_LIMITS,
@@ -30,9 +30,6 @@ import { CardPreview, clamp, Panel, NumberField, FieldPanel } from "./card-parts
 
 // The name card editor (design doc 05 §7): the card on the left with the fields to drag, the settings on the right. What is
 // shown is what gets printed: the same fractions, the same shrinking of long names, the background cut the same way.
-
-const ACCEPT = "image/png,image/jpeg,image/webp";
-const MAX_MB = MAX_UPLOAD_BYTES / 1024 / 1024;
 
 /** The same JSON whatever the key order (Postgres keeps jsonb keys in its own order). */
 function stable(value: unknown): string {
@@ -104,7 +101,7 @@ export function NameCardEditor({ eventId, saved, background }: Props) {
     setUploadError(null);
     setNotice(null);
     if (chosen.size > MAX_UPLOAD_BYTES) {
-      setUploadError(t("background.tooLarge", { mb: MAX_MB }));
+      setUploadError(t("background.tooLarge", { mb: MAX_UPLOAD_MB }));
       return;
     }
     setUploading(true);
@@ -119,7 +116,7 @@ export function NameCardEditor({ eventId, saved, background }: Props) {
         code === "unsupported_file_type"
           ? t("background.unsupported")
           : code === "payload_too_large"
-            ? t("background.tooLarge", { mb: MAX_MB })
+            ? t("background.tooLarge", { mb: MAX_UPLOAD_MB })
             : problemText(uploaded.problem),
       );
       return;
@@ -190,11 +187,11 @@ export function NameCardEditor({ eventId, saved, background }: Props) {
                 </Button>
               )}
             </div>
-            <p className="text-xs text-muted-foreground">{t("background.formats", { mb: MAX_MB })}</p>
+            <p className="text-xs text-muted-foreground">{t("background.formats", { mb: MAX_UPLOAD_MB })}</p>
             <input
               ref={input}
               type="file"
-              accept={ACCEPT}
+              accept={PHOTO_ACCEPT}
               className="sr-only"
               tabIndex={-1}
               aria-hidden

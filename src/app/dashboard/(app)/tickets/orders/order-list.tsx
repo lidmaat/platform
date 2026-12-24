@@ -11,7 +11,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ROUTES } from "@/core/constants";
 import { DEFAULT_LOCALE, isLocale } from "@/core/locale";
-import { ORDER_STATUSES, type OrderStatus } from "@/core/orders";
+import { PLACED_STATUSES, type OrderStatus } from "@/core/orders";
 import { resolveText } from "@/core/text";
 import { listOrders, ORDER_PAGE_SIZE } from "@/modules/orders";
 import { getLocaleSettings } from "@/modules/organization/request";
@@ -19,10 +19,9 @@ import { getLocaleSettings } from "@/modules/organization/request";
 // The list of orders with its filters (design doc 05 §5), on the orders page and on an event's Orders tab. The filters are a
 // plain GET form, so a filtered list can be bookmarked or shared.
 
-const STATUSES = ORDER_STATUSES.filter((s) => s !== "cart") as [Exclude<(typeof ORDER_STATUSES)[number], "cart">, ...never[]];
 const Filters = z.object({
   q: z.string().trim().max(100).optional().catch(undefined),
-  status: z.enum(STATUSES).optional().catch(undefined),
+  status: z.enum(PLACED_STATUSES).optional().catch(undefined),
   attention: z.literal("true").optional().catch(undefined),
   page: z.coerce.number().int().min(1).max(10_000).catch(1),
 });
@@ -56,7 +55,7 @@ export async function OrderList({ filters, basePath, eventId }: { filters: Order
           <Label htmlFor="status">{t("filters.status")}</Label>
           <NativeSelect id="status" name="status" defaultValue={filters.status ?? ""}>
             <option value="">{t("filters.all")}</option>
-            {STATUSES.map((s) => (
+            {PLACED_STATUSES.map((s) => (
               <option key={s} value={s}>
                 {t(`status.${s}`)}
               </option>

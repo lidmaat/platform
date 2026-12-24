@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { and, eq, gte, inArray } from "drizzle-orm";
 import { LIVE_WINDOW_MS } from "@/core/events";
 import { type OrderStatus } from "@/core/orders";
@@ -9,10 +9,6 @@ import { publish } from "@/modules/realtime/hub";
 
 // What the files of this module share: the secrets of orders and tickets, telling an open order page that its order
 // changed, and the parts of a query on tickets that every list has.
-
-// A basket's secret (design doc 05 §2: /t/<token>): 43 random characters; only its sha256 is stored.
-export const newToken = (): string => randomBytes(32).toString("base64url");
-export const hashToken = (token: string): string => createHash("sha256").update(token).digest("hex");
 
 /** A ticket's code: unguessable, short enough for a QR code (the signed code for the QR comes with the PDF). */
 export const newTicketCode = (): string => randomBytes(12).toString("base64url");

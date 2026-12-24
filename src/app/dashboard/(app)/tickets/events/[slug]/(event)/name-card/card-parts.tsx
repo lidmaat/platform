@@ -28,7 +28,7 @@ const CSS_FONTS: Record<NameCardFont, string> = {
   mono: "'Courier New', Courier, monospace",
 };
 
-export const round = (n: number) => Math.round(n * 10_000) / 10_000;
+const round = (n: number) => Math.round(n * 10_000) / 10_000;
 export const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
 
 type Drag = { kind: NameCardFieldKind; mode: "move" | "width"; startX: number; startY: number; from: NameCardField };

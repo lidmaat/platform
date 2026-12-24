@@ -35,7 +35,7 @@ import {
   seatsInBox,
 } from "@/seating/items";
 import { emptySlots, restoreSlots, setSeatTag, setSeatZone, updateStage } from "@/seating/modify";
-import { allSeats, type Box, type Layout, listSeats, SEAT_HIT, SEAT_RADIUS } from "@/seating/layout";
+import { allSeats, type Box, type Layout, listSeats, type Point, SEAT_HIT, SEAT_RADIUS } from "@/seating/layout";
 import { anchorsOf, boundsOf, gapsAround, type Guide, SNAP_PIXELS, snapLines, snapPoint, snapShift } from "@/seating/interact";
 import {
   type Direction,
@@ -54,7 +54,7 @@ import { useMetres } from "./editor-fields";
 import { type Mode } from "./editor-selection";
 import { type Measure, type Tool, TOOL_KEYS, type ToolSettings } from "./editor-tools";
 import { PlanBase, RowLetters, SeatGlyph, seatFill, seatLook, TableShapes } from "./plan-drawing";
-import { type Hints, type Point, stageHandles, Ruler, GuideLayer, MeasureLine } from "./editor-overlays";
+import { type Hints, stageHandles, Ruler, GuideLayer, MeasureLine } from "./editor-overlays";
 
 // The canvas of the seating plan editor: the plan with its rulers in metres, the zoom buttons
 // and everything that happens on it by pointer and keyboard (placing, selecting, moving,

@@ -2,16 +2,16 @@
 import "@/api/app";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { DomainError } from "@/core/errors";
 import { PAYMENT_GRACE_MS } from "@/core/payments";
 import { db } from "@/db";
 import { emailLog, order, payment, performanceSeat, ticket, webhookEvent } from "@/db/schema";
 import { SYSTEM_ACTOR } from "@/modules/audit";
 import { updatePerformance } from "@/modules/events";
-import { cancelOrder, checkout, expireCarts, findOrder, hashToken, holdSeats } from "@/modules/orders";
+import { cancelOrder, checkout, expireCarts, findOrder, holdSeats } from "@/modules/orders";
+import { hashToken } from "@/server/seal";
 import { stopRealtime } from "@/modules/realtime/hub";
 import { stopQueue } from "@/server/queue";
-import { resetDatabase, seedOrg, signInAs } from "@test/helpers";
+import { resetDatabase, seedOrg, signInAs, failure } from "@test/helpers";
 import { publishedRowEvent, seatKeysOf } from "@test/shop";
 import { handleProviderEvent, refreshOrderPayments, refreshPayment, simulateTestOutcome, startPayment } from "./index";
 import { START_WAIT_MS } from "./payments";
@@ -24,14 +24,6 @@ import { testProvider } from "./providers/test";
 let performanceId: string;
 const buyer = { firstName: "Jan", lastName: "Peeters", email: "jan@example.com", phone: null };
 const returnUrl = (token: string) => `/t/${token}`;
-const failure = async (p: Promise<unknown>) => {
-  try {
-    await p;
-  } catch (err) {
-    return err as DomainError;
-  }
-  throw new Error("expected a DomainError");
-};
 
 /** An order waiting for payment: two seats of € 12,50. */
 async function placedOrder(now = new Date(), seatOffset = 0) {

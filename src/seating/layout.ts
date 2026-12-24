@@ -316,7 +316,7 @@ export const allSeats = (layout: Pick<StoredLayout, "sections">): Seat[] =>
   layout.sections.flatMap((s) => s.groups.flatMap((g) => g.seats));
 
 /** A point on the plan, in centimetres. */
-type Point = { x: number; y: number };
+export type Point = { x: number; y: number };
 
 /** A rectangle on the plan, in centimetres. */
 export type Box = Point & { width: number; height: number };

@@ -6,7 +6,8 @@ import { db } from "@/db";
 import { event, order, orderLine, payment, performance, seat, ticket, ticketType, venue } from "@/db/schema";
 import { type PaymentStatus } from "@/core/payments";
 import { ticketQr } from "./ticket-code";
-import { fullName, hashToken, seatColumns, type SeatLabel, seatOf } from "./shared";
+import { fullName, seatColumns, type SeatLabel, seatOf } from "./shared";
+import { hashToken } from "@/server/seal";
 
 // An order as its buyer reads it on `/t/<token>` (design doc 05 §3, step 7): who has the secret, sees it.
 

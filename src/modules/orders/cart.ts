@@ -4,7 +4,7 @@ import { DEFAULT_SEAT_HOLD_MINUTES, holdDeadline, holdExpired, MAX_SEAT_HOLD_MIN
 import { db, one, type Reader, type Tx } from "@/db";
 import { event, order, orderLine, organization, performance, seat, ticketType } from "@/db/schema";
 import { type LocalizedText } from "@/core/text";
-import { hashToken, newToken } from "./shared";
+import { hashToken, newToken } from "@/server/seal";
 
 // The basket itself: opening it, reading it, its total. Holding places in it is in holds.ts and places.ts.
 
