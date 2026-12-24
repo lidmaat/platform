@@ -8,8 +8,7 @@ import { performance, season, seatingPlan, venue } from "@/db/schema";
 import { freezePerformances, planOfVenue, siblingPlan, unfreezePerformance } from "./seating";
 import { type EventRow, orgSettings, type Performance, type PerformanceInput, type PerformanceRow, toPerformance, write } from "./events";
 import { lockEvent, lockPerformance, PERFORMANCE_LOCK } from "./locks";
-import { placesTaken } from "./places";
-import { performancesHaveOrders } from "./sales";
+import { placesTaken, performancesHaveOrders } from "./places";
 
 // Performances of an event (design doc 03 §performance): dates, venue, free places or a seating
 // plan. Once the event is published, a plan is frozen as soon as a performance gets it.

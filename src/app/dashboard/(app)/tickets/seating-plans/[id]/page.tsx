@@ -5,15 +5,14 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { ROUTES } from "@/core/constants";
-import { isUuid } from "@/core/uuid";
+import { isUuid } from "@/core/text";
 import { requireStaffPage, staffCan } from "@/modules/auth/session";
 import { PencilIcon } from "lucide-react";
 import { SeatMap } from "@/components/seating/seat-map";
 import { buttonVariants } from "@/components/ui/button";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { getLocaleSettings } from "@/modules/organization/request";
-import { getVenue } from "@/modules/venues";
-import { getSeatingPlan } from "@/modules/venues";
+import { getVenue, getSeatingPlan } from "@/modules/venues";
 
 // One seating plan, shown (editing is on its own page).
 

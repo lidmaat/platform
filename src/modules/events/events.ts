@@ -8,7 +8,7 @@ import { ADVISORY_LOCKS, advisoryLock, db, one, type Reader, type Tx, withPgErro
 import { event, eventSlug, file, performance } from "@/db/schema";
 import { toFileView, type FileView } from "@/modules/files/view";
 import { freezePerformances, outdatedVersions, plansReady, type EventZone, zonesOf } from "./seating";
-import { performancesHaveOrders } from "./sales";
+import { performancesHaveOrders } from "./places";
 import { copyTicketTypes, listTicketTypes, type TicketType } from "./ticket-types";
 import { DomainError } from "@/core/errors";
 import { recordAudit, recordChange } from "@/modules/audit";

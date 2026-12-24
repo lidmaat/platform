@@ -3,9 +3,8 @@
 import { MinusIcon, PlusIcon } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useCallback, useMemo, useState } from "react";
-import { useAnnouncer } from "@/components/public/announcer";
+import { useAnnouncer, useBasket } from "@/components/public/use-basket";
 import { BasketBar, CartSummary, type CartPlace, type CartSeat, useBasketText, useSeatName } from "@/components/public/cart-summary";
-import { useBasket } from "@/components/public/use-basket";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import type { Locale } from "@/core/locale";

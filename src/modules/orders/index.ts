@@ -17,5 +17,4 @@ export { ANONYMOUS_BUYER, BOX_OFFICE_PAYMENTS, boxOfficeTicketTypes, findBoxOffi
 export { getHall } from "./hall";
 export { guestsCsv } from "./guests";
 export { renderNameCards } from "./name-cards-pdf";
-export { eventSales } from "./event-sales";
-export { ticketsDashboard, type TicketsDashboard } from "./dashboard";
+export { eventSales, ticketsDashboard, type TicketsDashboard } from "./sales";

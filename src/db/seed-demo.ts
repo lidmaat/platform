@@ -6,13 +6,11 @@ import { SYSTEM_ACTOR } from "@/modules/audit";
 import { nextDay, zonedParts, zonedTime } from "@/core/time";
 import { db } from "@/db";
 import { event, organization, venue } from "@/db/schema";
-import { changeEventStatus, createEvent, createPerformance, updateEvent } from "@/modules/events";
-import { createTicketType, type TicketTypeInput } from "@/modules/events";
+import { changeEventStatus, createEvent, createPerformance, updateEvent, createTicketType, type TicketTypeInput } from "@/modules/events";
 import { uploadImage } from "@/modules/files";
 import { createSeason, seasonForDay } from "@/modules/seasons";
 import { completeSetup, isSetUp } from "@/modules/setup";
-import { createVenue } from "@/modules/venues";
-import { createSeatingPlan, saveSeatingPlanLayout } from "@/modules/venues";
+import { createVenue, createSeatingPlan, saveSeatingPlanLayout } from "@/modules/venues";
 import { addRowBlock } from "@/seating/edit";
 import { type Layout, newPlanLayout } from "@/seating/layout";
 

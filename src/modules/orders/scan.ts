@@ -1,11 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { containsPattern } from "@/core/text";
+import { containsPattern, type LocalizedText } from "@/core/text";
 import { and, asc, count, eq, ilike, inArray, isNull, or, sql } from "drizzle-orm";
 import { DomainError } from "@/core/errors";
 import { type CheckInResult, type TicketStatus } from "@/core/orders";
 import { type CheckInMessage } from "@/core/live-seats";
 import { performanceRoom } from "@/core/security/realtime-rooms";
-import { type LocalizedText } from "@/core/text";
 import { db, type Reader, type Tx } from "@/db";
 import { checkIn, event, order, orderLine, performance, seat, ticket, ticketType, user, venue } from "@/db/schema";
 import { publish } from "@/modules/realtime/hub";

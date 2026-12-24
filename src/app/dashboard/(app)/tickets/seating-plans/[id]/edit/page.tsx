@@ -5,7 +5,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { ROUTES } from "@/core/constants";
-import { isUuid } from "@/core/uuid";
+import { isUuid } from "@/core/text";
 import { requireStaffPage, staffCan } from "@/modules/auth/session";
 import { SeatingEditor } from "@/components/seating/seating-editor";
 import { getLocaleSettings } from "@/modules/organization/request";

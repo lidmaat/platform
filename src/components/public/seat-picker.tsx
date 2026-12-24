@@ -2,7 +2,7 @@
 
 import { useFormatter, useTranslations } from "next-intl";
 import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
-import { useAnnouncer } from "@/components/public/announcer";
+import { useAnnouncer, useBasket } from "@/components/public/use-basket";
 import {
   BasketBar,
   CartSummary,
@@ -12,7 +12,6 @@ import {
   useBasketText,
   useSeatName,
 } from "@/components/public/cart-summary";
-import { useBasket } from "@/components/public/use-basket";
 import { SeatFinder, type FindResult } from "@/components/public/seat-finder";
 import { SeatMap } from "@/components/seating/seat-map";
 import { Alert, AlertDescription } from "@/components/ui/alert";

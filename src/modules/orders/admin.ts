@@ -1,12 +1,11 @@
 import { and, asc, count, desc, eq, ilike, inArray, ne, or, sql } from "drizzle-orm";
-import { containsPattern } from "@/core/text";
+import { containsPattern, type LocalizedText } from "@/core/text";
 import type { Actor } from "@/core/audit";
 import { ROUTES } from "@/core/constants";
 import { DomainError } from "@/core/errors";
 import { type Locale } from "@/core/locale";
 import { type OrderChannel, type OrderStatus, type TicketStatus } from "@/core/orders";
 import { type PaymentProvider, type PaymentStatus, REFUND_ATTENTION_AFTER_MS } from "@/core/payments";
-import { type LocalizedText } from "@/core/text";
 import { db, lockRow, type Tx } from "@/db";
 import { event, order, orderLine, payment, performance, performanceSeat, seat, ticket, ticketType } from "@/db/schema";
 import { announcePlaces, announceSeatChanges } from "@/modules/events/live-seats";

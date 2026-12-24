@@ -3,7 +3,7 @@
 // so no table is needed. The scan page (/dashboard/tickets/scan) writes it and reads it
 // server-side, so the scan page can show the chosen event before the client code runs.
 
-import { isUuid } from "./uuid";
+import { isUuid } from "./text";
 
 /** Cookie set by the scan page. */
 export const SCAN_SETTINGS_COOKIE = "lidmaat_scan_settings";

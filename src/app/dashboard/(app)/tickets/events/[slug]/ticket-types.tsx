@@ -18,8 +18,7 @@ import { orderLocales, LOCALE_NAMES, type Locale } from "@/core/locale";
 import { centsToInput, parseEuros } from "@/core/money";
 import { apiRequest } from "@/lib/api-client";
 import { errorId, invalidProps, localizedFields, oneOf, useApiAction } from "@/lib/forms";
-import type { EventZone } from "@/modules/events";
-import type { TicketType } from "@/modules/events";
+import type { EventZone, TicketType } from "@/modules/events";
 
 type ZoneMode = "regular" | "other" | "unavailable";
 const ZONE_MODES: readonly ZoneMode[] = ["regular", "other", "unavailable"];

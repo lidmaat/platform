@@ -102,7 +102,7 @@ Not shipped: `test/`, `e2e/`, `scripts/` (load tests, build helpers), `**/*.test
   - I2 Prices and totals are computed on the server from the ticket types; a client total is only compared, never
     charged. Enforced: `src/modules/orders/checkout.ts` `checkout` (`price_changed`).
   - I3 Order and basket tokens are 32 random bytes, stored only as sha256, and matched by hash. Enforced:
-    `src/modules/orders/token.ts` `newToken` `hashToken`; `src/modules/orders/holds.ts` `openCart`.
+    `src/modules/orders/shared.ts` `newToken` `hashToken`; `src/modules/orders/holds.ts` `openCart`.
   - I4 Token routes check the format before any lookup and are rate-limited per client network. Enforced:
     `src/core/orders.ts` `TOKEN_PATTERN`; `src/api/middleware.ts` `PUBLIC_LIMITS` `limitPerIp`.
   - I5 One network cannot hold more than a fixed number of tickets over its baskets. Enforced:

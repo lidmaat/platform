@@ -4,8 +4,19 @@ import { MAX_NAME_LENGTH, MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from "@/cor
 import { requestIp, userActor } from "@/modules/audit";
 import { loadStaffSession } from "@/modules/auth";
 import { permissions, type StaffRole } from "@/core/security/permissions";
-import { acceptInvite, createInvite, findInvite, listInvites, resendInvite, revokeInvite } from "@/modules/staff";
-import { changeStaffRole, listStaff, removeStaffAccess, transferOwnership, updateProfile } from "@/modules/staff";
+import {
+  acceptInvite,
+  createInvite,
+  findInvite,
+  listInvites,
+  resendInvite,
+  revokeInvite,
+  changeStaffRole,
+  listStaff,
+  removeStaffAccess,
+  transferOwnership,
+  updateProfile,
+} from "@/modules/staff";
 import { ApiError } from "../problem";
 import { IdParams, LocalizedTextSchema, actorOf, defineRoute, iso, optionalSecurity, safeText } from "../kit";
 import { PUBLIC_LIMITS, limitPerIp, limitPerStaff, type StaffEnv, type UserEnv } from "../middleware";

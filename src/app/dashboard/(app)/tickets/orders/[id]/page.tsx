@@ -8,14 +8,13 @@ import { ExternalLinkIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { ROUTES } from "@/core/constants";
-import { isUuid } from "@/core/uuid";
+import { isUuid, resolveText } from "@/core/text";
 import { DEFAULT_LOCALE, isLocale } from "@/core/locale";
 import { can } from "@/core/security/permissions";
-import { resolveText } from "@/core/text";
 import { requireStaffPage } from "@/modules/auth/session";
 import { getOrderDetail } from "@/modules/orders";
 import { getLocaleSettings } from "@/modules/organization/request";
-import { StatusBadge } from "../status-badge";
+import { StatusBadge } from "../order-list";
 import { CancelOrder, MailPreview, OrderNote, RecordRefund, ResendTickets, ResolveAttention, SettleRefund } from "./order-actions";
 
 // One order for the staff (design doc 05 §5): what was ordered, who by, how it was paid and what can be done with it.

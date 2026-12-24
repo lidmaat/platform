@@ -6,7 +6,7 @@ import { type LocalizedText } from "@/core/text";
 import { type TicketPricing, ticketTypeProblem, type TicketVisibility, type ZonePrices } from "@/core/events";
 import { db, type Reader, type Tx, one } from "@/db";
 import { ticketType, orderLine } from "@/db/schema";
-import { hasOrderLines } from "./sales";
+import { hasOrderLines } from "./places";
 import { lockEvent, lockTicketType } from "./locks";
 
 // Ticket types of an event ("tarieven", design doc 03 §ticket_type). Rules in src/core/events/ticket-type.ts.

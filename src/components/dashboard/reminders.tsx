@@ -2,6 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import { XIcon } from "lucide-react";
+import { usePathname } from "next/navigation";
 
 const DAY_SECONDS = 60 * 60 * 24;
 
@@ -29,4 +30,11 @@ export function DismissibleReminder({ cookie, label, children }: { cookie: strin
       </button>
     </div>
   );
+}
+
+/** Leaves out its children on one page (and below it): a reminder that is in the way there, like at the door. */
+export function HideOnPath({ path, children }: { path: string; children: ReactNode }) {
+  const pathname = usePathname();
+  if (pathname === path || pathname.startsWith(`${path}/`)) return null;
+  return children;
 }

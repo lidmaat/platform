@@ -2,7 +2,7 @@ import { OpenAPIHono, z } from "@hono/zod-openapi";
 import { MAX_TITLE_LENGTH, MAX_URL_LENGTH } from "@/core/constants";
 import { VAT_RATES } from "@/core/money";
 import { HEX_COLOR, LEGAL_FORMS, canonicalTimeZone, isPublicWebsiteUrl, normalizeEnterpriseNumber } from "@/core/organization";
-import { getOrganizationSettings, updateOrganizationSettings } from "@/modules/organization";
+import { getOrganizationSettings, updateOrganizationSettings, getRegional } from "@/modules/organization";
 import { userActor } from "@/modules/audit";
 import { AddressSchema, FileSchema, LocaleSchema, LocalizedTextSchema, defineRoute, orNull, safeText } from "../kit";
 import { limitPerStaff, type StaffEnv } from "../middleware";
@@ -12,7 +12,6 @@ import { InvalidCropError, UnsupportedImageError, uploadImage } from "@/modules/
 import { ApiError } from "../problem";
 import { LOCALES } from "@/core/locale";
 import { queueEmail } from "@/modules/mail";
-import { getRegional } from "@/modules/organization";
 
 // The organization's own details (design doc 03 §organization), page /dashboard/settings.
 

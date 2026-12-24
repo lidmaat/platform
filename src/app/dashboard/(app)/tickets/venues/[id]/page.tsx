@@ -4,11 +4,10 @@ import { getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ROUTES } from "@/core/constants";
-import { isUuid } from "@/core/uuid";
+import { isUuid } from "@/core/text";
 import { requireStaffPage, staffCan } from "@/modules/auth/session";
 import { formatAddress } from "@/core/address";
-import { getVenue } from "@/modules/venues";
-import { listSeatingPlans } from "@/modules/venues";
+import { getVenue, listSeatingPlans } from "@/modules/venues";
 import { SeatingPlanList } from "./seating-plan-list";
 
 // One venue with its seating plans (admin only; ids in admin URLs are fine, they never

@@ -11,11 +11,10 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ROUTES } from "@/core/constants";
 import { DEFAULT_LOCALE, isLocale } from "@/core/locale";
-import { ORDER_STATUSES } from "@/core/orders";
+import { ORDER_STATUSES, type OrderStatus } from "@/core/orders";
 import { resolveText } from "@/core/text";
 import { listOrders, ORDER_PAGE_SIZE } from "@/modules/orders";
 import { getLocaleSettings } from "@/modules/organization/request";
-import { StatusBadge } from "./status-badge";
 
 // The list of orders with its filters (design doc 05 §5), on the orders page and on an event's Orders tab. The filters are a
 // plain GET form, so a filtered list can be bookmarked or shared.
@@ -117,4 +116,12 @@ export async function OrderList({ filters, basePath, eventId }: { filters: Order
       <Pager namespace="orders" basePath={basePath} filters={filters} pages={Math.ceil(total / ORDER_PAGE_SIZE)} />
     </div>
   );
+}
+
+const VARIANT = { pending_payment: "secondary", confirmed: "default", expired: "outline", cancelled: "outline", cart: "outline" } as const;
+
+/** An order's status in words. */
+export async function StatusBadge({ status }: { status: OrderStatus }) {
+  const t = await getTranslations("orders.status");
+  return <Badge variant={VARIANT[status]}>{t(status)}</Badge>;
 }
