@@ -38,7 +38,6 @@
     "route": "Route",
     "poweredBy": "Tickets via",
     "skipToContent": "Naar de inhoud",
-    "toAdmin": "Beheer",
     "status": {
       "available": "Beschikbaar",
       "few_left": "Bijna uitverkocht",
@@ -60,7 +59,6 @@
     "info": "Informatie",
     "playDates": "Speelmomenten",
     "location": "Locatie",
-    "price": "Prijs",
     "orderTickets": "Tickets bestellen",
     "noneToOrder": "Er zijn geen datums waarvoor je nu tickets kan bestellen.",
     "chooseDate": "Kies een datum",
@@ -331,10 +329,8 @@
       "cancelled": "Geannuleerd ticket"
     },
     "resultDetails": {
-      "ok": "{name} – {ticketType} – {seat}",
       "duplicate": "Eerste scan: {when} door {by}",
       "wrong_performance": "Correcte datum: {date}",
-      "cancelled": "Status: {status}",
       "performanceCancelled": "Deze voorstelling is geannuleerd."
     },
     "scanFailed": "Niet gescand. {reason} Hou het ticket opnieuw voor de camera."
@@ -402,7 +398,6 @@
       "actions": "Acties",
       "you": "jij",
       "roleOf": "Rol van {name}",
-      "remove": "Toegang weghalen",
       "removeOf": "Toegang weghalen voor {name}",
       "removeTitle": "Toegang weghalen voor {name}?",
       "removeDescription": "Deze persoon wordt overal afgemeld en kan niet meer in het beheer. De login blijft bestaan; je kunt later opnieuw uitnodigen.",
@@ -425,7 +420,6 @@
       "invitedBy": "Uitgenodigd door {name}",
       "expired": "Verlopen",
       "validUntil": "tot {date}",
-      "resend": "Opnieuw versturen",
       "resendTo": "Uitnodiging opnieuw versturen naar {email}",
       "resent": "Nieuwe uitnodiging verstuurd naar {email}.",
       "revoke": "Intrekken",
@@ -1160,9 +1154,6 @@
       },
       "cancelPerformance": "Voorstelling annuleren",
       "restore": "Terugzetten",
-      "keep": "Niet annuleren",
-      "cancelTitle": "Voorstelling van {when} annuleren?",
-      "cancelDescription": "Ze blijft zichtbaar als geannuleerd en er kan niets meer voor besteld worden. Kopers verwittigen en terugbetalen komt later; je kunt ze terugzetten.",
       "publishedWarning": "Dit evenement is gepubliceerd. Wijzig je datum of uur, verwittig dan zelf de kopers (automatisch volgt later). Het webadres van de voorstelling blijft hetzelfde.",
       "plan": "Zaalplan",
       "noPlan": "Geen (enkel vrije plaatsen)",
@@ -1396,7 +1387,6 @@
       "restricted_view": "beperkt zicht"
     },
     "states": {
-      "available": "vrij",
       "held": "gereserveerd",
       "sold": "verkocht",
       "blocked": "geblokkeerd",
@@ -1470,7 +1460,6 @@
       "selectedSeat": "geselecteerd"
     },
     "help": "Klik om te selecteren, Shift+klik voor meer, Shift+sleep over een lege plek om alles in een kader te selecteren. Sleep om te verplaatsen: het klikt vast op hulplijnen (midden en kwarten van de zaal, het podium, andere rijen, één rij-afstand) of op het raster van 10 cm; houd Ctrl of Alt ingedrukt om vrij te plaatsen. Sleep een lege plek om te verschuiven. In het tekenvlak: de letters naast de knoppen (V, S, R, …) kiezen een gereedschap, pijltjestoetsen verplaatsen de selectie (Shift = fijn), Delete verwijdert, Ctrl/⌘+D dupliceert, Esc deselecteert, Ctrl/⌘+A selecteert alles. Bij losse plaatsen lopen de pijltjestoetsen over de plaatsen, Spatie selecteert, en Ctrl/⌘ + pijltjestoetsen verplaatsen.",
-    "seatCount": "{count, plural, one {# plaats} other {# plaatsen}}",
     "unsaved": "nog niet opgeslagen",
     "zoomIn": "Inzoomen",
     "zoomOut": "Uitzoomen",
@@ -1533,15 +1522,7 @@
       "stageHint": "Daarna kun je breedte, diepte en vorm aanpassen door het podium aan te klikken.",
       "shapeRole": "Soort",
       "stage": "Podium (oud)",
-      "other": "Andere (pilaar, bar, …)",
       "addStage": "Podium toevoegen"
-    },
-    "mode": {
-      "label": "Wat selecteren",
-      "items": "Onderdelen",
-      "seats": "Losse plaatsen",
-      "itemsHint": "Hele rijen, tafels en vormen: naam, nummering, boog, verplaatsen.",
-      "seatsHint": "Losse plaatsen: zone en kenmerken (zoals rolstoel), verplaatsen, verwijderen."
     },
     "selection": {
       "clear": "Selectie opheffen (Esc)",
@@ -1658,7 +1639,6 @@
     "undo": "Ongedaan maken (Ctrl/⌘+Z)",
     "redo": "Opnieuw (Ctrl/⌘+Shift+Z)",
     "saveNow": "Nu opslaan",
-    "autosaveHint": "Wijzigingen worden vanzelf opgeslagen, kort na de laatste.",
     "saveErrorRetry": "Opslaan lukte niet. We proberen het zo opnieuw; je kunt ook \"Nu opslaan\" kiezen.",
     "notSaved": "niet opgeslagen",
     "savedAt": "opgeslagen om {time, time, short}",
@@ -1686,7 +1666,6 @@
         "too_many_seats": "Meer dan 5.000 plaatsen.",
         "on_stage": "Staat op het podium."
       },
-      "ok": "in orde",
       "warningsTitle": "Waarschuwingen",
       "warningsHint": "Waarschuwingen houden niets tegen: zalen en brandweerzones verschillen. Kijk ze wel na.",
       "warnings": {
@@ -1743,12 +1722,10 @@
     "buyerButton": "Bekijk als koper",
     "tools": {
       "select": {
-        "title": "Selecteren",
-        "text": ""
+        "title": "Selecteren"
       },
       "seats": {
-        "title": "Losse plaatsen",
-        "text": ""
+        "title": "Losse plaatsen"
       },
       "row": {
         "title": "Rij",
@@ -2188,7 +2165,6 @@
     "intro": "Eén ontwerp voor alle datums van dit evenement. Afdrukken doe je per datum, via Exporteren bovenaan de datum.",
     "dragHint": "Sleep de velden naar de juiste plek, en de rechterrand om ze breder of smaller te maken. Met de pijltjes verschuif je een gekozen veld.",
     "tooLarge": "Dit kaartje past niet op een A4-blad.",
-    "fitNote": "Een lange naam wordt vanzelf kleiner zodat hij in het vak past.",
     "save": "Opslaan",
     "saved": "Opgeslagen",
     "unsaved": "Niet opgeslagen wijzigingen",
