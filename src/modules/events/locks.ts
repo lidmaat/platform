@@ -17,7 +17,7 @@ export const lockEvent = (tx: Tx, id: string) => lockRow(tx, event, id, "event_n
 export const PERFORMANCE_LOCK = "no key update";
 
 /**
- * Locks seats of performances, always in the same order (by id), so two requests for the same seats cannot deadlock:
+ * Locks seats of performances, always in the same order (by seat, then performance: a subscription takes one on several), so two requests for the same seats cannot deadlock:
  * before every change of `performance_seat`. What another transaction changed meanwhile no longer matches `where`.
  */
 export const lockSeats = (tx: Tx, where: SQL | undefined) =>
@@ -26,7 +26,7 @@ export const lockSeats = (tx: Tx, where: SQL | undefined) =>
     .from(performanceSeat)
     .innerJoin(seat, eq(seat.id, performanceSeat.seatId))
     .where(where)
-    .orderBy(asc(performanceSeat.seatId))
+    .orderBy(asc(performanceSeat.seatId), asc(performanceSeat.performanceId))
     .for("update", { of: [performanceSeat] });
 
 /** The event of a child row, locked first; then the child itself. */

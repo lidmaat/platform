@@ -50,8 +50,29 @@ describe("decideScan", () => {
     );
   });
 
+  it("is outside_hours when the ticket type does not give entry now, but a ticket already in stays a duplicate", () => {
+    expect(decideScan({ code: "abc", ticket: ticket(), performanceId: PERF_A, outsideHours: true })).toBe("outside_hours");
+    const inAlready = ticket({ firstCheckedInAt: new Date("2026-03-14T19:30:00Z") });
+    expect(decideScan({ code: "abc", ticket: inAlready, performanceId: PERF_A, outsideHours: true })).toBe("duplicate");
+  });
+
+  it("is reentry instead of duplicate when the ticket type allows it, within its hours", () => {
+    const inAlready = ticket({ firstCheckedInAt: new Date("2026-03-14T19:30:00Z") });
+    const args = { code: "abc", ticket: inAlready, performanceId: PERF_A, reentry: true };
+    expect(decideScan(args)).toBe("reentry");
+    expect(decideScan({ ...args, outsideHours: true })).toBe("outside_hours");
+    expect(decideScan({ ...args, ticket: ticket() })).toBe("ok");
+  });
+
   it("is ok for a valid ticket of this performance that has not gone in yet", () => {
     expect(decideScan({ code: "abc", ticket: ticket(), performanceId: PERF_A })).toBe("ok");
+  });
+
+  it("refuses a card whose visits are used, but not one that is in already", () => {
+    const args = { code: "abc", performanceId: PERF_A, usedUp: true };
+    expect(decideScan({ ...args, ticket: ticket() })).toBe("no_visits_left");
+    expect(decideScan({ ...args, ticket: ticket({ firstCheckedInAt: new Date() }) })).toBe("duplicate");
+    expect(decideScan({ ...args, ticket: ticket({ firstCheckedInAt: new Date() }), reentry: true })).toBe("reentry");
   });
 });
 

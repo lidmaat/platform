@@ -1,12 +1,14 @@
 import { sql } from "drizzle-orm";
-import { check, index, integer, jsonb, numeric, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { check, index, integer, jsonb, numeric, pgEnum, pgTable, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { CHECK_IN_DIRECTIONS, CHECK_IN_RESULTS, ORDER_CHANNELS, ORDER_LINE_KINDS, ORDER_STATUSES, TICKET_STATUSES } from "@/core/orders";
 import { type LocalizedText } from "@/core/text";
 import type { Locale } from "@/core/locale";
 import { user } from "./auth";
 import { id, timestamps } from "./columns";
 import { performance } from "./event";
+import { extra } from "./extra";
 import { seat } from "./seating-plan";
+import { subscription } from "./subscription";
 import { ticketType } from "./ticket-type";
 
 export const orderStatus = pgEnum("order_status", ORDER_STATUSES);
@@ -77,12 +79,20 @@ export const orderLine = pgTable(
     ticketTypeId: uuid("ticket_type_id").references(() => ticketType.id),
     // Numbered seats: one seat, one line.
     seatId: uuid("seat_id").references(() => seat.id),
+    // An extra (kind `product`): no performance, it is for the order's event.
+    extraId: uuid("extra_id").references(() => extra.id),
     description: jsonb("description").$type<LocalizedText>().notNull().default({}),
+    // How many people it lets in (or how many extras). Places of a family ticket: all of its people, and the unit price is
+    // for the whole family.
     quantity: integer("quantity").notNull().default(1),
     unitPriceCents: integer("unit_price_cents").notNull(),
+    // Numbered seats of one family ticket have the same one; each line has its share of the price.
+    familyId: uuid("family_id"),
     discountCents: integer("discount_cents").notNull().default(0),
     vatRate: numeric("vat_rate", { precision: 5, scale: 2 }),
     totalCents: integer("total_cents").notNull(),
+    // Who its tickets are for, one per ticket, until they are made (`ticket.attendee_name`); empty when nobody was asked.
+    attendeeNames: jsonb("attendee_names").$type<string[]>().notNull().default([]),
     answers: jsonb("answers").$type<Record<string, unknown>>().notNull().default({}),
     ...timestamps,
   },
@@ -90,9 +100,41 @@ export const orderLine = pgTable(
     index("order_line_order_idx").on(t.orderId),
     // With the seat: a hold finds a seat's old line by both, and free places are the lines without a seat.
     index("order_line_performance_seat_idx").on(t.performanceId, t.seatId),
+    // The places of a pass are found by its ticket type.
+    index("order_line_ticket_type_idx").on(t.ticketTypeId),
+    index("order_line_extra_idx").on(t.extraId),
     check("order_line_quantity", sql`${t.quantity} > 0 and (${t.seatId} is null or ${t.quantity} = 1)`),
     check("order_line_amounts", sql`${t.unitPriceCents} >= 0 and ${t.discountCents} >= 0 and ${t.totalCents} >= 0`),
+    check("order_line_extra", sql`(${t.kind} = 'product') = (${t.extraId} is not null)`),
     check("order_line_ticket_needs_performance", sql`${t.kind} <> 'ticket' or ${t.performanceId} is not null`),
+  ],
+);
+
+// Who may keep their seats in the next subscription, and with which link (src/modules/subscriptions/renewals.ts). While they
+// have not ordered, the seats are blocked for them (`renewalBlock`).
+export const subscriptionRenewal = pgTable(
+  "subscription_renewal",
+  {
+    id: id(),
+    // The new subscription, and the order of the one it renews.
+    subscriptionId: uuid("subscription_id")
+      .notNull()
+      .references(() => subscription.id, { onDelete: "cascade" }),
+    previousOrderId: uuid("previous_order_id")
+      .notNull()
+      .references(() => order.id),
+    seatKeys: text("seat_keys").array().notNull(),
+    // The secret of its link: a hash to find it by, and sealed so staff can send it again.
+    tokenHash: text("token_hash").notNull().unique(),
+    tokenSealed: text("token_sealed").notNull(),
+    // The last basket or order made with the link.
+    orderId: uuid("order_id").references(() => order.id, { onDelete: "set null" }),
+    ...timestamps,
+  },
+  (t) => [
+    unique("subscription_renewal_order_unique").on(t.subscriptionId, t.previousOrderId),
+    index("subscription_renewal_previous_idx").on(t.previousOrderId),
+    index("subscription_renewal_order_idx").on(t.orderId),
   ],
 );
 
@@ -120,6 +162,8 @@ export const ticket = pgTable(
       .references(() => ticketType.id),
     seatId: uuid("seat_id").references(() => seat.id),
     attendeeName: text("attendee_name"),
+    // The tickets of one family ticket have the same one: they are only cancelled together.
+    familyId: uuid("family_id"),
     status: ticketStatus("status").notNull().default("valid"),
     // Unguessable; the signed code for the QR comes with the PDF (design doc 02 §2.12).
     code: text("code").notNull(),
@@ -130,11 +174,29 @@ export const ticket = pgTable(
     uniqueIndex("ticket_code_unique").on(t.code),
     index("ticket_order_line_idx").on(t.orderLineId),
     index("ticket_performance_idx").on(t.performanceId),
+    index("ticket_ticket_type_idx").on(t.ticketTypeId),
     // The safety net against a seat sold twice (design doc 03 §10, invariant 1).
     uniqueIndex("ticket_seat_valid_unique")
       .on(t.performanceId, t.seatId)
       .where(sql`${t.seatId} is not null and ${t.status} = 'valid'`),
   ],
+);
+
+// One bought extra, with its own code to hand it out with. Made when the order is confirmed, like a ticket.
+export const extraItem = pgTable(
+  "extra_item",
+  {
+    id: id(),
+    orderLineId: uuid("order_line_id")
+      .notNull()
+      .references(() => orderLine.id),
+    status: ticketStatus("status").notNull().default("valid"),
+    code: text("code").notNull().unique(),
+    handedOutAt: timestamp("handed_out_at", { withTimezone: true }),
+    handedOutByUserId: uuid("handed_out_by_user_id").references(() => user.id, { onDelete: "set null" }),
+    ...timestamps,
+  },
+  (t) => [index("extra_item_order_line_idx").on(t.orderLineId)],
 );
 
 export const checkInResult = pgEnum("check_in_result", CHECK_IN_RESULTS);

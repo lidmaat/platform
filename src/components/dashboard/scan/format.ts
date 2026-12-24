@@ -1,5 +1,6 @@
-import { useMemo } from "react";
-import { useFormatter } from "next-intl";
+import { useCallback, useMemo } from "react";
+import { useFormatter, useTranslations } from "next-intl";
+import { entryText } from "@/core/events";
 import type { Locale } from "@/core/locale";
 import { resolveText, type LocalizedText } from "@/core/text";
 
@@ -33,5 +34,16 @@ export function useScanDates() {
       dateTime: (date: Date | string) => format.dateTime(new Date(date), DATE_TIME),
     }),
     [format],
+  );
+}
+
+/** "Toegang van 18:00 tot 02:00", for a ticket scanned outside its entry times. */
+export function useEntryText() {
+  const t = useTranslations("public.entry");
+  const { time } = useScanDates();
+  return useCallback(
+    ({ from, until }: { from: string | null; until: string | null }) =>
+      entryText({ entryFrom: from && time(from), entryUntil: until && time(until) }, t) ?? "",
+    [t, time],
   );
 }

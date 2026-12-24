@@ -2,17 +2,17 @@ import { describe, expect, it } from "vitest";
 import { keptCents, REFUND_ATTENTION_AFTER_MS, refundableCents, refundNeedsAttention } from "./payments";
 
 describe("keptCents", () => {
-  const seat = { kind: "ticket", quantity: 1, totalCents: 1250, cancelledTickets: 0 };
+  const seat = { quantity: 1, totalCents: 1250, cancelled: 0 };
 
   it("is the value of a confirmed order less its cancelled tickets", () => {
     expect(keptCents(true, [seat, seat])).toBe(2500);
-    expect(keptCents(true, [seat, { ...seat, cancelledTickets: 1 }])).toBe(1250);
+    expect(keptCents(true, [seat, { ...seat, cancelled: 1 }])).toBe(1250);
     // Three places on one line, one of them cancelled.
-    expect(keptCents(true, [{ kind: "ticket", quantity: 3, totalCents: 3000, cancelledTickets: 1 }])).toBe(2000);
+    expect(keptCents(true, [{ quantity: 3, totalCents: 3000, cancelled: 1 }])).toBe(2000);
   });
 
-  it("keeps lines that are not tickets whole, and nothing of an order that is not confirmed", () => {
-    expect(keptCents(true, [seat, { kind: "fee", quantity: 1, totalCents: 100, cancelledTickets: 0 }])).toBe(1350);
+  it("keeps a fee, and nothing of an order that is not confirmed", () => {
+    expect(keptCents(true, [seat, { quantity: 1, totalCents: 100, cancelled: 0 }])).toBe(1350);
     expect(keptCents(false, [seat, seat])).toBe(0);
   });
 });

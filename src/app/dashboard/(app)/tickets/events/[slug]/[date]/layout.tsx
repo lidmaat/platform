@@ -54,6 +54,7 @@ export default async function DateLayout({ params, children }: LayoutProps<"/das
                 minute: "2-digit",
                 timeZone,
               })}
+              {performance.timeSlot && performance.endsAt && ` – ${format.dateTime(performance.endsAt, { timeStyle: "short", timeZone })}`}
             </h1>
             {performance.status === "cancelled" && <Badge variant="outline">{t("overview.cancelled")}</Badge>}
           </div>
@@ -62,7 +63,7 @@ export default async function DateLayout({ params, children }: LayoutProps<"/das
               {numbers.map(([label, value]) => (
                 <div key={label}>
                   <dt className="text-xs text-muted-foreground uppercase">{label}</dt>
-                  <dd className="text-xl font-semibold tabular-nums">{format.number(value)}</dd>
+                  <dd className="text-xl font-semibold tabular-nums">{value === null ? t("numbers.unlimited") : format.number(value)}</dd>
                 </div>
               ))}
             </dl>

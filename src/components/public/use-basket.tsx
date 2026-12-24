@@ -2,7 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { type Cart, useCountdown } from "@/components/public/cart-summary";
+import { type Cart, type CartSeat, ticketCount, useCountdown } from "@/components/public/cart-summary";
 import type { Availability } from "@/core/availability";
 import { createSnapshotBuffer, type LiveSeatsMessage, parseLiveSeatsMessage, type SeatStateSnapshot } from "@/core/live-seats";
 import { type ApiResult, apiRequest } from "@/lib/api-client";
@@ -25,6 +25,15 @@ export function useAnnouncer() {
     </p>
   );
   return { announce, region };
+}
+
+/** Gives one seat of the basket back; one of a subscription on all its dates. */
+export function releaseSeat(cart: Cart | null, { eventSlug, performanceSlug, seatKey }: CartSeat): Promise<ApiResult<Cart>> {
+  if (!cart?.subscription) return apiRequest("POST", "/cart/seats/release", { body: { eventSlug, performanceSlug, seatKeys: [seatKey] } });
+  const { slug, seats } = cart.subscription;
+  return apiRequest("PUT", "/cart/subscription", {
+    body: { slug, seatKeys: seats.map((s) => s.seatKey).filter((key) => key !== seatKey) },
+  });
 }
 
 /**
@@ -119,7 +128,7 @@ export function useBasket({
     void reload();
   }, [t, reload, announce]);
   // An empty basket has no timer to run out: the next choice starts a new one.
-  const empty = !cart || cart.seats.length + cart.places.length === 0;
+  const empty = !cart || ticketCount(cart) === 0;
   const left = useCountdown(empty ? null : cart.expiresAt, over);
 
   /** Asks the server to change the basket; its answer, or null when the call itself failed. */
@@ -129,5 +138,11 @@ export function useBasket({
     return answer.result;
   }
 
-  return { cart, setCart, empty, left, notice, setNotice, availability, reload, ask, pending, error, clearError };
+  async function removeFlex(id: string) {
+    if (pending) return;
+    const result = await ask(() => apiRequest("DELETE", "/cart/flex-passes/{id}", { params: { id } }));
+    if (result?.ok) setCart(result.data);
+  }
+
+  return { cart, setCart, empty, left, notice, setNotice, availability, reload, ask, removeFlex, pending, error, clearError };
 }

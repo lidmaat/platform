@@ -150,6 +150,8 @@ export const ADVISORY_LOCKS = {
   staffInvites: 4_242_004,
   /** Season slugs: two seasons created at once must not pick the same one. */
   seasonSlug: 4_242_005,
+  /** Subscription slugs: the same. */
+  subscriptionSlug: 4_242_007,
   /** The web process: rate limits, hold trackers and the realtime fan-out live in its memory, so only one may run (session lock, not xact). */
   webProcess: 4_242_006,
 } as const;

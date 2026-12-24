@@ -45,7 +45,11 @@ type Card = { name: string; seat: string };
 /** What goes on the cards: one per ticket, or one per order with all its seats. */
 function cardsOf(guests: Guest[], design: Pick<NameCardDesign, "per" | "nameStyle">): Card[] {
   const name = (g: Guest) => nameOnCard(design.nameStyle, g.firstName, g.lastName);
-  if (design.per === "ticket") return guests.map((g) => ({ name: name(g), seat: g.seat ? seatOnCard(g.seat) : "" }));
+  const ownName = (g: Guest) => {
+    const [first = "", ...rest] = (g.attendeeName ?? "").split(/\s+/);
+    return first ? nameOnCard(design.nameStyle, first, rest.join(" ")) : name(g);
+  };
+  if (design.per === "ticket") return guests.map((g) => ({ name: ownName(g), seat: g.seat ? seatOnCard(g.seat) : "" }));
   const byOrder = new Map<string, { guest: Guest; seats: string[] }>();
   for (const g of guests) {
     const card = byOrder.get(g.orderId) ?? { guest: g, seats: [] };

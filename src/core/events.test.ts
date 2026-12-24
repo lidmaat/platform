@@ -1,13 +1,24 @@
 import { describe, expect, it } from "vitest";
 import {
+  atPriceNow,
+  chooseSeatType,
+  earlyPriceOn,
+  familySeats,
   canTransition,
   checkPublish,
+  entryWindow,
+  soldUntil,
+  isOver,
+  passOnSale,
   nearestPerformance,
   performanceSlug,
   performanceTimesError,
   priceInZone,
+  soldOn,
   ticketTypeProblem,
   type PublishInput,
+  saleEndOf,
+  timeSlots,
 } from "./events";
 
 describe("performanceSlug", () => {
@@ -89,6 +100,129 @@ describe("prices per zone", () => {
   });
 });
 
+describe("the early price", () => {
+  const until = new Date("2027-03-01T00:00:00Z");
+  const early = { earlyPriceCents: 1000, earlyZonePrices: {}, earlyUntil: until, earlyQuantity: null };
+  const before = new Date("2027-02-28T23:59:59Z");
+
+  it("counts until its date, that moment itself not anymore", () => {
+    expect(earlyPriceOn(early, 999, before)).toBe(true);
+    expect(earlyPriceOn(early, 0, until)).toBe(false);
+  });
+
+  it("counts for the first tickets: the last one still gets it, the next one not", () => {
+    const first = { ...early, earlyUntil: null, earlyQuantity: 50 };
+    expect(earlyPriceOn(first, 49, until)).toBe(true);
+    expect(earlyPriceOn(first, 50, until)).toBe(false);
+  });
+
+  it("ends with whichever comes first when it has both", () => {
+    const both = { ...early, earlyQuantity: 50 };
+    expect(earlyPriceOn(both, 49, before)).toBe(true);
+    expect(earlyPriceOn(both, 50, before)).toBe(false);
+    expect(earlyPriceOn(both, 0, until)).toBe(false);
+  });
+
+  it("replaces the price, also in the zones that have one, and says what comes after", () => {
+    const type = { ...early, earlyZonePrices: { balkon: 700 }, priceCents: 1500, zonePrices: { balkon: 900, loge: 2000, staan: null } };
+    const at = atPriceNow(type, 0, before);
+    expect(priceInZone(at, null)).toBe(1000);
+    expect(priceInZone(at, "balkon")).toBe(700);
+    expect(priceInZone(at, "loge")).toBe(2000);
+    expect(priceInZone(at, "staan")).toBe("unavailable");
+    expect(at.early).toEqual({ until, limited: false, regularCents: 1500 });
+    expect(atPriceNow(type, 0, until)).toEqual({ ...type, early: null });
+  });
+
+  it("must be lower than the price, and must end", () => {
+    const type = { ...base, priceCents: 1500 };
+    expect(ticketTypeProblem({ ...type, ...early })).toBeNull();
+    expect(ticketTypeProblem({ ...type, ...early, earlyPriceCents: 1500 })).toBe("early_price_invalid");
+    expect(ticketTypeProblem({ ...type, ...early, earlyPriceCents: 0 })).toBe("early_price_invalid");
+    expect(ticketTypeProblem({ ...type, ...early, earlyUntil: null })).toBe("early_price_invalid");
+    expect(ticketTypeProblem({ ...type, ...early, earlyPriceCents: null })).toBe("early_price_invalid");
+    expect(ticketTypeProblem({ ...type, ...early, pricing: "free", priceCents: null })).toBe("early_price_invalid");
+    // A zone only has an early price when it has a price of its own, and a lower one.
+    expect(ticketTypeProblem({ ...type, ...early, earlyZonePrices: { balkon: 700 } })).toBe("early_price_invalid");
+    expect(ticketTypeProblem({ ...type, ...early, zonePrices: { balkon: 900 }, earlyZonePrices: { balkon: 700 } })).toBeNull();
+  });
+});
+
+describe("family tickets", () => {
+  const family = { performanceId: "p1", ticketTypeId: "family", persons: 3, price: 2500 };
+  const adult = { performanceId: "p1", ticketTypeId: "adult", persons: 1, price: 1200 };
+
+  it("are for 1 to 20 persons", () => {
+    expect(ticketTypeProblem({ ...base, persons: 4 })).toBeNull();
+    expect(ticketTypeProblem({ ...base, persons: 0 })).toBe("persons_invalid");
+    expect(ticketTypeProblem({ ...base, persons: 21 })).toBe("persons_invalid");
+  });
+
+  it("share their price over their seats, to the cent", () => {
+    expect(familySeats([family, adult, family, family])).toEqual({
+      units: [
+        { group: 0, unit: 834 },
+        { group: null, unit: 1200 },
+        { group: 0, unit: 833 },
+        { group: 0, unit: 833 },
+      ],
+      incomplete: null,
+    });
+  });
+
+  it("need whole families, on one date and at one price", () => {
+    expect(familySeats([family, family]).incomplete).toBe("family");
+    expect(familySeats([family, family, { ...family, performanceId: "p2" }]).incomplete).toBe("family");
+    expect(familySeats([family, family, { ...family, price: 2000 }]).incomplete).toBe("family");
+    expect(familySeats([family, family, family, family]).incomplete).toBe("family");
+    const two = familySeats([family, family, family, family, family, family]);
+    expect(two.incomplete).toBeNull();
+    expect(two.units.map((u) => u.group)).toEqual([0, 0, 0, 1, 1, 1]);
+  });
+
+  describe("choosing one for a seat", () => {
+    const seats = (types: string[], dates: string[] = []) =>
+      types.map((ticketTypeId, i) => ({ ticketTypeId, performanceId: dates[i] ?? "p1" }));
+    const personsOf = (id: string) => (id === "family" ? 3 : 1);
+    const ids = ["adult", "child", "family"];
+    const pick = (
+      types: string[],
+      index: number,
+      id: string,
+      price: (i: number, id: string) => number | null = () => 100,
+      dates?: string[],
+    ) => chooseSeatType(seats(types, dates), index, id, ids, personsOf, price);
+
+    it("changes one seat for a ticket for one person", () => {
+      expect(pick(["adult", "adult"], 1, "child")).toEqual(["adult", "child"]);
+    });
+
+    it("takes the next seats along, and the ones before it at the end", () => {
+      expect(pick(["adult", "adult", "child", "adult"], 0, "family")).toEqual(["family", "family", "family", "adult"]);
+      expect(pick(["adult", "adult", "child", "adult"], 3, "family")).toEqual(["family", "family", "child", "family"]);
+    });
+
+    it("cannot be with too few seats, on another date or at another price", () => {
+      expect(pick(["adult", "adult"], 0, "family")).toBeNull();
+      expect(pick(["adult", "adult", "adult"], 0, "family", undefined, ["p1", "p1", "p2"])).toBeNull();
+      expect(pick(["adult", "adult", "adult"], 0, "family", (i) => (i === 2 ? 200 : 100))).toBeNull();
+    });
+
+    it("leaves other families alone", () => {
+      const both = ["family", "family", "family", "adult", "adult", "adult"];
+      expect(pick(both, 4, "family")).toEqual(Array(6).fill("family"));
+      expect(pick(both.slice(0, 5), 4, "family")).toBeNull();
+    });
+
+    it("takes the whole family apart when one seat leaves", () => {
+      expect(pick(["family", "family", "family", "adult"], 1, "child")).toEqual(["child", "child", "child", "adult"]);
+      // Where the new one does not sell: the first one that does.
+      const price = (i: number, id: string) => (i === 2 && id === "child" ? null : 100);
+      expect(pick(["family", "family", "family"], 1, "child", price)).toEqual(["child", "child", "adult"]);
+    });
+  });
+});
+
 const now = new Date("2027-01-01T12:00:00Z");
 const future = new Date("2027-03-14T19:00:00Z");
 const ready: PublishInput = {
@@ -119,15 +253,20 @@ describe("checkPublish", () => {
     expect(checkPublish({ ...paid, hasPaymentMethod: true }, now).problems).toEqual([]);
   });
 
-  it("blocks without performances, places or ticket types", () => {
+  it("blocks without performances or ticket types", () => {
     expect(checkPublish({ ...ready, performances: [], ticketTypes: [] }, now).problems).toEqual([
       { code: "no_performances" },
       { code: "no_ticket_types" },
     ]);
     const cancelledOnly = { ...ready, performances: [{ ...ready.performances[0]!, status: "cancelled" as const }] };
     expect(checkPublish(cancelledOnly, now).problems).toEqual([{ code: "no_performances" }]);
-    const noPlaces = { ...ready, performances: [{ ...ready.performances[0]!, capacity: null }] };
-    expect(checkPublish(noPlaces, now).problems).toEqual([{ code: "performance_without_places", performanceId: "p1" }]);
+  });
+
+  it("warns about unlimited places, but does not block", () => {
+    const unlimited = { ...ready, performances: [{ ...ready.performances[0]!, capacity: null }] };
+    const check = checkPublish(unlimited, now);
+    expect(check.problems).toEqual([]);
+    expect(check.warnings).toContainEqual({ code: "performance_unlimited", performanceId: "p1" });
   });
 
   it("counts a seating plan as places, once it has no errors", () => {
@@ -208,5 +347,145 @@ describe("canTransition", () => {
     expect(canTransition("draft", "closed")).toBe(false);
     expect(canTransition("archived", "published")).toBe(false);
     expect(canTransition("published", "published")).toBe(false);
+  });
+});
+
+describe("ticket types per date", () => {
+  const at = (iso: string) => new Date(iso);
+  const window = (startsAt: string, entryFrom: string | null, entryUntil: string | null) =>
+    entryWindow(at(startsAt), { entryFrom, entryUntil }, "Europe/Brussels");
+
+  it("sells on every date without a list, else only on the listed ones", () => {
+    const only = [{ performanceId: "p1", entryFrom: null, entryUntil: null }];
+    expect(soldOn({ dates: null }, "p2")).toBe(true);
+    expect(soldOn({ dates: only }, "p1")).toBe(true);
+    expect(soldOn({ dates: only }, "p2")).toBe(false);
+    expect(soldOn({ dates: [] }, "p1")).toBe(false);
+  });
+
+  it("sells online until the entry ends, or else until the start; never after the date is over", () => {
+    const sold = (entryUntil: string | null, endsAt: string | null) =>
+      soldUntil(
+        { dates: [{ performanceId: "p1", entryFrom: null, entryUntil }] },
+        { id: "p1", startsAt: at("2027-07-03T10:00:00Z"), endsAt: endsAt ? at(endsAt) : null, timeSlot: false },
+        "Europe/Brussels",
+      ).toISOString();
+    expect(sold(null, null)).toBe("2027-07-03T10:00:00.000Z");
+    expect(sold("17:00", null)).toBe("2027-07-03T15:00:00.000Z");
+    expect(sold("02:00", "2027-07-04T00:00:00Z")).toBe("2027-07-04T00:00:00.000Z");
+    expect(sold("02:00", null)).toBe("2027-07-03T16:00:00.000Z");
+  });
+
+  it("reads entry times on the clocks of the date's own day", () => {
+    expect(window("2027-07-03T10:00:00Z", "12:30", "18:00")).toEqual({
+      from: at("2027-07-03T10:30:00Z"),
+      until: at("2027-07-03T16:00:00Z"),
+    });
+    expect(window("2027-07-03T10:00:00Z", null, null)).toEqual({ from: null, until: null });
+  });
+
+  it("takes an end that is not after the start of the entry as after midnight", () => {
+    expect(window("2027-07-03T10:00:00Z", "18:00", "02:00").until).toEqual(at("2027-07-04T00:00:00Z"));
+    // Without a start of the entry: compared with the start of the date.
+    expect(window("2027-07-03T18:00:00Z", null, "01:00").until).toEqual(at("2027-07-03T23:00:00Z"));
+  });
+
+  it("warns about a date no public ticket type is sold on", () => {
+    const input: PublishInput = {
+      performances: ["p1", "p2"].map((id) => ({ id, status: "scheduled" as const, capacity: 10, startsAt: at("2027-07-03T10:00:00Z") })),
+      ticketTypes: [{ visibility: "public", dates: [{ performanceId: "p1", entryFrom: null, entryUntil: null }] }],
+      hasDescription: true,
+      hasImage: true,
+      hasSeason: true,
+      hasPaymentMethod: true,
+    };
+    expect(checkPublish(input, at("2027-01-01T00:00:00Z")).warnings).toEqual([{ code: "performance_not_for_sale", performanceId: "p2" }]);
+  });
+});
+
+describe("passes", () => {
+  const at = (day: number, time = "12:00") => new Date(`2027-07-0${day}T${time}:00Z`);
+  const date = (day: number, status: "scheduled" | "cancelled" = "scheduled") => ({ startsAt: at(day), endsAt: null, status });
+
+  it("are sold online until their first or their last date starts; a cancelled date does not count", () => {
+    const first = { passScan: "once", passSaleUntil: "first_date" } as const;
+    const last = { passScan: "once", passSaleUntil: "last_date" } as const;
+    const dates = [date(2), date(3), date(4)];
+    expect(passOnSale(first, dates, at(2, "11:59"))).toBe(true);
+    expect(passOnSale(first, dates, at(2))).toBe(false);
+    expect(passOnSale(first, [date(2, "cancelled"), date(3)], at(2))).toBe(true);
+    expect(passOnSale(last, dates, at(4, "11:59"))).toBe(true);
+    expect(passOnSale(last, dates, at(4))).toBe(false);
+    expect(passOnSale(first, [date(2, "cancelled")], at(1))).toBe(false);
+    // Any other ticket type follows its date.
+    expect(passOnSale({ passScan: null, passSaleUntil: "first_date" }, [], at(1))).toBe(true);
+  });
+
+  it("a date is over six hours after its start, or at its later end", () => {
+    expect(isOver(date(2), at(2, "18:00"))).toBe(false);
+    expect(isOver(date(2), at(2, "18:01"))).toBe(true);
+    expect(isOver({ ...date(2), endsAt: at(3, "01:00") }, at(3, "00:30"))).toBe(false);
+  });
+});
+
+describe("time slots", () => {
+  const slots = (day: string, from: string, until: string, minutes: number, lastDay = day) =>
+    timeSlots({ day, lastDay, from, until, minutes }, "Europe/Brussels")?.map((s) => [s.startsAt.toISOString(), s.endsAt.toISOString()]);
+
+  it("follow each other until the end, the same every day; a rest is left out", () => {
+    expect(slots("2027-07-01", "10:00", "11:45", 30, "2027-07-02")).toEqual([
+      ["2027-07-01T08:00:00.000Z", "2027-07-01T08:30:00.000Z"],
+      ["2027-07-01T08:30:00.000Z", "2027-07-01T09:00:00.000Z"],
+      ["2027-07-01T09:00:00.000Z", "2027-07-01T09:30:00.000Z"],
+      ["2027-07-02T08:00:00.000Z", "2027-07-02T08:30:00.000Z"],
+      ["2027-07-02T08:30:00.000Z", "2027-07-02T09:00:00.000Z"],
+      ["2027-07-02T09:00:00.000Z", "2027-07-02T09:30:00.000Z"],
+    ]);
+    expect(slots("2027-07-01", "23:00", "00:00", 60)).toEqual([["2027-07-01T21:00:00.000Z", "2027-07-01T22:00:00.000Z"]]);
+  });
+
+  it("stay whole when the clock changes", () => {
+    // 02:00 does not exist on 28 March; on 31 October it comes twice.
+    expect(slots("2027-03-28", "01:00", "04:00", 60)).toEqual([
+      ["2027-03-28T00:00:00.000Z", "2027-03-28T01:00:00.000Z"],
+      ["2027-03-28T01:00:00.000Z", "2027-03-28T02:00:00.000Z"],
+    ]);
+    const autumn = slots("2027-10-31", "01:00", "04:00", 60)!;
+    expect(autumn).toHaveLength(3);
+    for (const [i, slot] of autumn.slice(1).entries()) expect(slot[0]).toBe(autumn[i]![1]);
+  });
+
+  it("are refused when there are none or more than a hundred", () => {
+    expect(slots("2027-07-01", "10:00", "10:20", 30)).toBeUndefined();
+    expect(slots("2027-07-02", "10:00", "11:00", 30, "2027-07-01")).toBeUndefined();
+    expect(slots("2027-07-01", "00:00", "00:00", 15)).toHaveLength(96);
+    expect(slots("2027-07-01", "00:00", "00:00", 15, "2027-07-02")).toBeUndefined();
+  });
+
+  it("are sold until they end, any other date until it starts", () => {
+    const date = { startsAt: new Date("2027-07-01T10:00:00Z"), endsAt: new Date("2027-07-01T11:00:00Z") };
+    expect(saleEndOf({ ...date, timeSlot: true })).toEqual(date.endsAt);
+    expect(saleEndOf({ ...date, timeSlot: false })).toEqual(date.startsAt);
+  });
+});
+
+describe("cards and flex passes", () => {
+  const type = { pricing: "fixed" as const, priceCents: 1000, minPerOrder: null, maxPerOrder: null, maxPerPerformance: null };
+  const dates = ["a", "b", "c"].map((performanceId) => ({ performanceId, entryFrom: null, entryUntil: null }));
+
+  it("have a number of visits or dates that makes sense, for one person", () => {
+    const problem = (over: object) => ticketTypeProblem({ ...type, ...over });
+    expect(problem({ passScan: "visits", visits: 10, dates })).toBeNull();
+    for (const over of [
+      { passScan: "visits" },
+      { visits: 10 },
+      { passScan: "visits", visits: 1 },
+      { passScan: "visits", visits: 10, persons: 2 },
+    ])
+      expect(problem({ dates, ...over })).toMatch(/visits_invalid|persons_invalid/);
+    expect(problem({ flexDates: 3, dates })).toBeNull();
+    expect(problem({ flexDates: 3, dates: null })).toBeNull();
+    for (const over of [{ flexDates: 4 }, { flexDates: 1 }, { flexDates: 2, passScan: "once" }, { flexDates: 2, persons: 2 }])
+      expect(problem({ dates, ...over })).toMatch(/flex_dates_invalid|persons_invalid/);
   });
 });

@@ -2,7 +2,7 @@
 
 import { useFormatter, useTranslations } from "next-intl";
 import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
-import { useAnnouncer, useBasket } from "@/components/public/use-basket";
+import { releaseSeat, useAnnouncer, useBasket } from "@/components/public/use-basket";
 import {
   BasketBar,
   CartSummary,
@@ -96,7 +96,7 @@ export function SeatPicker({
   const { announce, region } = useAnnouncer();
   const seatName = useSeatName();
   const basketText = useBasketText();
-  const { cart, setCart, empty, left, notice, setNotice, availability, ask, pending, error, clearError } = useBasket({
+  const { cart, setCart, empty, left, notice, setNotice, availability, ask, removeFlex, pending, error, clearError } = useBasket({
     eventSlug,
     performanceSlug,
     allHeldText: t("allHeld"),
@@ -237,11 +237,7 @@ export function SeatPicker({
   async function remove(seat: CartSeat) {
     if (pending) return;
     setNotice(null);
-    const result = await ask(() =>
-      apiRequest("POST", "/cart/seats/release", {
-        body: { eventSlug: seat.eventSlug, performanceSlug: seat.performanceSlug, seatKeys: [seat.seatKey] },
-      }),
-    );
+    const result = await ask(() => releaseSeat(cart, seat));
     if (result?.ok) {
       setCart(result.data);
       if (seat.performanceSlug === performanceSlug) setUnavailable((current) => applyChanges(current, { [seat.seatKey]: "available" }));
@@ -330,17 +326,17 @@ export function SeatPicker({
         {empty && <p className="text-sm text-muted-foreground">{canOrder ? t("empty") : t("cannotOrder")}</p>}
         <CartSummary
           cart={cart}
-          eventSlug={eventSlug}
           left={left}
           performanceSlug={performanceSlug}
           timeZone={timeZone}
           fallback={fallback}
           pending={pending}
           onRemoveSeat={(seat) => void remove(seat)}
+          onRemoveFlex={(id) => void removeFlex(id)}
           onRemovePlace={(place) => void removePlace(place)}
         />
       </aside>
-      <BasketBar cart={cart} left={left} eventSlug={eventSlug} />
+      <BasketBar cart={cart} left={left} />
     </div>
   );
 }

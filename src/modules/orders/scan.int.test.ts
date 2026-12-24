@@ -93,6 +93,8 @@ describe("scanQr", () => {
       attendeeName: "Jan Peeters",
       ticketTypeName: { nl: "Volwassene" },
       seat: { groupKind: "row", groupLabel: "A", label: t.seatKey!.slice(1) },
+      passScan: null,
+      visits: null,
     });
     expect(res.counts).toEqual({ checkedIn: 1, valid: 2 });
 

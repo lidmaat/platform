@@ -4,6 +4,7 @@ import { BanIcon, CircleCheckIcon, RefreshCwIcon, XIcon } from "lucide-react";
 import { useApiAction } from "@/lib/forms";
 import { useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
+import { isRenewalBlock } from "@/core/subscriptions";
 import { MAX_BLOCK_REASON } from "@/core/constants";
 import { SeatMap } from "@/components/seating/seat-map";
 import { type SeatStatus } from "@/core/events";
@@ -47,7 +48,10 @@ export function SeatBlocker({ seats, locale, fallback }: { seats: PerformanceSea
   );
   const blocked = seats.seats.filter((s) => s.status === "blocked");
   const byReason = new Map<string, string[]>();
-  for (const s of blocked) byReason.set(s.blockReason ?? "", [...(byReason.get(s.blockReason ?? "") ?? []), s.key]);
+  for (const s of blocked) {
+    const why = isRenewalBlock(s.blockReason) ? t("keptForRenewal") : (s.blockReason ?? "");
+    byReason.set(why, [...(byReason.get(why) ?? []), s.key]);
+  }
   const pickedBlocked = [...picked].filter((k) => states[k] === "blocked").length;
 
   function toggle(key: string) {

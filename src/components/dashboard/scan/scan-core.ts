@@ -27,12 +27,17 @@ export function splitByToday(performances: ScanPerformance[], now: Date): { toda
 export function resultToColor(result: string): "green" | "orange" | "red" {
   switch (result) {
     case "ok":
+    case "reentry":
+    case "extra_ok":
       return "green";
     case "duplicate":
+    case "extra_duplicate":
       return "orange";
     case "wrong_performance":
     case "invalid":
     case "cancelled":
+    case "outside_hours":
+    case "no_visits_left":
       return "red";
     default:
       return "red";
@@ -90,14 +95,14 @@ export function scanReducer(state: ScanState, action: ScanAction): ScanState {
     case "answered": {
       if (action.request !== state.request) return state;
       const { outcome } = action;
-      const counts = outcome.result === "invalid" ? { valid: 0, checkedIn: 0 } : outcome.counts;
+      const counts = hasTicket(outcome) ? outcome.counts : { valid: 0, checkedIn: 0 };
       const sequence = state.sequence + 1;
       return {
         ...state,
         phase: "result",
         sequence,
         result: { outcome, counts, sequence },
-        counts: outcome.result === "invalid" ? state.counts : counts,
+        counts: hasTicket(outcome) ? counts : state.counts,
         error: null,
         related: [],
       };

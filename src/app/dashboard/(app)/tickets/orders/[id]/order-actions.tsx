@@ -11,29 +11,38 @@ import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { centsToInput, CURRENCY, parseEuros } from "@/core/money";
+import { MAX_ATTENDEE_NAME_LENGTH } from "@/core/orders";
 import { apiRequest } from "@/lib/api-client";
 import { useApiAction } from "@/lib/forms";
 
 // What staff can do with an order. The server decides again whether each is allowed.
 
-export type CancellableTicket = { id: string; label: string; detail: string; priceCents: number };
+/** A ticket, a whole family ticket or an extra. */
+export type CancellableItem = {
+  id: string;
+  ticketIds: string[];
+  extraItemIds: string[];
+  label: string;
+  detail: string;
+  priceCents: number;
+};
 
 /**
- * Cancelling the order, or some of its tickets (a confirmed order). Money that was already paid back at the provider
+ * Cancelling the order, or some of its tickets and extras (a confirmed order). Money that was already paid back at the provider
  * can be recorded in the same step; the amount follows the chosen tickets until someone types their own.
  */
 export function CancelOrder({
   id,
   number,
-  tickets,
+  items,
   paidLeftCents,
   refundableCents,
   canRefundViaProvider,
 }: {
   id: string;
   number: string;
-  /** The valid tickets; none for an order that waits for payment. */
-  tickets: CancellableTicket[];
+  /** What is still valid; nothing for an order that waits for payment. */
+  items: CancellableItem[];
   /** Paid and not yet paid back, over all payments. */
   paidLeftCents: number;
   /** What could go back already before cancelling anything (paid twice). */
@@ -52,20 +61,20 @@ export function CancelOrder({
         </Button>
       }
       title={t("cancelTitle", { number })}
-      description={tickets.length > 0 ? t("cancelBodyTickets") : t("cancelBody")}
+      description={items.length > 0 ? t("cancelBodyTickets") : t("cancelBody")}
       submitLabel={t("cancelConfirm")}
       fields={{ ticketIds: "tickets", amountCents: "amount", reason: "reason" }}
       onSubmit={async (form, run, fail) => {
         const chosen = form.getAll("ticket").map(String);
-        if (tickets.length > 0 && chosen.length === 0) {
+        if (items.length > 0 && chosen.length === 0) {
           fail(t("cancelNoTickets"), "tickets");
           return false;
         }
-        const whole = chosen.length === tickets.length;
+        const whole = chosen.length === items.length;
         let refund: { amountCents: number; reason: string | null; viaProvider: boolean } | undefined;
         const mode = String(form.get("refundMode") ?? "later");
         if (mode === "provider" || mode === "manual") {
-          const most = maxRefund(tickets, chosen, paidLeftCents, refundableCents);
+          const most = maxRefund(items, chosen, paidLeftCents, refundableCents);
           const amountCents = parseEuros(String(form.get("amount") ?? ""));
           if (amountCents === null || amountCents < 1 || amountCents > most) {
             fail(t("refundAmountInvalid", { max: format.number(most / 100, { style: "currency", currency: CURRENCY }) }), "amount");
@@ -76,14 +85,22 @@ export function CancelOrder({
         return run(() =>
           apiRequest("POST", "/orders/{id}/cancel", {
             params: { id },
-            body: { ...(whole ? {} : { ticketIds: chosen }), ...(refund && { refund }) },
+            body: {
+              ...(whole
+                ? {}
+                : {
+                    ticketIds: items.flatMap((i) => (chosen.includes(i.id) ? i.ticketIds : [])),
+                    extraItemIds: items.flatMap((i) => (chosen.includes(i.id) ? i.extraItemIds : [])),
+                  }),
+              ...(refund && { refund }),
+            },
           }),
         );
       }}
     >
       {({ errorFor }) => (
         <CancelFields
-          tickets={tickets}
+          items={items}
           paidLeftCents={paidLeftCents}
           refundableCents={refundableCents}
           canRefundViaProvider={canRefundViaProvider}
@@ -95,20 +112,20 @@ export function CancelOrder({
 }
 
 /** The most that can be recorded as paid back once the chosen tickets are cancelled. */
-function maxRefund(tickets: CancellableTicket[], chosen: string[], paidLeftCents: number, refundableCents: number): number {
-  if (chosen.length === tickets.length) return paidLeftCents;
-  const value = tickets.filter((tk) => chosen.includes(tk.id)).reduce((sum, tk) => sum + tk.priceCents, 0);
+function maxRefund(items: CancellableItem[], chosen: string[], paidLeftCents: number, refundableCents: number): number {
+  if (chosen.length === items.length) return paidLeftCents;
+  const value = items.filter((tk) => chosen.includes(tk.id)).reduce((sum, tk) => sum + tk.priceCents, 0);
   return Math.min(paidLeftCents, refundableCents + value);
 }
 
 function CancelFields({
-  tickets,
+  items,
   paidLeftCents,
   refundableCents,
   canRefundViaProvider,
   errorFor,
 }: {
-  tickets: CancellableTicket[];
+  items: CancellableItem[];
   paidLeftCents: number;
   refundableCents: number;
   canRefundViaProvider: boolean;
@@ -116,19 +133,19 @@ function CancelFields({
 }) {
   const t = useTranslations("orders.detail");
   const format = useFormatter();
-  const [chosen, setChosen] = useState(() => tickets.map((tk) => tk.id));
+  const [chosen, setChosen] = useState(() => items.map((tk) => tk.id));
   // Money that was paid goes back: through the provider when that is possible, so nobody has to remember it.
   const [mode, setMode] = useState<"provider" | "manual" | "later">(canRefundViaProvider ? "provider" : "later");
   const [amount, setAmount] = useState<string | null>(null);
-  const most = maxRefund(tickets, chosen, paidLeftCents, refundableCents);
+  const most = maxRefund(items, chosen, paidLeftCents, refundableCents);
   const euros = (cents: number) => format.number(cents / 100, { style: "currency", currency: CURRENCY });
 
   return (
     <FieldGroup>
-      {tickets.length > 0 && (
+      {items.length > 0 && (
         <fieldset className="space-y-2" aria-describedby={errorFor("tickets") ? "tickets-error" : undefined}>
           <legend className="mb-2 text-sm font-medium">{t("cancelWhich")}</legend>
-          {tickets.map((tk) => (
+          {items.map((tk) => (
             <label key={tk.id} className="flex items-start gap-2 text-sm">
               <input
                 type="checkbox"
@@ -382,6 +399,33 @@ export function SettleRefund({ id, refundId, amount }: { id: string; refundId: s
         confirmLabel={t("refundSettleFailed")}
       />
     </span>
+  );
+}
+
+/** Changes whose ticket it is. */
+export function RenameTicket({ id, name }: { id: string; name: string }) {
+  const t = useTranslations("orders.detail");
+  return (
+    <FormDialog
+      trigger={
+        <Button type="button" variant="ghost" size="sm" aria-label={t("renameOf", { name })}>
+          {t("rename")}
+        </Button>
+      }
+      title={t("renameTitle")}
+      description={t("renameBody")}
+      submitLabel={t("noteSave")}
+      onSubmit={(form, run) =>
+        run(() => apiRequest("PUT", "/tickets/{id}/name", { params: { id }, body: { name: String(form.get("name") ?? "") } }))
+      }
+    >
+      {() => (
+        <Field>
+          <FieldLabel htmlFor="ticket-name">{t("ticketName")}</FieldLabel>
+          <Input id="ticket-name" name="name" defaultValue={name} required maxLength={MAX_ATTENDEE_NAME_LENGTH} autoComplete="off" />
+        </Field>
+      )}
+    </FormDialog>
   );
 }
 

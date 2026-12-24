@@ -55,19 +55,37 @@ export const ROUTES = {
   // An event and its tabs (overview, orders, settings), and one date of it with its own tabs (design doc 05 §7).
   event: (slug: string) => `/dashboard/tickets/events/${slug}`,
   eventOrders: (slug: string) => `/dashboard/tickets/events/${slug}/orders`,
+  eventWaitingList: (slug: string) => `/dashboard/tickets/events/${slug}/waiting-list`,
+  eventExtras: (slug: string) => `/dashboard/tickets/events/${slug}/extras`,
   eventSettings: (slug: string) => `/dashboard/tickets/events/${slug}/settings`,
   eventNameCard: (slug: string) => `/dashboard/tickets/events/${slug}/name-card`,
   eventDate: (slug: string, date: string) => `/dashboard/tickets/events/${slug}/${date}`,
   eventDateGuests: (slug: string, date: string) => `/dashboard/tickets/events/${slug}/${date}/guests`,
   eventDateSeats: (slug: string, date: string) => `/dashboard/tickets/events/${slug}/${date}/seats`,
   eventDateSell: (slug: string, date: string) => `/dashboard/tickets/events/${slug}/${date}/sell`,
+  // Subscriptions: one seat on a list of dates, also of several events.
+  subscriptions: "/dashboard/tickets/subscriptions",
+  subscriptionNew: "/dashboard/tickets/subscriptions/new",
+  subscription: (slug: string) => `/dashboard/tickets/subscriptions/${slug}`,
+  subscriptionSell: (slug: string) => `/dashboard/tickets/subscriptions/${slug}/sell`,
+  // Discounts, by themselves or with a code.
+  discounts: "/dashboard/tickets/discounts",
+  discountNew: "/dashboard/tickets/discounts/new",
+  discount: (id: string) => `/dashboard/tickets/discounts/${id}`,
   venue: (id: string) => `/dashboard/tickets/venues/${id}`,
   seatingPlan: (id: string) => `/dashboard/tickets/seating-plans/${id}`,
   seatingPlanEdit: (id: string) => `/dashboard/tickets/seating-plans/${id}/edit`,
   publicEvent: (slug: string) => `/e/${slug}`,
   publicPerformance: (slug: string, date: string) => `/e/${slug}/${date}`,
-  publicCalendar: (slug: string) => `/e/${slug}/calendar`,
+  /** `day` (YYYY-MM-DD): the time slots of that day. */
+  publicCalendar: (slug: string, day?: string) => `/e/${slug}/calendar${day ? `?day=${day}` : ""}`,
   publicCheckout: (slug: string) => `/e/${slug}/checkout`,
+  publicSubscription: (slug: string) => `/s/${slug}`,
+  publicSubscriptionCheckout: (slug: string) => `/s/${slug}/checkout`,
+  /** Keeping last season's seats, by the secret of the mail. */
+  publicRenewal: (slug: string, token: string) => `/s/${slug}/renew/${token}`,
+  /** A place on a waiting list, by its secret. */
+  publicWaiting: (token: string) => `/w/${token}`,
   /** The buyer's order, by its secret (design doc 05 §2). */
   order: (token: string) => `/t/${token}`,
   /** The tickets of that order as one PDF (the API serves it). */

@@ -99,9 +99,14 @@ export const PUBLIC_LIMITS = {
   cartRead: { limit: 120, windowMs: MINUTE },
   cartWrite: { limit: 60, windowMs: MINUTE },
   checkout: { limit: 10, windowMs: MINUTE },
+  // Each one mails an address somebody typed.
+  waitingListJoin: { limit: 10, windowMs: 10 * MINUTE },
+  // Discount codes that do not exist, so nobody finds one by trying.
+  wrongDiscountCode: { limit: 20, windowMs: 10 * MINUTE },
   paymentStart: { limit: 20, windowMs: MINUTE },
   // Asking the provider again about an open payment (a missed webhook): once per page view is the norm.
   paymentRefresh: { limit: 20, windowMs: MINUTE },
+  ticketRename: { limit: 30, windowMs: MINUTE },
   // Drawing a PDF takes some work.
   ticketPdf: { limit: 20, windowMs: MINUTE },
   // Provider callbacks that were refused (bad signature, unknown provider), per IP. Genuine ones are never counted:
@@ -272,8 +277,22 @@ export const networkHolds = {
       throw new DomainError("too_many_held");
     }
   },
-  record(headers: Headers, token: string, cart: { seats: unknown[]; places: { quantity: number }[]; expiresAt: Date }) {
-    const tickets = cart.seats.length + cart.places.reduce((sum, p) => sum + p.quantity, 0);
+  record(
+    headers: Headers,
+    token: string,
+    cart: {
+      seats: unknown[];
+      places: { quantity: number; persons: number }[];
+      flexPasses: unknown[];
+      subscription: { seats: unknown[] } | null;
+      expiresAt: Date;
+    },
+  ) {
+    const tickets =
+      cart.seats.length +
+      cart.flexPasses.length +
+      (cart.subscription?.seats.length ?? 0) +
+      cart.places.reduce((sum, p) => sum + p.quantity * p.persons, 0);
     holdTracker.record(ipOf(headers), token, tickets, cart.expiresAt);
   },
   /** The basket became an order whose payment holds its seats until `until`. */
