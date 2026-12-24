@@ -9,7 +9,7 @@ import { ScanClient } from "@/components/dashboard/scan/scan-client";
 
 // The scan page (design doc 12 M5.3): scan tickets at the door. Which performance is scanned for is chosen
 // here ("Other date") and kept in a cookie on this device; without a choice the
-// page picks the running or next upcoming performance itself.
+// page picks the one that starts closest to now.
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("scan");

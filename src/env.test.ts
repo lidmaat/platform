@@ -107,4 +107,8 @@ describe("EXTRA_DOMAINS", () => {
     expect(env.TRUSTED_ORIGINS).toEqual(["https://plank.lidmaat.app"]);
     expect(env.DASHBOARD_ORIGIN).toBe("https://lidmaat.be");
   });
+
+  it("refuses half a dashboard connection, in development too", () => {
+    expect(() => parseEnv({ ...withApp, DASHBOARD_ORIGIN: "https://lidmaat.be" })).toThrow("go together");
+  });
 });

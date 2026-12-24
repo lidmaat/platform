@@ -10,7 +10,7 @@ import { resolveText } from "@/core/text";
 import { useProblemText } from "@/lib/forms";
 import { cn } from "@/lib/utils";
 import { type ScanPerformance } from "@/modules/orders";
-import { formatDay, formatTime } from "./format";
+import { useScanDates } from "./format";
 import { ManualSearch } from "./manual-search";
 import { hasTicket, resultToColor } from "./scan-core";
 import { CameraFeed, CheckingHint, ScanAnnouncement, ScanErrorAlert } from "./scan-parts";
@@ -24,6 +24,7 @@ import { COLOR_CLASSES, useVerdict, useWhatNow, type ScanColor } from "./verdict
 // out of it. While on, the page asks for the screen to stay awake, and the browser's back button does not leave.
 
 const EXIT_HOLD_MS = 1500;
+const EXIT_HINT_MS = 6000;
 const HISTORY_LENGTH = 12;
 
 /** While on: full screen, the screen kept awake, and the back button kept on this page. */
@@ -35,13 +36,19 @@ function useKiosk(onBack: () => void) {
   useEffect(() => {
     let lock: WakeLockSentinel | null = null;
     let gone = false;
-    navigator.wakeLock
-      ?.request("screen")
-      .then((sentinel) => {
-        if (gone) void sentinel.release();
-        else lock = sentinel;
-      })
-      .catch(() => {});
+    // The browser lets go of the lock when the page is hidden (another app, a locked phone): asked again on coming back.
+    const keepAwake = () => {
+      if (document.visibilityState !== "visible") return;
+      navigator.wakeLock
+        ?.request("screen")
+        .then((sentinel) => {
+          if (gone) void sentinel.release();
+          else lock = sentinel;
+        })
+        .catch(() => {});
+    };
+    keepAwake();
+    document.addEventListener("visibilitychange", keepAwake);
     // An extra history entry: "back" lands on it and we put it back, instead of leaving the page.
     window.history.pushState({ scanMode: true }, "");
     const onPop = () => {
@@ -52,10 +59,28 @@ function useKiosk(onBack: () => void) {
     return () => {
       gone = true;
       void lock?.release().catch(() => {});
+      document.removeEventListener("visibilitychange", keepAwake);
       window.removeEventListener("popstate", onPop);
       // The extra entry stays: going back over it later just stays on this page.
     };
   }, []);
+}
+
+/** While the overlay is up: the focus is in it, the page behind it cannot be reached, and afterwards the focus goes back. */
+function useOverlayFocus() {
+  const overlay = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const node = overlay.current;
+    const before = document.activeElement;
+    const behind = [...document.body.children].filter((el) => el !== node && !el.hasAttribute("inert"));
+    for (const el of behind) el.setAttribute("inert", "");
+    node?.focus();
+    return () => {
+      for (const el of behind) el.removeAttribute("inert");
+      if (before instanceof HTMLElement) before.focus();
+    };
+  }, []);
+  return overlay;
 }
 
 export function ScanMode({
@@ -69,6 +94,7 @@ export function ScanMode({
 }) {
   const t = useTranslations("scanMode");
   const locale = useLocale();
+  const dates = useScanDates();
   const problemText = useProblemText();
   const session = useScanSession(performances, performanceId);
   const { selectedPerformance: performance, scanResult } = session;
@@ -78,6 +104,12 @@ export function ScanMode({
   const [searchOpen, setSearchOpen] = useState(false);
   const [exitHint, setExitHint] = useState(false);
   useKiosk(useCallback(() => setExitHint(true), []));
+  useEffect(() => {
+    if (!exitHint) return;
+    const timer = setTimeout(() => setExitHint(false), EXIT_HINT_MS);
+    return () => clearTimeout(timer);
+  }, [exitHint]);
+  const overlay = useOverlayFocus();
 
   // The last scans of this session, newest first (added while rendering the new result).
   const [history, setHistory] = useState<{ sequence: number; color: ScanColor; text: string; time: string | null }[]>([]);
@@ -92,7 +124,7 @@ export function ScanMode({
           sequence: scanResult.sequence,
           color: resultToColor(outcome.result),
           text: ticket ? `${ticket.attendeeName}${seat} – ${verdictOf(outcome, performance?.startsAt ?? null).title}` : t("historyInvalid"),
-          time: time ? formatTime(time, locale) : null,
+          time: time ? dates.time(time) : null,
         },
         ...history,
       ].slice(0, HISTORY_LENGTH),
@@ -114,12 +146,18 @@ export function ScanMode({
   };
 
   return createPortal(
-    <div role="region" aria-label={t("modeLabel")} className="fixed inset-0 z-50 flex flex-col bg-background text-foreground">
+    <div
+      ref={overlay}
+      tabIndex={-1}
+      role="region"
+      aria-label={t("modeLabel")}
+      className="fixed inset-0 z-50 flex flex-col bg-background text-foreground outline-none"
+    >
       <header className={cn("flex items-center gap-2 px-3 py-2 transition-colors", tone)}>
         <div className="min-w-0 flex-1">
           <p className="truncate font-semibold">{performance ? resolveText(performance.eventTitle, locale, locale) : ""}</p>
           <p className="truncate text-sm text-white">
-            {performance ? `${formatDay(performance.startsAt, locale)} · ${formatTime(performance.startsAt, locale)}` : ""}
+            {performance ? `${dates.day(performance.startsAt)} · ${dates.time(performance.startsAt)}` : ""}
           </p>
         </div>
         {counts && (
@@ -140,7 +178,11 @@ export function ScanMode({
         <HoldToExit onExit={onExit} highlighted={exitHint} />
       </header>
 
-      {exitHint && <p className="bg-warning-soft px-4 py-2 text-center font-medium text-warning">{t("holdToExit")}</p>}
+      {exitHint && (
+        <p role="alert" className="bg-warning-soft px-4 py-2 text-center font-medium text-warning">
+          {t("holdToExit")}
+        </p>
+      )}
       <ScanErrorAlert error={session.scanError} className="rounded-none" />
       <ScanAnnouncement result={scanResult} />
 
@@ -190,14 +232,14 @@ export function ScanMode({
           <div className={cn("min-h-0 flex-1 space-y-4 overflow-y-auto p-3", floating && "pb-28")}>
             {scanResult?.outcome.result === "duplicate" && (
               <p className={cn("rounded-lg px-4 py-3 text-lg font-semibold", COLOR_CLASSES.orange.soft)}>
-                {t("firstScanAt")} {formatTime(scanResult.outcome.firstCheckedIn.at, locale)} ·{" "}
+                {t("firstScanAt")} {dates.time(scanResult.outcome.firstCheckedIn.at)} ·{" "}
                 {scanResult.outcome.firstCheckedIn.by ? t("by", { name: scanResult.outcome.firstCheckedIn.by }) : t("byUnknown")}
               </p>
             )}
             {scanResult?.outcome.result === "wrong_performance" && (
               <p className={cn("rounded-lg px-4 py-3 text-lg font-semibold", COLOR_CLASSES.red.soft)}>
-                {t("ticketIsFor")} {formatDay(scanResult.outcome.performance.startsAt, locale)} ·{" "}
-                {formatTime(scanResult.outcome.performance.startsAt, locale)}
+                {t("ticketIsFor")} {dates.day(scanResult.outcome.performance.startsAt)} ·{" "}
+                {dates.time(scanResult.outcome.performance.startsAt)}
               </p>
             )}
             {whatNow && <p>{whatNow}</p>}
@@ -234,7 +276,7 @@ export function ScanMode({
                             {m.cancelled
                               ? t("memberCancelled")
                               : m.checkedInAt
-                                ? t("memberIn", { time: formatTime(m.checkedInAt, locale) })
+                                ? t("memberIn", { time: dates.time(m.checkedInAt) })
                                 : t("memberNotIn")}
                           </p>
                         </div>
@@ -280,7 +322,7 @@ export function ScanMode({
           {floating && (
             <div className="pointer-events-none absolute inset-x-0 bottom-0 space-y-2 p-3">
               {group.error && (
-                <p className="pointer-events-auto rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger shadow-md">
+                <p role="alert" className="pointer-events-auto rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger shadow-md">
                   {t("groupFailed", { reason: problemText(group.error) })}
                 </p>
               )}
@@ -314,7 +356,10 @@ export function ScanMode({
   );
 }
 
-/** "Stop" that only works when held for EXIT_HOLD_MS (pointer, or Enter/Space held down). */
+/**
+ * "Stop" that only works when held for EXIT_HOLD_MS (pointer, or Enter/Space held down). A click with neither (a screen
+ * reader, voice or switch control: `detail` 0) cannot be held and leaves at once.
+ */
 function HoldToExit({ onExit, highlighted }: { onExit: () => void; highlighted: boolean }) {
   const t = useTranslations("scanMode");
   const fill = useRef<HTMLSpanElement>(null);
@@ -347,17 +392,23 @@ function HoldToExit({ onExit, highlighted }: { onExit: () => void; highlighted: 
       onPointerCancel={cancel}
       onContextMenu={(e) => e.preventDefault()}
       onKeyDown={(e) => {
-        if ((e.key === "Enter" || e.key === " ") && !e.repeat) {
-          e.preventDefault();
-          begin();
-        }
+        if (e.key !== "Enter" && e.key !== " ") return;
+        // Also while it repeats: the browser would turn it into a click.
+        e.preventDefault();
+        if (!e.repeat) begin();
       }}
       onKeyUp={(e) => {
-        if (e.key === "Enter" || e.key === " ") cancel();
+        if (e.key !== "Enter" && e.key !== " ") return;
+        // Else letting go of Space counts as a click.
+        e.preventDefault();
+        cancel();
+      }}
+      onClick={(e) => {
+        if (e.detail === 0) onExit();
       }}
       onBlur={cancel}
       className={cn(
-        "relative flex min-h-11 shrink-0 touch-none items-center gap-1.5 overflow-hidden rounded-lg border border-white/40 px-3 text-sm font-semibold select-none",
+        "relative flex min-h-11 shrink-0 touch-none items-center gap-1.5 overflow-hidden rounded-lg border border-white/40 px-3 text-sm font-semibold select-none focus-visible:outline-white",
         highlighted && "ring-2 ring-white",
       )}
     >

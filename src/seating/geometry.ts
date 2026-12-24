@@ -99,7 +99,7 @@ export function onStage(stage: Stage, x: number, y: number, margin = 0): boolean
 /**
  * A point on the curve `distance` cm in front of the stage, `along` cm from its middle
  * (negative = left), measured along the curve so seats stay a seat width apart however
- * round1 it is. The curve is the stage's half-ellipse grown by `distance` on every side.
+ * round it is. The curve is the stage's half-ellipse grown by `distance` on every side.
  */
 export function pointAroundStage(stage: Stage, centerX: number, distance: number, along: number): { x: number; y: number } {
   const a = stage.width / 2 + distance;

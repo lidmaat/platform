@@ -8,21 +8,17 @@ import { Button } from "@/components/ui/button";
 import { scanSettingsCookie } from "@/core/scan-settings";
 import { resolveText } from "@/core/text";
 import { type ScanPerformance } from "@/modules/orders";
-import { formatDay, formatTime } from "./format";
+import { useScanDates } from "./format";
 import { PerformancePicker } from "./performance-picker";
-import { defaultPerformanceId } from "./scan-core";
+import { nearestPerformance } from "@/core/events";
 import { ScanMode } from "./scan-mode";
 
-// Re-exported from scan-core.ts so existing imports (index.ts, scan-helpers.test.ts) keep working.
-export { defaultPerformanceId, groupPerformancesByEvent, isRepeatScan, performanceValue, resultToColor } from "./scan-core";
-export type { LastScan, ScanEventGroup } from "./scan-core";
-
-// The client of /dashboard/tickets/scan (design doc 12 M5.3): first which performance (remembered on this device, like the
-// settings page does), then "Start scan mode" opens the scan mode over the whole screen (scan-mode.tsx).
+// The client of /dashboard/tickets/scan (design doc 12 M5.3): first which performance (remembered on this
+// device), then "Start scan mode" opens the scan mode over the whole screen (scan-mode.tsx).
 
 interface ScanClientProps {
   performances: ScanPerformance[];
-  /** The performance chosen in the settings (/dashboard/settings/scan), if it is still scannable. */
+  /** The performance chosen on this device before, if it is still scannable. */
   initialPerformanceId: string | null;
 }
 
@@ -30,10 +26,11 @@ export function ScanClient({ performances, initialPerformanceId }: ScanClientPro
   const t = useTranslations("scanMode");
   const ts = useTranslations("scan");
   const locale = useLocale();
+  const dates = useScanDates();
   const router = useRouter();
   const [chosenId, setChosenId] = useState<string | null>(initialPerformanceId);
-  // Without a saved choice: the running or next upcoming performance.
-  const [fallbackId] = useState(() => defaultPerformanceId(performances, new Date()));
+  // Without a saved choice: the performance that starts closest to now.
+  const [fallbackId] = useState(() => nearestPerformance(performances, new Date())?.id ?? null);
   const [scanning, setScanning] = useState(false);
   const performanceId = chosenId ?? fallbackId;
   const performance = performances.find((p) => p.id === performanceId) ?? null;
@@ -65,7 +62,7 @@ export function ScanClient({ performances, initialPerformanceId }: ScanClientPro
         </h2>
         {performance && (
           <p className="text-lg">
-            {formatDay(performance.startsAt, locale)} · {formatTime(performance.startsAt, locale)}
+            {dates.day(performance.startsAt)} · {dates.time(performance.startsAt)}
             {performance.venueName && <span className="text-muted-foreground"> · {performance.venueName}</span>}
           </p>
         )}
@@ -77,7 +74,7 @@ export function ScanClient({ performances, initialPerformanceId }: ScanClientPro
         </p>
       )}
 
-      <PerformancePicker performances={performances} selectedId={performanceId} onSelect={choose} onOpenChange={() => {}} />
+      <PerformancePicker performances={performances} selectedId={performanceId} onSelect={choose} />
 
       <Button className="min-h-14 w-full text-lg" disabled={!performance} onClick={start}>
         <ScanLineIcon aria-hidden />

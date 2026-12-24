@@ -5,11 +5,10 @@ import { useLocale, useTranslations } from "next-intl";
 import { LoaderIcon, QrCodeIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { type Problem } from "@/core/errors";
-import { type Locale } from "@/core/locale";
 import { useProblemText } from "@/lib/forms";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { formatDate, formatSeat, formatTicketType } from "./format";
+import { formatSeat, formatTicketType, useScanDates } from "./format";
 import { hasTicket, type ApiScanResult } from "./scan-core";
 
 // Presentational parts of the scan mode (scan-mode.tsx): the camera feed, the error alert, the screen-reader announcement.
@@ -34,6 +33,7 @@ export function ScanErrorAlert({ error, className }: { error: Problem | null; cl
 export function ScanAnnouncement({ result }: { result: { outcome: ApiScanResult; sequence: number } | null }) {
   const t = useTranslations("scan");
   const locale = useLocale();
+  const dates = useScanDates();
   const parts: string[] = [];
   if (result) {
     const { outcome } = result;
@@ -42,7 +42,7 @@ export function ScanAnnouncement({ result }: { result: { outcome: ApiScanResult;
       parts.push(outcome.ticket.attendeeName, formatTicketType(outcome.ticket.ticketTypeName, locale));
       if (outcome.ticket.seat) parts.push(formatSeat(outcome.ticket.seat));
     }
-    const detail = resultDetail(outcome, t, locale);
+    const detail = resultDetail(outcome, t, dates.dateTime);
     if (detail) parts.push(detail);
   }
   return (
@@ -55,12 +55,16 @@ export function ScanAnnouncement({ result }: { result: { outcome: ApiScanResult;
 }
 
 /** The line that belongs to one kind of result: which date the ticket is for, or when it was scanned first. */
-function resultDetail(outcome: ApiScanResult, t: ReturnType<typeof useTranslations<"scan">>, locale: Locale): string | null {
+function resultDetail(
+  outcome: ApiScanResult,
+  t: ReturnType<typeof useTranslations<"scan">>,
+  dateTime: (date: string) => string,
+): string | null {
   if (outcome.result === "wrong_performance" && outcome.performance)
-    return t("resultDetails.wrong_performance", { date: formatDate(outcome.performance.startsAt, locale) });
+    return t("resultDetails.wrong_performance", { date: dateTime(outcome.performance.startsAt) });
   if (outcome.result === "duplicate" && outcome.firstCheckedIn)
     return t("resultDetails.duplicate", {
-      when: formatDate(outcome.firstCheckedIn.at, locale),
+      when: dateTime(outcome.firstCheckedIn.at),
       by: outcome.firstCheckedIn.by ?? t("unknown"),
     });
   // A valid ticket answered as cancelled: its performance was cancelled.

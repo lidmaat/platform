@@ -418,9 +418,3 @@ export async function refreshOrderPayments(token: string, now = new Date()): Pro
   if (!last) throw new DomainError("payment_not_found");
   return started(last);
 }
-
-/** The latest payment of an order, for its page. */
-export async function latestPayment(orderId: string): Promise<StartedPayment | null> {
-  const [row] = await db().select().from(payment).where(eq(payment.orderId, orderId)).orderBy(desc(payment.createdAt)).limit(1);
-  return row ? started(row) : null;
-}

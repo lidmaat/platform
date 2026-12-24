@@ -11,12 +11,6 @@ export type SsoRefusal = SsoFailure | "off" | "replayed" | "not_staff" | "two_fa
 
 export type SsoUser = { id: string; name: string; email: string };
 
-/** Whether this instance accepts single sign-on (DASHBOARD_PUBLIC_KEY and DASHBOARD_ORIGIN are set). */
-export function ssoEnabled(): boolean {
-  const { DASHBOARD_PUBLIC_KEY, DASHBOARD_ORIGIN } = env();
-  return Boolean(DASHBOARD_PUBLIC_KEY && DASHBOARD_ORIGIN);
-}
-
 /**
  * Takes a token and gives the staff member to sign in. Only someone who already has access to this instance (a staff member
  * with that verified address) gets in, with the role they already have here: the token never gives a role. Staff with two-factor

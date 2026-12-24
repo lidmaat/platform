@@ -1,4 +1,4 @@
-import { and, asc, eq, gte, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray } from "drizzle-orm";
 import type { Actor } from "@/core/audit";
 import { DomainError } from "@/core/errors";
 import { LIVE_WINDOW_MS, priceInZone, type SeatStatus } from "@/core/events";
@@ -9,11 +9,12 @@ import { db, one } from "@/db";
 import { event, order, orderLine, organization, payment, performance, performanceSeat, seat, ticketType, venue } from "@/db/schema";
 import { recordChange } from "@/modules/audit";
 import { announcePlaces, announceSeatChanges } from "@/modules/events/live-seats";
+import { PERFORMANCE_LOCK } from "@/modules/events/locks";
 import { placesTaken } from "@/modules/events/places";
 import { seal } from "@/server/seal";
 import { describe, nextOrderNumber } from "./checkout";
 import { confirmOrder } from "./confirm";
-import { refuseSingleSeats, seatHoldMinutes, singleSeatRuleOf, ticketsOfTypeAtPerformance } from "./holds";
+import { dropHeldLines, refuseSingleSeats, seatHoldMinutes, singleSeatRuleOf, ticketsOfTypeAtPerformance } from "./holds";
 import { hashToken, newToken, ORDER_TOKEN_PURPOSE } from "./token";
 
 // Selling at the box office (design doc 05 §7, "Bestelling toevoegen"): staff pick seats or a number of places, a ticket type
@@ -61,9 +62,7 @@ export async function sellAtBoxOffice(input: BoxOfficeInput, actor: Actor, now =
       .innerJoin(event, eq(event.id, performance.eventId))
       .where(eq(performance.id, input.performanceId));
     if (!found) throw new DomainError("performance_not_found");
-    if ((found.event.status !== "published" && found.event.status !== "closed") || found.performance.status === "cancelled") {
-      throw new DomainError("performance_not_on_sale");
-    }
+    if (found.event.status !== "published" && found.event.status !== "closed") throw new DomainError("performance_not_on_sale");
     const performanceId = found.performance.id;
     const types = new Map((await tx.select().from(ticketType).where(eq(ticketType.eventId, found.event.id))).map((t) => [t.id, t]));
     const typeOf = (id: string, path: string) => {
@@ -73,8 +72,9 @@ export async function sellAtBoxOffice(input: BoxOfficeInput, actor: Actor, now =
     };
 
     // Everyone counting places or tickets of this performance waits here (like setPlaces and checkout).
-    // Read again under the lock: staff may have changed its capacity or plan meanwhile.
-    found.performance = one(await tx.select().from(performance).where(eq(performance.id, performanceId)).for("update"));
+    // Read again under the lock: staff may have changed its capacity or plan, or cancelled it, meanwhile.
+    found.performance = one(await tx.select().from(performance).where(eq(performance.id, performanceId)).for(PERFORMANCE_LOCK));
+    if (found.performance.status === "cancelled") throw new DomainError("performance_not_on_sale");
 
     // Seats: free, blocked or in a basket whose time is over. The single-seat rule reads the seats next to them too.
     const rule = keys.length
@@ -88,6 +88,7 @@ export async function sellAtBoxOffice(input: BoxOfficeInput, actor: Actor, now =
             key: seat.seatKey,
             zoneKey: seat.zoneKey,
             status: performanceSeat.status,
+            orderId: performanceSeat.orderId,
             holdExpiresAt: performanceSeat.holdExpiresAt,
           })
           .from(performanceSeat)
@@ -188,19 +189,7 @@ export async function sellAtBoxOffice(input: BoxOfficeInput, actor: Actor, now =
     );
     if (seats.length > 0) {
       // A seat of a basket whose time is over leaves that basket (as in holdSeats).
-      const stale = seats.filter((s) => s.status === "held");
-      if (stale.length > 0) {
-        await tx.delete(orderLine).where(
-          and(
-            eq(orderLine.performanceId, performanceId),
-            inArray(
-              orderLine.seatId,
-              stale.map((s) => s.seatId),
-            ),
-            sql`${orderLine.orderId} <> ${created.id}`,
-          ),
-        );
-      }
+      await dropHeldLines(tx, performanceId, seats);
       await tx
         .update(performanceSeat)
         .set({ status: "held" satisfies SeatStatus, orderId: created.id, holdExpiresAt: expiresAt, blockReason: null })

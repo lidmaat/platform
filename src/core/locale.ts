@@ -56,6 +56,12 @@ export const DEFAULT_LOCALE: Locale = "nl";
 /** The time zone of an organization that has not chosen one. */
 export const DEFAULT_TIMEZONE = "Europe/Brussels";
 
+/** The organization's languages with the default one first, as forms show them. */
+export const orderLocales = ({ locales, defaultLocale }: { locales: readonly Locale[]; defaultLocale: Locale }): Locale[] => [
+  defaultLocale,
+  ...locales.filter((l) => l !== defaultLocale),
+];
+
 /**
  * The languages an organization offers: the default one is always among them, the order
  * follows LOCALES. `wanted` is what was asked for (everything when nothing was).

@@ -1,40 +1,14 @@
 import { type Problem } from "@/core/errors";
-import { LIVE_WINDOW_MS } from "@/core/events";
-import { type LocalizedText } from "@/core/text";
 import { type ScanPerformance } from "@/modules/orders";
 import type { components } from "@/api/openapi-types";
 
-// The pure parts of scanning for /dashboard/tickets/scan (scan-client.tsx): result mapping, grouping, the
+// The pure parts of scanning for /dashboard/tickets/scan (scan-client.tsx): result mapping, the
 // repeat-scan guard, the screen's state (scanReducer), beeps. Unit-tested in scan-helpers.test.ts.
 
 // Type for the API's ScanResult which has ISO string dates
 export type ApiScanResult = components["schemas"]["ScanResult"];
 // Type for scan search hits
 export type ScanSearchHit = components["schemas"]["ScanSearchHit"][number];
-
-/**
- * Pick the default performance: currently running, else the next upcoming.
- * Pure: no side effects, same input → same output.
- */
-export function defaultPerformanceId(performances: ScanPerformance[], now: Date): string | null {
-  if (performances.length === 0) return null;
-
-  // Find performances that are currently running (started, and still within LIVE_WINDOW_MS)
-  const running = performances.filter((p) => p.startsAt <= now && now < new Date(p.startsAt.getTime() + LIVE_WINDOW_MS));
-  if (running.length > 0) {
-    // Return the one that started most recently (closest to now but in the past)
-    return running.reduce((best, current) => (current.startsAt > best.startsAt ? current : best)).id;
-  }
-
-  // No running performance: pick the next upcoming (soonest startsAt in the future)
-  const upcoming = performances.filter((p) => p.startsAt > now);
-  if (upcoming.length > 0) {
-    return upcoming.reduce((best, current) => (current.startsAt < best.startsAt ? current : best)).id;
-  }
-
-  // All performances are in the past (within 6h window) — pick the most recent
-  return performances.reduce((best, current) => (current.startsAt > best.startsAt ? current : best)).id;
-}
 
 /**
  * The performances of today (or still running from yesterday evening) and the ones after, each in the list's order: the
@@ -63,29 +37,6 @@ export function resultToColor(result: string): "green" | "orange" | "red" {
     default:
       return "red";
   }
-}
-
-export type ScanEventGroup = {
-  eventId: string;
-  eventSlug: string;
-  eventTitle: LocalizedText;
-  performances: ScanPerformance[];
-};
-
-/** Group the scannable performances by event, keeping the order of the list (soonest first). Pure. */
-export function groupPerformancesByEvent(performances: ScanPerformance[]): ScanEventGroup[] {
-  const groups = new Map<string, ScanEventGroup>();
-  for (const p of performances) {
-    const group = groups.get(p.eventId);
-    if (group) group.performances.push(p);
-    else groups.set(p.eventId, { eventId: p.eventId, eventSlug: p.eventSlug, eventTitle: p.eventTitle, performances: [p] });
-  }
-  return [...groups.values()];
-}
-
-/** The readable dropdown value of a performance: "<event-slug>/<performance-slug>", not the uuid. Pure. */
-export function performanceValue(p: Pick<ScanPerformance, "eventSlug" | "slug">): string {
-  return `${p.eventSlug}/${p.slug}`;
 }
 
 /**
@@ -126,9 +77,7 @@ export type ScanAction =
   | { type: "answered"; request: number; outcome: ApiScanResult }
   | { type: "failed"; request: number; problem: Problem }
   | { type: "related"; request: number; hits: ScanSearchHit[] }
-  | { type: "dismissed" }
-  /** Another performance is scanned for: nothing of the previous one stays on screen, and its answers are dropped. */
-  | { type: "switched" };
+  | { type: "dismissed" };
 
 export const initialScanState: ScanState = { phase: "idle", request: 0, sequence: 0, result: null, counts: null, error: null, related: [] };
 
@@ -160,9 +109,6 @@ export function scanReducer(state: ScanState, action: ScanAction): ScanState {
     case "related":
       if (action.request !== state.request || state.result === null) return state;
       return { ...state, related: action.hits };
-    case "switched":
-      // Request 0 is never sent, so an answer still on its way for the old performance no longer matches.
-      return { ...initialScanState, sequence: state.sequence };
     case "dismissed":
       return { ...state, phase: state.phase === "sending" ? "sending" : "idle", result: null, related: [] };
   }

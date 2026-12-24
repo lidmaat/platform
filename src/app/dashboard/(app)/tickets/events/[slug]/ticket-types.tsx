@@ -14,7 +14,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { TICKET_PRICINGS, TICKET_VISIBILITIES, type TicketPricing, type ZonePrices } from "@/core/events";
 import { MAX_TITLE_LENGTH } from "@/core/constants";
 import { resolveText } from "@/core/text";
-import { LOCALE_NAMES, type Locale } from "@/core/locale";
+import { orderLocales, LOCALE_NAMES, type Locale } from "@/core/locale";
 import { centsToInput, parseEuros } from "@/core/money";
 import { apiRequest } from "@/lib/api-client";
 import { errorId, invalidProps, localizedFields, oneOf, useApiAction } from "@/lib/forms";
@@ -34,9 +34,6 @@ type Context = {
   locales: readonly Locale[];
   defaultLocale: Locale;
 };
-
-/** Default language first. */
-const orderLocales = ({ locales, defaultLocale }: Context) => [defaultLocale, ...locales.filter((l) => l !== defaultLocale)];
 
 /** Reads the form and saves it as a new ticket type, or as changes to `ticketType`. */
 async function save(

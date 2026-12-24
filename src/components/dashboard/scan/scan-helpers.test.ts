@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { defaultPerformanceId, groupPerformancesByEvent, isRepeatScan, performanceValue, resultToColor } from "./scan-client";
 import type { ScanPerformance } from "@/modules/orders";
-import { initialScanState, scanReducer, splitByToday, type ApiScanResult, type ScanState } from "./scan-core";
+import { initialScanState, isRepeatScan, resultToColor, scanReducer, splitByToday, type ApiScanResult, type ScanState } from "./scan-core";
 
 // Helper to create a ScanPerformance
 const performance = (over: Partial<ScanPerformance> = {}): ScanPerformance => ({
@@ -14,132 +13,6 @@ const performance = (over: Partial<ScanPerformance> = {}): ScanPerformance => ({
   venueName: "Venue A",
   counts: { valid: 100, checkedIn: 0 },
   ...over,
-});
-
-describe("defaultPerformanceId", () => {
-  const NOW = new Date("2026-03-14T19:30:00Z");
-
-  it("returns null for an empty list", () => {
-    expect(defaultPerformanceId([], NOW)).toBeNull();
-  });
-
-  it("returns the currently running performance", () => {
-    const running = performance({
-      id: "running",
-      startsAt: new Date("2026-03-14T19:00:00Z"), // Started 30 minutes ago
-    });
-    const upcoming = performance({
-      id: "upcoming",
-      startsAt: new Date("2026-03-14T21:00:00Z"),
-    });
-
-    expect(defaultPerformanceId([running, upcoming], NOW)).toBe("running");
-  });
-
-  it("returns the most recently started performance among multiple running ones", () => {
-    const early = performance({
-      id: "early",
-      startsAt: new Date("2026-03-14T18:00:00Z"), // Started 1.5 hours ago
-    });
-    const recent = performance({
-      id: "recent",
-      startsAt: new Date("2026-03-14T19:15:00Z"), // Started 15 minutes ago
-    });
-    const oldest = performance({
-      id: "oldest",
-      startsAt: new Date("2026-03-14T17:00:00Z"), // Started 2.5 hours ago
-    });
-
-    expect(defaultPerformanceId([early, recent, oldest], NOW)).toBe("recent");
-  });
-
-  it("returns the next upcoming performance when none is currently running", () => {
-    const past = performance({
-      id: "past",
-      startsAt: new Date("2026-03-14T10:00:00Z"), // Started 9.5 hours ago, outside 6h window
-    });
-    const upcoming = performance({
-      id: "upcoming",
-      startsAt: new Date("2026-03-14T21:00:00Z"), // Starts in 1.5 hours
-    });
-    const later = performance({
-      id: "later",
-      startsAt: new Date("2026-03-14T22:00:00Z"), // Starts in 2.5 hours
-    });
-
-    expect(defaultPerformanceId([past, upcoming, later], NOW)).toBe("upcoming");
-  });
-
-  it("returns the soonest upcoming performance", () => {
-    const first = performance({
-      id: "first",
-      startsAt: new Date("2026-03-15T10:00:00Z"), // Next day morning
-    });
-    const second = performance({
-      id: "second",
-      startsAt: new Date("2026-03-15T09:00:00Z"), // Next day morning, earlier
-    });
-
-    expect(defaultPerformanceId([first, second], NOW)).toBe("second");
-  });
-
-  it("returns the most recent past performance when all are in the past", () => {
-    const oldest = performance({
-      id: "oldest",
-      startsAt: new Date("2026-03-14T17:00:00Z"), // Started 2.5 hours ago
-    });
-    const recent = performance({
-      id: "recent",
-      startsAt: new Date("2026-03-14T18:30:00Z"), // Started 1 hour ago
-    });
-
-    expect(defaultPerformanceId([oldest, recent], NOW)).toBe("recent");
-  });
-
-  it("handles performance at exactly the 6 hour boundary", () => {
-    const atBoundary = performance({
-      id: "boundary",
-      startsAt: new Date("2026-03-14T13:30:00Z"), // Exactly 6 hours before NOW
-    });
-
-    // At exactly 6 hours, the performance is still considered (gte in the query)
-    expect(defaultPerformanceId([atBoundary], NOW)).toBe("boundary");
-  });
-
-  it("handles single performance", () => {
-    const single = performance({ id: "single" });
-    expect(defaultPerformanceId([single], NOW)).toBe("single");
-  });
-});
-
-describe("groupPerformancesByEvent", () => {
-  it("groups by event, keeping the order of the list", () => {
-    const a1 = performance({ id: "a1", eventId: "event-a" });
-    const b1 = performance({ id: "b1", eventId: "event-b", eventTitle: { nl: "Event B" } });
-    const a2 = performance({ id: "a2", eventId: "event-a", startsAt: new Date("2026-03-15T20:00:00Z") });
-
-    const groups = groupPerformancesByEvent([a1, b1, a2]);
-
-    expect(groups.map((g) => g.eventId)).toEqual(["event-a", "event-b"]);
-    expect(groups[0]?.performances.map((p) => p.id)).toEqual(["a1", "a2"]);
-    expect(groups[1]?.performances.map((p) => p.id)).toEqual(["b1"]);
-    expect(groups[1]?.eventTitle).toEqual({ nl: "Event B" });
-  });
-
-  it("is empty for an empty list", () => {
-    expect(groupPerformancesByEvent([])).toEqual([]);
-  });
-
-  it("carries the event slug along", () => {
-    const groups = groupPerformancesByEvent([performance({ eventSlug: "peter-pan" })]);
-    expect(groups[0]?.eventSlug).toBe("peter-pan");
-  });
-});
-
-describe("performanceValue", () => {
-  it("is the readable slugs, not the uuid", () => {
-    expect(performanceValue(performance({ eventSlug: "peter-pan", slug: "2026-03-14-2000" }))).toBe("peter-pan/2026-03-14-2000");
-  });
 });
 
 describe("isRepeatScan", () => {
@@ -258,25 +131,6 @@ describe("scanReducer", () => {
       { type: "dismissed" },
     );
     expect(state.phase).toBe("sending");
-  });
-});
-
-describe("scanReducer: switching performance", () => {
-  const ok = {
-    result: "ok",
-    ticket: { ticketId: "t1", orderNumber: "1" },
-    counts: { valid: 10, checkedIn: 3 },
-  } as unknown as ApiScanResult;
-
-  it("clears the screen and drops an answer still on its way for the old performance", () => {
-    const shown = [
-      { type: "sent", request: 1 },
-      { type: "answered", request: 1, outcome: ok },
-      { type: "sent", request: 2 },
-    ].reduce((s, a) => scanReducer(s, a as Parameters<typeof scanReducer>[1]), initialScanState);
-    const switched = scanReducer(shown, { type: "switched" });
-    expect(switched).toMatchObject({ phase: "idle", result: null, counts: null, error: null, related: [], sequence: 1 });
-    expect(scanReducer(switched, { type: "answered", request: 2, outcome: ok })).toBe(switched);
   });
 });
 

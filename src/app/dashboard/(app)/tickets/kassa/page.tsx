@@ -4,6 +4,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/dashboard/page-parts";
 import { ROUTES } from "@/core/constants";
+import { nearestPerformance } from "@/core/events";
 import { DEFAULT_LOCALE, isLocale } from "@/core/locale";
 import { resolveText } from "@/core/text";
 import { requireStaffPage } from "@/modules/auth/session";
@@ -20,9 +21,9 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function KassaPage() {
   await requireStaffPage("orders.create");
   const performances = await listScannablePerformances();
-  // The first date, and anything else starting within the same six hours: those are the ones to choose between.
-  const first = performances[0];
-  const near = first ? performances.filter((p) => p.startsAt.getTime() - first.startsAt.getTime() < SAME_EVENING_MS) : [];
+  // The nearest date, and anything else starting within six hours of it: those are the ones to choose between.
+  const first = nearestPerformance(performances, new Date());
+  const near = first ? performances.filter((p) => Math.abs(p.startsAt.getTime() - first.startsAt.getTime()) < SAME_EVENING_MS) : [];
   if (near.length === 1 && first) redirect(ROUTES.eventDateSell(first.eventSlug, first.slug));
 
   const [t, format, localeName, { fallback, timeZone }] = await Promise.all([

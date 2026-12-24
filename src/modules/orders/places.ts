@@ -5,6 +5,7 @@ import { holdDeadline, ticketLimit } from "@/core/orders";
 import { db, one } from "@/db";
 import { order, orderLine, performance, ticketType } from "@/db/schema";
 import { announcePlaces } from "@/modules/events/live-seats";
+import { PERFORMANCE_LOCK } from "@/modules/events/locks";
 import { placesTaken } from "@/modules/events/places";
 import {
   openCart,
@@ -57,7 +58,7 @@ export async function setPlaces(input: PlacesInput, now = new Date()): Promise<C
         .select({ capacity: performance.capacity, versionId: performance.seatingPlanVersionId })
         .from(performance)
         .where(eq(performance.id, found.performance.id))
-        .for("update"),
+        .for(PERFORMANCE_LOCK),
     );
     const { capacity } = locked;
     if (capacity === null || locked.versionId !== null) throw new DomainError("places_not_for_sale");

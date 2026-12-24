@@ -1,7 +1,7 @@
 "use client";
 
 import { ImageUpIcon, Trash2Icon } from "lucide-react";
-import { useApiAction } from "@/lib/forms";
+import { useApiAction, useProblemText } from "@/lib/forms";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
@@ -27,7 +27,7 @@ const MAX_MB = MAX_UPLOAD_BYTES / 1024 / 1024;
  */
 export function EventImage({ eventId, image, title }: { eventId: string; image: FileView | null; title: string }) {
   const t = useTranslations("events.image");
-  const common = useTranslations("common");
+  const problemText = useProblemText();
   const input = useRef<HTMLInputElement>(null);
   const [chosen, setChosen] = useState<{ file: File; url: string } | null>(null);
   const [crop, setCrop] = useState({ x: 0, y: 0 });
@@ -80,7 +80,7 @@ export function EventImage({ eventId, image, title }: { eventId: string; image: 
           ? t("unsupported")
           : code === "payload_too_large"
             ? t("tooLarge", { mb: MAX_MB })
-            : common("unexpectedError"),
+            : problemText(uploaded.problem),
       );
       return;
     }

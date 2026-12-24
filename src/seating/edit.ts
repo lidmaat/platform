@@ -244,7 +244,7 @@ export function addTable(layout: Layout, input: TableInput, preview = false): { 
       ...(zone ? { zone } : {}),
     })),
   };
-  return { key, layout: addGroups(layout, [table]) };
+  return { key, layout: moveInside(addGroups(layout, [table]), key) };
 }
 
 export function addShape(
@@ -252,7 +252,7 @@ export function addShape(
   input: { type: Shape["type"]; role: Shape["role"]; label?: LocalizedText; x: number; y: number; width: number; height: number },
 ): { layout: Layout; key: string } {
   const key = newKey("shape");
-  return { key, layout: { ...layout, shapes: [...layout.shapes, { key, ...input }] } };
+  return { key, layout: moveInside({ ...layout, shapes: [...layout.shapes, { key, ...input }] }, key) };
 }
 
 /** The key the stage has as an item (it is not a group or shape). */
@@ -328,6 +328,9 @@ export function moveItems(layout: Layout, keys: ReadonlySet<string>, dx: number,
   // Rows around the stage follow it.
   return keys.has(STAGE_KEY) ? layOutStageRows(moved, () => newKey("s")) : moved;
 }
+
+/** An item placed over the edge, moved back inside the plan. */
+const moveInside = (layout: Layout, key: string) => moveItems(layout, new Set([key]), 0, 0);
 
 /** Moves what `pick` chooses by (dx, dy), geometry included, without any check (to the millimetre). */
 function shiftItems(layout: Layout, pick: (key: string) => boolean, dx: number, dy: number): Layout {

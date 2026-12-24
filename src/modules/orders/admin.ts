@@ -10,6 +10,7 @@ import { type LocalizedText } from "@/core/text";
 import { db, lockRow, type Tx } from "@/db";
 import { event, order, orderLine, payment, performance, performanceSeat, seat, ticket, ticketType } from "@/db/schema";
 import { announcePlaces, announceSeatChanges } from "@/modules/events/live-seats";
+import { lockSeats } from "@/modules/events/locks";
 import { providerById } from "@/modules/payments/registry";
 import { recordChange } from "@/modules/audit";
 import { listOrderMails, type MailRow, originalOrderMail } from "@/modules/mail/log";
@@ -287,6 +288,8 @@ export type CancelInput = {
    * `"all"` is then everything that can go back after the cancelling.
    */
   refund?: { amountCents: number | "all"; reason?: string | null; viaProvider?: boolean };
+  /** Refuse an order that was paid in the meantime. */
+  onlyUnpaid?: boolean;
   /** Why, for the buyer's mail. */
   because?: "performance_cancelled";
 };
@@ -301,7 +304,8 @@ export async function cancelOrder(orderId: string, input: CancelInput, actor: Ac
   let viaProviderCents = 0;
   await db().transaction(async (tx) => {
     const row = await lockRow(tx, order, orderId, "order_not_found");
-    if (row.status !== "confirmed" && row.status !== "pending_payment") throw new DomainError("order_not_cancellable");
+    if (row.status !== "pending_payment" && (row.status !== "confirmed" || input.onlyUnpaid))
+      throw new DomainError("order_not_cancellable");
 
     const valid = await tx
       .select({ id: ticket.id, performanceId: ticket.performanceId, seatId: ticket.seatId })
@@ -325,11 +329,7 @@ export async function cancelOrder(orderId: string, input: CancelInput, actor: Ac
           ? sql`(${performanceSeat.performanceId}, ${performanceSeat.seatId}) in (${sql.join(seatsOfChosen, sql`, `)})`
           : sql`false`,
     );
-    const freed = await tx
-      .select({ performanceId: performanceSeat.performanceId, key: seat.seatKey })
-      .from(performanceSeat)
-      .innerJoin(seat, eq(seat.id, performanceSeat.seatId))
-      .where(seatFilter);
+    const freed = await lockSeats(tx, seatFilter);
     await tx.update(performanceSeat).set({ status: "available", orderId: null, holdExpiresAt: null }).where(seatFilter);
     if (chosen.length > 0) {
       await tx

@@ -61,6 +61,14 @@ test("a visitor without a session goes to the login from any dashboard path", as
   await context.close();
 });
 
+test("an address with something that only looks like an id is a missing page", async ({ page }) => {
+  const id = "-".repeat(36);
+  for (const path of [`venues/${id}`, `seating-plans/${id}`, `seating-plans/${id}/edit`, `orders/${id}`]) {
+    await page.goto(`/dashboard/tickets/${path}`);
+    await expect(page.getByText(NOT_FOUND).first(), path).toBeVisible();
+  }
+});
+
 test("a login without a staff role gets the dashboard, but no Tickets, and staff pages look like missing ones", async ({
   request,
   browser,

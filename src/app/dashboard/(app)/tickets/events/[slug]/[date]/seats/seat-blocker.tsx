@@ -174,8 +174,14 @@ export function SeatBlocker({ seats, locale, fallback }: { seats: PerformanceSea
                 {t("release")}
               </Button>
             </div>
-            {message && <p className="text-sm text-muted-foreground">{message}</p>}
-            {error && <p className="text-sm text-destructive">{error}</p>}
+            <p role="status" className="text-sm text-muted-foreground empty:hidden">
+              {message}
+            </p>
+            {error && (
+              <p role="alert" className="text-sm text-destructive">
+                {error}
+              </p>
+            )}
           </div>
           {blocked.length > 0 && (
             <div className="space-y-2">

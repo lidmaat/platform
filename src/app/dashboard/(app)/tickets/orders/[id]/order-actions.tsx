@@ -231,8 +231,15 @@ export function ResendTickets({ id, defaultEmail }: { id: string; defaultEmail: 
         {({ errorFor }) => (
           <FieldGroup>
             <Field>
-              <FieldLabel htmlFor="to">{t("resendTo")}</FieldLabel>
-              <Input id="to" name="to" type="email" autoComplete="off" aria-invalid={errorFor("to") ? true : undefined} />
+              <FieldLabel htmlFor="to">{t(defaultEmail ? "resendTo" : "resendToOnly")}</FieldLabel>
+              <Input
+                id="to"
+                name="to"
+                type="email"
+                autoComplete="off"
+                required={!defaultEmail}
+                aria-invalid={errorFor("to") ? true : undefined}
+              />
               {errorFor("to") && <FieldDescription role="alert">{errorFor("to")}</FieldDescription>}
             </Field>
           </FieldGroup>
@@ -381,13 +388,16 @@ export function SettleRefund({ id, refundId, amount }: { id: string; refundId: s
 export function OrderNote({ id, note, canEdit }: { id: string; note: string | null; canEdit: boolean }) {
   const t = useTranslations("orders.detail");
   const { run, pending, error } = useApiAction();
+  const [saved, setSaved] = useState(false);
   return (
     <form
       className="space-y-2"
+      onInput={() => setSaved(false)}
       onSubmit={(e) => {
         e.preventDefault();
         const text = String(new FormData(e.currentTarget).get("note") ?? "");
-        void run(() => apiRequest("PUT", "/orders/{id}/note", { params: { id }, body: { note: text } }));
+        setSaved(false);
+        void run(() => apiRequest("PUT", "/orders/{id}/note", { params: { id }, body: { note: text } })).then(setSaved);
       }}
     >
       <label htmlFor="note" className="text-sm font-medium">
@@ -411,9 +421,14 @@ export function OrderNote({ id, note, canEdit }: { id: string; note: string | nu
         </Alert>
       )}
       {canEdit && (
-        <Button type="submit" variant="outline" disabled={pending}>
-          {t("noteSave")}
-        </Button>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button type="submit" variant="outline" disabled={pending}>
+            {t("noteSave")}
+          </Button>
+          <p role="status" className="text-sm text-muted-foreground">
+            {saved && t("noteSaved")}
+          </p>
+        </div>
       )}
     </form>
   );

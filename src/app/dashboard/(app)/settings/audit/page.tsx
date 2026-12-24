@@ -14,6 +14,7 @@ import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { AUDIT_GROUPS, type AuditChanges, REDACTED } from "@/core/audit";
 import { CURRENCY } from "@/core/money";
+import { isPlausibleDate } from "@/core/time";
 import { can } from "@/core/security/permissions";
 
 // The audit trail (design doc 03 §audit_log): admins and the board. Filters are a plain GET form,
@@ -22,8 +23,8 @@ import { can } from "@/core/security/permissions";
 const Filters = z.object({
   actor: z.uuid().optional().catch(undefined),
   group: z.enum(AUDIT_GROUPS).optional().catch(undefined),
-  from: z.iso.date().optional().catch(undefined),
-  until: z.iso.date().optional().catch(undefined),
+  from: z.iso.date().refine(isPlausibleDate).optional().catch(undefined),
+  until: z.iso.date().refine(isPlausibleDate).optional().catch(undefined),
   page: z.coerce.number().int().min(1).max(10_000).catch(1),
 });
 

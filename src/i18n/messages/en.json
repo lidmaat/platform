@@ -1,6 +1,7 @@
 {
   "common": {
     "signOut": "Sign out",
+    "signOutFailed": "Signing out failed: you are still signed in. Try again.",
     "unsavedLeave": "You have unsaved changes. Are you sure you want to leave?",
     "language": "Language",
     "unexpectedError": "Something went wrong. Please try again.",
@@ -11,6 +12,7 @@
     "fieldInvalid": "This value is not valid.",
     "close": "Close",
     "menu": "Menu",
+    "table": "Table",
     "menuDescription": "The admin navigation.",
     "toggleMenu": "Show or hide the menu"
   },
@@ -490,6 +492,7 @@
       "codesDescription": "If you lose your phone, log in with one of these codes. Each code works once. Keep them somewhere safe, e.g. in your password manager; you won't see them again.",
       "copy": "Copy",
       "copied": "Copied",
+      "copyFailed": "Copying did not work. Download the codes or write them down.",
       "download": "Download",
       "codesFileHeader": "Lidmaat – backup codes for two-step verification. Each code works once.",
       "codesDone": "I've saved them",
@@ -506,7 +509,6 @@
       "pickerHint": "Choose a payment method below to configure it.",
       "activeBadge": "Active",
       "inactiveBadge": "Inactive",
-      "selectAria": "Show settings of {provider}",
       "providers": {
         "bancontact_pay": {
           "name": "Bancontact Pay",
@@ -2037,6 +2039,7 @@
       "attentionResolveConfirm": "Settled",
       "note": "Internal note",
       "noteHint": "Only visible to staff.",
+      "noteSaved": "Note saved.",
       "noteSave": "Save note",
       "cancelOrder": "Cancel",
       "cancelTitle": "Cancel in order {number}",
@@ -2060,6 +2063,7 @@
       "resendTitle": "Send tickets again",
       "resendDescription": "The confirmation mail with the tickets goes out again.",
       "resendTo": "To another address (leave empty: the buyer's address)",
+      "resendToOnly": "To which address",
       "resendSend": "Send",
       "resendDone": "The mail is ready to be sent to {email}.",
       "mails": "Mails",
@@ -2241,6 +2245,7 @@
         "mono": "Typewriter (Courier)"
       },
       "size": "Font size (pt)",
+      "width": "Width (%)",
       "bold": "Bold",
       "color": "Colour",
       "align": "Alignment",

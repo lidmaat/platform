@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nextDay, startOfDay, zonedParts, zonedTime } from "./time";
+import { isPlausibleDate, nextDay, startOfDay, zonedParts, zonedTime } from "./time";
 
 describe("startOfDay", () => {
   it("starts the day in the organization's time zone", () => {
@@ -18,6 +18,14 @@ describe("startOfDay", () => {
 
   it("refuses what is not a day", () => {
     expect(() => startOfDay("14/11/2026", "Europe/Brussels")).toThrow();
+  });
+});
+
+describe("isPlausibleDate", () => {
+  it("takes the years people plan and look back in, not a year typed halfway", () => {
+    for (const ok of ["2027-03-14", "2000-01-01", "2100-12-31", "2027-03-14T20:00:00+01:00"]) expect(isPlausibleDate(ok)).toBe(true);
+    for (const bad of ["0027-03-14", "0001-01-01T00:00:00Z", "1999-12-31", "2101-01-01", "9999-12-31"])
+      expect(isPlausibleDate(bad)).toBe(false);
   });
 });
 

@@ -380,6 +380,7 @@
               },
               "email": {
                 "type": "string",
+                "maxLength": 254,
                 "format": "email",
                 "example": "an@deplanken.be"
               },
@@ -677,6 +678,7 @@
         "properties": {
           "email": {
             "type": "string",
+            "maxLength": 254,
             "format": "email",
             "example": "jan@deplanken.be"
           },
@@ -2426,13 +2428,13 @@
                             "properties": {
                               "x": {
                                 "type": "number",
-                                "minimum": 0,
-                                "maximum": 10000
+                                "minimum": -50000,
+                                "maximum": 50000
                               },
                               "y": {
                                 "type": "number",
-                                "minimum": 0,
-                                "maximum": 10000
+                                "minimum": -50000,
+                                "maximum": 50000
                               },
                               "count": {
                                 "type": "integer",
@@ -2520,13 +2522,13 @@
                                 },
                                 "x": {
                                   "type": "number",
-                                  "minimum": 0,
-                                  "maximum": 10000
+                                  "minimum": -50000,
+                                  "maximum": 50000
                                 },
                                 "y": {
                                   "type": "number",
-                                  "minimum": 0,
-                                  "maximum": 10000
+                                  "minimum": -50000,
+                                  "maximum": 50000
                                 },
                                 "zone": {
                                   "type": "string",
@@ -2648,13 +2650,13 @@
                                 },
                                 "x": {
                                   "type": "number",
-                                  "minimum": 0,
-                                  "maximum": 10000
+                                  "minimum": -50000,
+                                  "maximum": 50000
                                 },
                                 "y": {
                                   "type": "number",
-                                  "minimum": 0,
-                                  "maximum": 10000
+                                  "minimum": -50000,
+                                  "maximum": 50000
                                 },
                                 "zone": {
                                   "type": "string",
@@ -3873,7 +3875,7 @@
               "scheduled",
               "cancelled"
             ],
-            "description": "`cancelled` cancels the performance; `scheduled` restores it."
+            "description": "`cancelled` cancels the performance but leaves its orders as they are (`POST /performances/{id}/cancel` cancels those too); `scheduled` restores it."
           }
         }
       },
@@ -6415,7 +6417,7 @@
             }
           },
           "403": {
-            "description": "`not_staff`: This account has no access to the admin.\n`missing_permission`: You do not have the permission for this.\n`not_owner`: Only the owner can hand ownership over.",
+            "description": "`not_staff`: This account has no access to the admin.\n`missing_permission`: You do not have the permission for this.\n`not_owner`: Only the owner can hand ownership over.\n`permission_not_yours`: You can only give or take away permissions you have yourself.\n`not_allowed`: Your own access changed: you can no longer manage staff.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6715,7 +6717,7 @@
             }
           },
           "403": {
-            "description": "`not_staff`: This account has no access to the admin.\n`missing_permission`: You do not have the permission for this.",
+            "description": "`not_staff`: This account has no access to the admin.\n`missing_permission`: You do not have the permission for this.\n`permission_not_yours`: You can only give or take away permissions you have yourself.\n`not_allowed`: Your own access changed: you can no longer manage staff.",
             "content": {
               "application/problem+json": {
                 "schema": {

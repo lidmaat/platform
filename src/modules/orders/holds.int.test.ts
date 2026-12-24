@@ -224,6 +224,37 @@ describe("holdSeats", () => {
     );
   });
 
+  it("leaves the lines of an earlier, cancelled order on the seat alone", async () => {
+    const { eventId, performances } = await publishedEvent(1, true);
+    const performanceId = performances[0]!;
+    const [type] = await db().select({ id: ticketType.id }).from(ticketType).where(eq(ticketType.eventId, eventId));
+    const sale = (seatKey: string) => ({
+      performanceId,
+      seats: [{ seatKey, ticketTypeId: type!.id }],
+      buyer: { firstName: "An", lastName: "Peeters" },
+      locale: "nl",
+      payment: "cash",
+      allowSingles: true,
+    });
+    const sold = await json<{ id: string }>(call("POST", "/box-office/orders", sale("a1")));
+    expect((await call("POST", `/orders/${sold.id}/cancel`, {})).status).toBe(204);
+    const linesOf = (orderId: string) => db().select().from(orderLine).where(eq(orderLine.orderId, orderId));
+
+    // The same basket chooses the seat again (a click after a refresh).
+    const cart = await holdSeats({ token: null, performanceId, seatKeys: ["a1"], allowSingles: true });
+    await holdSeats({ token: cart.token!, performanceId, seatKeys: ["a1"], allowSingles: true });
+    expect(await linesOf(sold.id)).toHaveLength(1);
+
+    // The box office takes it once the basket's time is over.
+    await db()
+      .update(performanceSeat)
+      .set({ holdExpiresAt: new Date(Date.now() - 1000) })
+      .where(eq(performanceSeat.status, "held"));
+    expect((await call("POST", "/box-office/orders", sale("a1"))).status).toBe(201);
+    expect(await linesOf(sold.id)).toHaveLength(1);
+    expect((await getCart(cart.token!))!.seats).toHaveLength(0);
+  });
+
   it("keeps a basket to one event and to the ticket limit", async () => {
     const one = await publishedEvent(1);
     const two = await publishedEvent(1);

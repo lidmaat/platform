@@ -12,22 +12,25 @@ import { getLocaleSettings } from "@/modules/organization/request";
 import { loadEvent } from "../load";
 
 // One event (design doc 05 §7): its name, status and numbers on top, and its tabs. Everyone who sees orders sees the
-// overview and the orders; only who manages events gets the name card and the settings.
+// overview and the orders, the revenue only with reports.view; only who manages events gets the name card and the settings.
 
 export default async function EventLayout({ params, children }: LayoutProps<"/dashboard/tickets/events/[slug]">) {
   await requireStaffPage("orders.view");
   const { slug } = await params;
   const found = await loadEvent(slug);
-  const [t, format, locale, { fallback }, sales, canManage] = await Promise.all([
+  const [t, format, locale, { fallback }, sales, canManage, showMoney] = await Promise.all([
     getTranslations("events"),
     getFormatter(),
     getLocale(),
     getLocaleSettings(),
     eventSales(found.id),
     staffCan("events.manage"),
+    staffCan("reports.view"),
   ]);
   const numbers = [
-    [t("numbers.revenue"), format.number(sales.revenueCents / 100, { style: "currency", currency: CURRENCY })],
+    ...(showMoney
+      ? ([[t("numbers.revenue"), format.number(sales.revenueCents / 100, { style: "currency", currency: CURRENCY })]] as const)
+      : []),
     [t("numbers.tickets"), format.number(sales.tickets)],
     [t("numbers.orders"), format.number(sales.orders)],
   ] as const;

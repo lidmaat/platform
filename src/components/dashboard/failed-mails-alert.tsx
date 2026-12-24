@@ -5,11 +5,9 @@ import { useTranslations } from "next-intl";
 import { MailWarningIcon } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { MAX_RESEND_AT_ONCE } from "@/core/constants";
 import { apiRequest } from "@/lib/api-client";
 import { useApiAction } from "@/lib/forms";
-
-/** As MAX_RESEND_AT_ONCE in src/modules/orders/failed-mails.ts (a module, not for the browser). */
-const MAX_RESEND_AT_ONCE = 200;
 
 // Orders whose confirmation did not go out (src/modules/orders/failed-mails.ts): on the overview and above the orders.
 // `count` comes from the page; only someone who may send tickets again (orders.create) gets the button.

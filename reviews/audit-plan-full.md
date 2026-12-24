@@ -1,88 +1,103 @@
-# Full Spectrum Audit: Lidmaat Platform — General Repo Health (follow-up)
+# Full Spectrum Audit: Lidmaat platform, final run (rounds 3 to 7)
 
-**Date**: 2026-12-09
-**Mode**: Repo Health (broad check against conventions and best practices)
-**Source**: `platform/` working tree (Next.js 16, Hono API, Drizzle/Postgres, pg-boss), ~400 files under `src/`
-**Lenses Run**: 10/10 (Backend lens adapted from Rust/Tauri to server-side TypeScript, as chosen)
-**Lenses Skipped**: none
+**Date**: 2026-12-24
+**Mode**: Repo Health, repeated until a round found nothing more to fix
+**Source**: branch `audit/full-2026-12-23` up to the commit of this report (from `development` at `306592d`)
+**Lenses Run**: 10/10
+**Lenses Skipped**: none (the Rust/Tauri parts of the lenses were read as their Hono/Drizzle/Next.js counterparts)
 
-> **How this audit was done, and its limits.** The previous full audit (2026-12-08) is kept as `reviews/audit-plan-full-2026-12-08.md`. This run is a **follow-up**: I re-verified that audit's open findings against the current files and read about 40 high-risk files in full (payments, holds, scan, queue, middleware, proxy/CSP, media route, rich text, Docker/Compose/Caddy, CI, scanner UI, seat map). The lens criteria were applied directly rather than by invoking the ten `audit-as-*` skills one by one (those are written for a Tauri app, so Tauri-specific checks were replaced by Next.js/Hono equivalents). Roughly a tenth of the files were read; anything not listed under "Files reviewed" is unaudited. **Update 2026-12-09 (later): the fixes below were made in the working tree (nothing committed) and verified with `pnpm check` (112 test files, 1189 tests), `pnpm build` and `pnpm e2e` (21 tests, run in `nix develop`).**
+Earlier runs: `audit-plan-full-2026-12-23.md` (first, C1-C3 and R1-R24) and `audit-plan-full-2026-12-23-2.md` (second, S1-S7).
+
+**How far this run went.** One report for five rounds, because each looked in a different way:
+
+| Round | How | Found |
+|---|---|---|
+| 3 | All source files, CI, Dockerfile, Compose and scripts read line by line | F1-F4, F6-F9, F14, F16 |
+| 4 | Per kind of mistake: permissions, time zones, stale state, foreign keys, translations; about 68,000 made-up API requests; about 14,000 simultaneous sales, cancels, scans and refunds | F1, F5, F10-F13, F15 |
+| 5 | A browser over 33 kinds of page, as administrator, in Dutch (360 and 1280 px) and English (320 px), dialogs and menus opened: console, hydration, overflow, untranslated text, focus, axe with best practices | F17 |
+| 6 | Every change since the second run read again as a reviewer; stress and API tests repeated | F18, by the API test |
+| 7 | The kind of mistake of F18 looked up in every route; about 45,000 made-up requests with more empty and half-filled bodies | nothing |
+
+The split of findings over rounds 3 and 4 is approximate. Accepted decisions (THREAT-MODEL N1-N4, one replica, no dark mode yet, no
+paid-purchase e2e) are not findings.
+
+Checks on this state: typecheck, lint, format, import cycles and OpenAPI pass; 1273 tests in 119 files pass; `pnpm build` passes; all 22 browser
+tests pass. The last API fuzz runs (45,000 requests) gave no 500. The last stress run gave no deadlock, no seat sold twice and no lost ticket.
+
+**Not tested**: the containers themselves, and restoring a backup (no Docker on this machine; the backup loops ran with stubbed commands);
+real payments at Stripe or Bancontact; a real screen reader; browsers other than Chromium; the dashboard as a role other than administrator in the
+browser (permissions were compared by reading).
 
 ---
 
 ## Master Verdict: APPROVE
 
-No critical issues. The security- and money-critical paths I read (payment start/confirm, seat holds, ticket scanning, CSRF, CSP, rich-text sanitising, webhook signature checks, queue retries) are carefully built: provider calls happen outside transactions, state changes are re-checked under row locks, and side effects ride the transaction. Every recommendation of this audit is now fixed or consciously left open (see "All Recommendations"). What stays open on purpose: the `waitForStart` cap in the payment code (not touched, by your choice), the paid-purchase e2e journey (removed on purpose in db9c372: the e2e server runs as production, where the test payment provider is refused), and the large-file split.
-
-## Status of the previous audit's findings (verified in code today)
-
-| Prior # | Finding | Status | Evidence |
-|---|---|---|---|
-| 1, 2 | Scanner raw palette shades and white-at-85% contrast | **Fixed** | No `*-950` or `white/85` classes left in `src/components/dashboard/scan/` |
-| 3 | `fill="#0e5a66"` in seating editor | **Fixed** | `editor-forms.tsx` uses `var(--brand)` |
-| 4 | Barrel import in payments | **Already fine** | `src/modules/payments/payments.ts` imports from `orders/confirm`, `orders/live`, `orders/token` directly, not the barrel |
-| 5 | Module-level cycle detection | **Fixed** | `scripts/check-cycles.ts:95-110` builds a module graph |
-| 6 | Memory/pids limits on postgres, caddy, backup | **Fixed** | `pids_limit` and `mem_limit` on every service in `compose.prod.yaml` |
-| 7 | e2e paid-purchase journey | **Not fixed on purpose** | Added in 7d8ca96, removed in db9c372: the e2e server runs as production and refuses the test provider (`src/env.ts`); covered by `src/modules/payments/payments.int.test.ts` |
-| 8 | DB-unavailable errors mapped to 503 | **Fixed** | `src/api/app.ts:88-110` (`PG_CONNECTION_LOST`, `database_unavailable`) |
-| 9 | `email_log` stuck queued after send | **Fixed** | `src/modules/mail/worker.ts:104-135` (`sent_unlogged` fallback) |
-| 10 | `errors.revision_conflict` i18n key | **Moot** | The code is not used anywhere in `src/` any more |
-| 11 | Object URL revocation in crop dialog | **Fixed** | `event-image.tsx`: a `useEffect` cleanup revokes the preview URL when the choice is replaced, closed or the page unmounts. `settings/image-field.tsx` makes no object URL; the only other one (`two-factor-section.tsx`) is revoked after 1 s |
-| 12, 13 | CONTRIBUTING cheat-sheet, `.editorconfig` | **Fixed** | Both added in the working tree |
-| 14 | Backup ships dumps off the host? | **Open by design** | The `backup` service writes to `./backups` only; the compose header and README say to copy that folder off the machine. No off-host shipping is built in |
-| 15 | Dead exports | **Fixed** | Removed unused `SignOutButton` (the `useSignOut` hook stays) and `isPermission`. Two unused exported *types* (`OrderLineKind`, `CheckInDirection`) were left: harmless, and they name the matching constant arrays |
-| 16 | Untested core files | **Fixed** | Added `core/errors.test.ts`, `core/orders.test.ts`, `core/public-links.test.ts`, `core/constants.test.ts`, `seating/rules.test.ts` |
-| 17 | Seat-map keyboard test | **Covered elsewhere** | No DOM test environment (jsdom) in the repo. Arrow-key navigation is covered by `e2e/m1.spec.ts` and the `nearestSeat` unit tests in `seating/geometry.test.ts` |
-| 18 | Scanner result states axe check | **Fixed** | `e2e/m5.spec.ts` runs axe on the "Mag binnen" and "Al binnen" result screens |
-| 19, 20 | Perf and extra a11y tests | **Not re-checked** | Outside the files read |
-
+Nothing critical or recommended is open. The first two runs had missed the most serious problems found here: a hall plan that could not be saved (F2),
+a buyer who got an error on a seat of an earlier cancelled order (F1) and deadlocks between staff and buyers (F3). The last round found nothing new.
+That is no proof that no bug is left: what was not tested is listed above.
 
 ## Verdict by Lens
 
-| # | Lens | Verdict | Critical | Recommendations |
-|---|------|---------|----------|-----------------|
-| 1 | Design Engineer | APPROVE WITH CHANGES | 0 | 1 |
-| 2 | UX Engineer | APPROVE | 0 | 1 |
-| 3 | Frontend Engineer | APPROVE | 0 | 2 |
-| 4 | Backend Engineer (server-side TypeScript) | APPROVE | 0 | 3 |
-| 5 | Structural Engineer | APPROVE | 0 | 1 |
-| 6 | Repo Maintainer | APPROVE | 0 | 3 |
-| 7 | Production Readiness | APPROVE | 0 | 4 |
-| 8 | DX Engineer | APPROVE | 0 | 2 |
-| 9 | Performance Engineer | APPROVE | 0 | 2 |
-| 10 | Accessibility Engineer | APPROVE | 0 | 2 |
+| # | Lens | Second run | Now | Critical | Recommendations left |
+|---|------|-----------|-----|----------|-----------------|
+| 1 | Design Engineer | APPROVE | APPROVE | 0 | 0 |
+| 2 | UX Engineer | APPROVE | APPROVE | 0 | 0 |
+| 3 | Frontend Engineer | APPROVE | APPROVE | 0 | 0 |
+| 4 | Backend Engineer | APPROVE | APPROVE | 0 | 0 |
+| 5 | Structural Engineer | APPROVE | APPROVE | 0 | 0 |
+| 6 | Repo Maintainer | APPROVE | APPROVE | 0 | 0 |
+| 7 | Production Readiness | APPROVE | APPROVE | 0 | 0 |
+| 8 | DX Engineer | APPROVE | APPROVE | 0 | 0 |
+| 9 | Performance Engineer | APPROVE | APPROVE | 0 | 0 |
+| 10 | Accessibility Engineer | APPROVE | APPROVE | 0 | 0 |
 
 ## All Critical Issues (Must Fix)
 
-**None.**
+None open. Found and fixed in these rounds:
+
+| # | Issue | Lens(es) | File(s) | Impact | Fix |
+|---|-------|----------|---------|--------|-----|
+| F1 | Holding or selling a seat again deleted the lines of the cancelled order that had it before | Backend | `orders/holds.ts`, `orders/box-office.ts` | An error for the buyer when that order had tickets, otherwise silently lost history | Only the lines of the order that holds the seat now go |
+| F2 | A table or shape placed over the top or left edge got negative coordinates | UX, Frontend | `seating/edit.ts` | The whole plan could no longer be saved | Moved back inside the plan |
+| F3 | Staff and buyers locked performances and seats in different orders | Backend, Perf | `events/locks.ts`, `orders/*` | Deadlocks: a failed sale or change at busy moments | One order and one lock helper |
 
 ## Cross-Cutting Concerns
 
 | Concern | Flagged By | Root Cause | Unified Fix |
-|---|---|---|---|
-| **Single-process assumptions** — rate limits, hold tracker and realtime hub live in process memory | Backend, Production Readiness, Performance, Structural | Deliberate (design doc 02 §2.13; `web-singleton` guards it) | **Done:** the rule is stated next to the `app` service in `compose.prod.yaml` and in the README ("Self-hosting"). Scale-out would need the state moved to Postgres first |
-| **Supply-chain pinning is uneven** — was: Compose images tag-only, image build off in CI | Production Readiness, Repo Maintainer | — | **Done:** `postgres:18.7` and `caddy:2.11` are pinned by digest (Dependabot tracks docker-compose); the `image` CI job also runs for PRs that change `Dockerfile`, `docker/`, `compose*.yaml`, `Caddyfile` or `pnpm-lock.yaml`; CodeQL added |
-| **Contributor ergonomics gap** — was: no command cheat-sheet and no `.editorconfig` | DX, Repo Maintainer | — | **Done:** both added |
+|---------|-----------|------------|-------------|
+| Seats that change hands | Backend, UX | Each path had its own locking and cleaning up | `lockSeats` and `dropHeldLines`, used everywhere (F1, F3) |
+| Input that is valid but absurd | Backend, UX | Formats were checked, ranges were not | F5 and F13 refuse it with a 400 |
+| Personal data of sales that never happened | Backend, Prod | Only expired orders were cleared | S1 and F4, after 90 days |
 
 ## All Recommendations
 
-| # | Recommendation | Lens | File(s) | Priority | Status 2026-12-09 |
-|---|---|---|---|---|---|
-| 1 | Replace `fill="#0e5a66"` with a token | Design | `editor-forms.tsx` | Low | **Fixed** |
-| 2 | State "one `app` replica only" next to the service, and in README | Production / Backend | `compose.prod.yaml`, `README.md` | Medium | **Fixed** |
-| 3 | Run the Docker image build in CI when Docker-related files change | Production | `.github/workflows/ci.yml` | Medium | **Fixed** (`image-changes` job, plain `gh`, no extra action) |
-| 4 | Pin `postgres` and `caddy` images by digest in Compose | Production | `compose.prod.yaml` | Low | **Fixed** |
-| 5 | Add a security scan to CI | Production | `.github/workflows/codeql.yml` | Low | **Fixed** (CodeQL, SHA-pinned; needs code scanning enabled on the repo) |
-| 6 | Cap the payment-start wait (`START_WAIT_MS`, `waitForStart`) | Backend / Perf | `src/modules/payments/payments.ts` | Low | **Not fixed on purpose** (payment code left alone) |
-| 7 | Confirm and fix object URL leak in the image crop dialog | Frontend | `event-image.tsx` | Low | **Fixed** (effect cleanup) |
-| 8 | Add command cheat-sheet to `CONTRIBUTING.md` | DX | `CONTRIBUTING.md` | Low | **Fixed** |
-| 9 | Add `.editorconfig` | DX / Maintainer | repo root | Low | **Fixed** |
-| 10 | Resolve or ticket `TODO(domains)` | Maintainer | `src/env.ts:121` | Info | **Open** (waits for custom domains; per project rule no issue yet) |
-| 11 | Consider splitting the largest files (`seating/edit.ts`, `editor-canvas.tsx`, `seat-picker.tsx`, `orders/holds.ts`) | Structural / Maintainer | those files | Low | **Open** (judgement call, no defect) |
-| 12 | Keyboard-interaction unit test for the seat map | A11y | `seat-map.test.tsx` | Low | **Covered by e2e + `nearestSeat` tests** (no jsdom); a screen-reader pass by hand is still open |
-| 13 | Run axe on scanner result states in e2e | A11y | `e2e/m5.spec.ts` | Low | **Fixed** |
-| 14 | Re-check the older items 4, 7, 14–20 | All | see status table | Low | **Done** except 19–20 |
+None open. Those of the second run:
 
+| # | Recommendation | Now |
+|---|---------------|-----|
+| S1 | Buyer details of orders cancelled before they were paid | Cleared after 90 days, by decision of the maintainer |
+| S2 | `minimatch` advisory in lint tooling | Fixed by updating `typescript-eslint`; `pnpm audit` is clean |
+| S4 | Uploads of hosted instances were not backed up | In the backup loop and its healthcheck |
+
+Found and fixed in these rounds, besides F1-F3:
+
+| # | Issue | Lens | Fix |
+|---|-------|------|-----|
+| F4 | The mail log kept the address of an order whose buyer was cleared | Backend | Cleared with the buyer |
+| F5 | A NUL character in a text gave a 500 | Backend | 400 `invalid_request` |
+| F6 | An image added to a description during the nightly clean-up could be deleted | Backend | Checked again in the delete itself |
+| F7 | One of the two dashboard settings without the other was accepted outside production | DX | Both or none, everywhere |
+| F8 | At the box office a seat someone else just took stayed chosen, so every next try failed | UX | Dropped from the choice |
+| F9 | Dragging the seat map and letting go outside it kept it moving; three controls had a wrong role or name | Frontend, A11y | Fixed |
+| F10 | Scanner and box office opened on the matinee while people came in for the evening | UX | The performance closest to now |
+| F11 | What was typed during a save counted as saved | Frontend | Five forms ask before leaving |
+| F12 | The box office role saw the revenue of an event | Backend, UX | Only with `reports.view` |
+| F13 | Typing year 27 stored the year 0027 | Backend, UX | 2000 to 2100 only |
+| F14 | Copying backup codes failed silently | UX | A message |
+| F15 | Removing a seating plan while a performance chose it gave a 500 | Backend | `seating_plan_invalid` |
+| F16 | The retry link of a guest list lost its language; the resend limit existed twice | DX, Maintainer | Fixed |
+| F17 | Wide tables did not scroll by keyboard in every browser; the menu was in no landmark; a heading level was skipped | A11y | Focusable tables, `nav`, `h2` |
+| F18 | Changing an event or season without any field gave a 500 | Backend | Accepted, nothing changes |
 
 ---
 
@@ -92,40 +107,30 @@ No critical issues. The security- and money-critical paths I read (payment start
 
 ## 1. Design Engineer
 
-**Verdict**: APPROVE WITH CHANGES
+**Verdict**: APPROVE
 
-### Files reviewed
+**Files reviewed**: all components and `globals.css`; 33 kinds of page in the browser at 320, 360 and 1280 px.
 
-| Area | Files |
-|---|---|
-| Layout and theme | `src/app/layout.tsx` |
-| Scanner | `components/dashboard/scan/verdict.ts`, `scan-mode.tsx` (token and contrast check) |
-| Seating | `components/seating/seat-map.tsx`, `editor-forms.tsx` |
-| Primitives | `components/ui/dialog.tsx` |
-
-### Critical issues
-
-None.
-
-### Recommendations
-
-| # | Location | Issue | Fix |
-|---|---|---|---|
-| D1 | `editor-forms.tsx:234` | Hardcoded `#0e5a66` bypasses the `--brand` token, so it will not follow an organisation's brand colour | Use `fill-brand`, or the existing seat fill logic |
+**Critical issues**: none. **Recommendations**: none. **Nice-to-haves**: none.
 
 ### Design System Compliance
-
-The previous audit's scanner findings (raw `*-950` shades, `white/85` contrast) are gone. Verdict styling now comes from `verdict.ts` without palette shades. I did not re-read `globals.css`, so the earlier token-fidelity rating is carried over, not re-verified.
+No colour, radius or type outside the tokens. The new focus ring of tables uses `--ring`.
 
 ### Visual State Coverage
 
-Not re-audited. Carried over from the 2026-12-08 report (all seven states covered). The seat map exposes selected (`aria-pressed`) and unavailable (`aria-disabled`) states in the markup.
+| Component/Element | Hover | Focus | Active | Disabled | Loading | Empty | Error | Dark Mode |
+|---|---|---|---|---|---|---|---|---|
+| Links, buttons, tabs, menus | OK | OK | OK | OK | OK | n/a | n/a | not designed (decision) |
+| Tables | OK | OK (F17) | n/a | n/a | OK | OK | n/a | not designed |
+| Forms, dialogs | OK | OK | OK | OK | OK | n/a | OK | not designed |
+| Seat maps, plan editor, scan mode | OK | OK | OK | OK | OK | OK | OK | not designed |
 
 ### Verdict Details
-
-- Token fidelity: one known exception (D1).
-- Dark mode: unsupported by design, unchanged.
-- Animation and consistency: not re-checked.
+- Design Token Fidelity: PASS
+- Visual State Coverage: PASS
+- Dark Mode Parity: PASS (deliberately not designed yet)
+- Animation Quality: PASS
+- Visual Consistency: PASS (no page scrolls sideways, also at 320 px)
 
 ---
 
@@ -133,28 +138,33 @@ Not re-audited. Carried over from the 2026-12-08 report (all seven states covere
 
 **Verdict**: APPROVE
 
-### User Journey Map (spot-checked paths)
+**Files reviewed**: every public and dashboard page and its forms.
 
-| Journey | Assessment |
-|---|---|
-| Pay for an order | ✅ Idempotent start: double click yields one payment; a buyer in the banking app keeps seats until the payment expires plus a grace period; "payment is being checked" is a distinct, honest state instead of silently starting a second payment |
-| Order expiry mid-payment | ✅ If the hold ran out while the provider was asked, the buyer never gets a pay link for seats someone else may own (`stillHeld`) |
-| Scan at the door | ✅ Result kinds are explicit (`ok`, `duplicate`, `wrong_performance`, `invalid`) and every result except invalid is recorded |
-| Seat selection | ✅ Keyboard arrows on the seat map, group with a help text |
+**Critical issues**: none open; F2 is fixed. **Recommendations**: none open; F8, F10-F14 are fixed.
 
-### Recommendations
+**Nice-to-haves**: a second seat clicked within the tens of milliseconds in which the first is being held is dropped.
 
-| # | Finding | Fix |
+### User Journey Map
+
+| Journey | Step | State |
 |---|---|---|
-| U1 | Prior items (paid-purchase e2e journey, manual-search hint on idle scanner) not re-checked | Re-verify in `e2e/` and `scan-parts.tsx` |
+| Buy | Choose seats, details, pay, tickets by mail | OK |
+| Buy | Choose a seat of an earlier cancelled order | OK (F1) |
+| Buy | Pay after the time is over | OK: flagged, staff decide (by design) |
+| Box office | Sell a seat someone else just took | OK (F8) |
+| Door | Open the scanner between two performances | OK (F10) |
+| Organize | Draw a hall up to its edges and save | OK (F2) |
+| Organize | Keep typing during a save, then leave | OK (F11): asks first |
 
 ### Interaction Consistency Check
-
-Not re-audited beyond the paths above; the earlier report's shared-form, dialog and announcer patterns are carried over.
+Saving, unsaved work, errors and dialogs follow one pattern each. In the crawl every opened dialog and menu closed with Escape and gave the focus back.
 
 ### Verdict Details
-
-No new UX problems found in the files read.
+- Discoverability: PASS
+- Flow Completeness: PASS
+- Error Recovery: PASS
+- Feedback & Status: PASS
+- Consistency: PASS
 
 ---
 
@@ -162,62 +172,56 @@ No new UX problems found in the files read.
 
 **Verdict**: APPROVE
 
-### Render Path Analysis
+**Files reviewed**: all of `src/app`, `src/components`, `src/lib`, `src/seating`.
 
-Not repeated in full. The seat map keeps a roving `tabIndex` (focused seat 0, others -1) and handles keys on the SVG; the live-update hook is `src/lib/live.ts`.
+**Critical issues**: none. **Recommendations**: none open; F9 and F11 are fixed. **Nice-to-haves**: none.
+
+### Render Path Analysis
+Timers and listeners are cleaned up on unmount. The seat map renders on pan, zoom and live updates only. The crawl showed no hydration mismatch
+and no console error, apart from the browser's own line for a real 404.
 
 ### Type Safety Assessment
-
-`rg`-style checks were limited to `eslint-disable` and TODO markers: **0** `eslint-disable` comments in `src/`, and one `TODO` (`src/env.ts:121`). This supports the earlier "zero `any` / `@ts-ignore`" claim but I did not re-count `any`.
-
-### Recommendations
-
-| # | Issue | Fix |
-|---|---|---|
-| F1 | No `revokeObjectURL` anywhere in `src/` | Open the crop dialog and revoke on unmount if it creates object URLs |
-| F2 | Several 18–31 KB client components | Split when next touched (see Structural) |
+Strict, no `any` and no suppressions. Client types come from the generated OpenAPI file, which CI compares with the routes.
 
 ### Verdict Details
-
-No blocking issues. Zero lint suppressions is notable.
+- Component Architecture: PASS
+- State Management: PASS
+- Type Safety: PASS
+- Rendering Performance: PASS
+- Bundle Impact: PASS
 
 ---
 
-## 4. Backend Engineer (server-side TypeScript, adapted from Rust/Tauri)
+## 4. Backend Engineer
 
 **Verdict**: APPROVE
 
-### Error Path Analysis
+**Files reviewed**: all of `src/api`, `src/modules`, `src/server`, `src/db`, `src/core`.
 
-| Path | Finding |
-|---|---|
-| API errors | RFC 9457 problems with stable codes; unknown errors become `internal_error` with the framework message withheld; DB outage becomes 503 `database_unavailable` |
-| Payment start | Provider is called **outside** any transaction; the row is written `open` first, then promoted to `pending`; failures mark it `failed` guarded by `status = 'open'` |
-| Webhooks (Stripe) | `constructEvent` with the webhook secret |
-| Webhooks (Bancontact Pay) | Detached JWS-style signature verified with `node:crypto` `verify` against a public key; malformed header rejected |
-| Mail | 11 attempts with backoff; if the send succeeded but the log update fails, the row ends `sent_unlogged` instead of being resent |
-| Rich text | Whitelist sanitiser with node, depth and text caps; links limited to http(s)/mailto; images only by uploaded file id |
+**Critical issues**: none open; F1 and F3 are fixed. **Recommendations**: none open; S1, F4-F6, F12, F13, F15 and F18 are fixed.
+
+**Nice-to-haves**: the buyer of an anonymous sale is stored as `Kassaverkoop`, in Dutch for every organization.
+
+### Error Path Analysis
+- Database errors a user can cause have a code of their own; every other becomes a logged 500 without details, or a 503 when the database is away.
+- A payment for an order that ended never gives tickets: it is flagged and staff who may refund get a mail.
+- Every error code without its own text falls back to a general one in both languages.
 
 ### Resource Lifecycle Audit
 
-| Resource | Lifecycle | Finding |
-|---|---|---|
-| DB transactions | Row locks on `order` then `payment`, same order everywhere | ✅ Consistent lock ordering avoids deadlocks |
-| pg-boss | `ensureQueue` tolerates web and worker creating a queue concurrently; web only sends, worker supervises | ✅ |
-| Request body | `limitBody` buffers at most the limit when there is no Content-Length | ✅ |
-| Rate limiters | In process memory, keyed per IP or staff id | ⚠️ Correct only with one web process (see cross-cutting concern) |
-
-### Recommendations
-
-| # | Issue | Fix |
-|---|---|---|
-| B1 | Single-process limiters and realtime hub are not stated in the deployment file | Document "one app replica" |
-| B2 | Second click on "pay" can wait up to 20 s inside the request (`START_WAIT_MS`) | Return a "starting" status after about 5 s and let the client poll |
-| B3 | `proxy.ts` only checks that a session cookie exists before the dashboard | Fine because pages verify the session (documented). Keep that invariant when adding new dashboard routes |
+| Resource | Allocated In | Cleaned Up In | Error Path Cleanup | Risk |
+|---|---|---|---|---|
+| Seats and places | `orders/holds` | expiry, cancel, taken over | yes (F1) | low |
+| Provider payment | `payments` | cancel, expiry, reconcile | yes | low |
+| Buyer details | checkout | nightly retention | yes (S1, F4) | low |
+| Uploaded files | `files` | nightly clean-up | yes (F6) | low |
 
 ### Verdict Details
-
-Strong. No unsafe patterns found; transaction boundaries and idempotency are deliberate.
+- Error Handling: PASS
+- Concurrency Safety: PASS (stress test)
+- Resource Management: PASS
+- API Correctness: PASS (fuzz test)
+- File System Safety: PASS
 
 ---
 
@@ -225,23 +229,33 @@ Strong. No unsafe patterns found; transaction boundaries and idempotency are del
 
 **Verdict**: APPROVE
 
-### Dependency Map
+**Files reviewed**: all imports, `scripts/check-cycles` output.
 
-Layering as documented in `CLAUDE.md`: `core` (pure) → `modules/<domain>` → `api/routes` → `app`. Process code is in `server/`, browser helpers in `lib/`. ESLint enforces the boundaries, and `check-cycles.ts` now also tracks module-level cycles.
+**Critical issues**: none. **Recommendations**: none.
+
+**Nice-to-haves**: the tolerated module cycle auth, events, mail, orders, payments, realtime, staff is large. Splitting it is a project of its own.
+
+### Dependency Map
+```
+app, components -> lib, seating, core, module indexes
+api/routes      -> modules -> core, db
+modules/orders  -> modules/events/locks (one lock order for both)
+```
 
 ### Boundary Crossing Analysis
 
-`payments/payments.ts` now imports `orders/confirm`, `orders/live` and `orders/token` by file, not through the `orders` barrel. The `orders ⇄ payments` module cycle still exists in principle (tolerated and tracked by design).
-
-### Recommendations
-
-| # | Issue | Fix |
-|---|---|---|
-| S1 | Very large files (`seating/edit.ts`, `orders/holds.ts`, `editor-canvas.tsx`) | Split along natural seams when next changed |
+| Crossing | From -> To | Clean? | Notes |
+|---|---|---|---|
+| Locks | orders -> `events/locks` | yes | replaces own queries |
+| Shared limits | component -> `core/constants` | yes | replaces a copy (F16) |
+| Database from pages or API | none | yes | refused by ESLint |
 
 ### Verdict Details
-
-Architecture is machine-enforced and matches the written rules.
+- Dependency Direction: PASS
+- Module Coupling: PASS (known cycle)
+- Cohesion: PASS
+- Layer Boundaries: PASS
+- Change Propagation: PASS
 
 ---
 
@@ -249,32 +263,34 @@ Architecture is machine-enforced and matches the written rules.
 
 **Verdict**: APPROVE
 
+**Files reviewed**: whole repository, branch diff, CI, lint and knip output.
+
+**Critical issues**: none. **Recommendations**: none open; S2 and F16 are fixed.
+
+**Nice-to-haves**: some exports are used only in their own file. Commit `38bc09f` has a type error on its own that `f9b0e18` fixes.
+
 ### Convention Compliance Checklist
 
-| Convention (from `CLAUDE.md`) | Result |
-|---|---|
-| No server actions, logic in plain functions | ✅ routes in `src/api/routes` stay thin in the files read |
-| UUIDv7 keys not in public URLs | ✅ order access uses a hashed token (`hashToken`); media uses keys |
-| Side effects in the transaction (`queueEmail(mail, tx)`, `publish(..., tx)`) | ✅ seen in payments and scan |
-| Money in integer cents | ✅ `amountCents`, `totalCents` |
-| `pnpm check` is the gate | ✅ matches CI job; not run here |
-| Lint suppressions | ✅ none in `src/` |
+| Convention | Status | Notes |
+|---|---|---|
+| File placement, naming | OK | |
+| Barrel exports | OK | |
+| Import ordering, type imports, aliases | OK | |
+| No dead code left | OK | |
+| Structured logging | OK | |
+| No lint suppressions | OK | |
+| CLAUDE.md present | OK | |
+| Translations | OK | same keys and placeholders in `nl` and `en` |
 
 ### Reuse Opportunities
-
-None new.
-
-### Recommendations
-
-| # | Issue | Fix |
-|---|---|---|
-| M1 | No `.editorconfig` | Add one matching Prettier |
-| M2 | `TODO(domains)` in `env.ts:121` | Ticket it or reference the design doc |
-| M3 | Compose images not digest-pinned while Dockerfile is | Pin by digest |
+None left: the copies found are now `lockSeats`, `dropHeldLines`, `nearestPerformance`, `DaySchema` and `MAX_RESEND_AT_ONCE`.
 
 ### Verdict Details
-
-Exceptionally consistent; two rules in `CLAUDE.md` (Dutch with the maintainer, no commits by Claude) are process rules I followed here: nothing was committed or changed in the repo except this review file.
+- File Organization: PASS
+- Naming Consistency: PASS
+- Import Hygiene: PASS
+- Code Reuse: PASS
+- Lint Compliance: PASS
 
 ---
 
@@ -282,41 +298,39 @@ Exceptionally consistent; two rules in `CLAUDE.md` (Dutch with the maintainer, n
 
 **Verdict**: APPROVE
 
+**Files reviewed**: Dockerfile, Compose files, `deploy/hosted`, workflows, startup, queue, health checks, README.
+
+**Critical issues**: none. **Recommendations**: none open; S4 is fixed.
+
+**Nice-to-haves**: practise a restore once with the README steps on a test server. Hosted instances now keep about two weeks of daily copies of
+their uploads: watch the disk of a host with many images.
+
 ### Failure Mode Analysis
 
-| Failure | Handling |
-|---|---|
-| Postgres down | API returns 503; healthchecks on postgres and worker; services `restart: unless-stopped` |
-| Worker stalls | Worker exits itself after 5 minutes without its minutely job; Compose restarts it; healthcheck reads a heartbeat |
-| SMTP outage during a sale | Retries for about three hours |
-| Provider slow/unreachable | Payment marked `failed` or "being checked"; reconcile job runs on its own queue so it cannot hold up cart expiry |
-| Missed webhook | Provider re-asked on refresh and by the reconcile job |
-| Logs leaking secrets | Caddy access log strips tokens from paths, query strings, `Referer` and `Location`; API log records the route pattern, not the path |
+| Scenario | What Fails | User Impact | Recovery | Handled? |
+|---|---|---|---|---|
+| Copy of the database or uploads fails | new backups | none | old ones stay, container unhealthy | yes (S4) |
+| Rush at the start of a sale | nothing | none | locks in one order | yes (F3) |
+| Database away | requests | 503 | reconnects | yes |
+| Mail server away for hours | confirmations | no tickets yet | sent again in one click | yes |
+| Rolling back over migration 0042 | nothing | none | it only loosens a check | yes, by reading |
 
 ### Environment Checklist
 
-| Item | Status |
-|---|---|
-| Containers drop all capabilities, memory and pids limits | ✅ |
-| Upload cap | ✅ Caddy 11 MB vs app 10 MB |
-| Env validation | ✅ `src/env.ts` with tests (not re-read in full) |
-| `.env` ignored, `.env.example` tracked | ✅ `.gitignore` lines 37-38 |
-| Image build checked in CI | ⚠️ Off unless `vars.BUILD_IMAGE == 'true'` |
-| Security scan | ⚠️ Only `pnpm audit --prod`; no code or secret scan |
-| Compose images | ⚠️ Tag-only |
-
-### Recommendations
-
-| # | Issue | Fix |
-|---|---|---|
-| P1 | Docker build only checked at release | Run when Docker files change |
-| P2 | Add CodeQL or gitleaks | One extra workflow |
-| P3 | Pin `postgres:18.7`, `caddy:2.11` by digest | Dependabot proposes updates |
-| P4 | Off-server backups (carried over from prior audit, not re-checked) | Confirm the backup service ships dumps off the host |
+| Concern | Dev | Prod | Gap? |
+|---|---|---|---|
+| File paths | local folder | volume | no |
+| Network | loopback | proxy, checked at start | no |
+| Permissions | own user | non-root | no |
+| Config | `.env.example` | validated at start | no (F7) |
+| Build output | same | image | image not built here |
 
 ### Verdict Details
-
-Operationally mature for a pre-1.0 project.
+- E2E Flow: PASS
+- Error Recovery: PASS
+- Data Integrity: PASS
+- Environment Parity: PASS
+- Observability: PASS
 
 ---
 
@@ -324,28 +338,29 @@ Operationally mature for a pre-1.0 project.
 
 **Verdict**: APPROVE
 
+**Files reviewed**: README, CONTRIBUTING, scripts, `src/env.ts`, OpenAPI.
+
+**Critical issues**: none. **Recommendations**: none open; F7 is fixed.
+
+**Nice-to-haves**: there is no documented way to run the tests without Docker.
+
 ### Error Message Audit
 
-| Surface | Finding |
-|---|---|
-| API errors | Stable `code` plus a plain sentence ("Sign in first.", "Requires the permission …") |
-| 429 | "Too many requests. Wait a moment and try again." |
-| Env/boot | Validated in `src/env.ts` (not re-read) |
+| Error Scenario | Current Message | What Developer Needs | Suggested Message |
+|---|---|---|---|
+| One dashboard setting missing | names both settings (F7) | same | keep |
+| Date out of range | `Not between 2000 and 2100`, with the field | same | keep |
+| Text the database cannot hold | 400 `invalid_request` | same | keep |
 
 ### Developer Journey
-
-`CLAUDE.md` and `AGENTS.md` give rules and the `pnpm check` gate; code comments reference design docs by number, which helps tracing intent. Gaps: no short command cheat-sheet for running a single test, and no `.editorconfig`.
-
-### Recommendations
-
-| # | Issue | Fix |
-|---|---|---|
-| X1 | No cheat-sheet in `CONTRIBUTING.md` | Add `pnpm vitest run path`, `pnpm test:unit`, `pnpm e2e -g name` |
-| X2 | No `.editorconfig` | Add |
+Setup wizard and demo data first, `pnpm check` daily; CI runs the same.
 
 ### Verdict Details
-
-Good. Heavy reliance on external design docs (`../docs/platform/`) means a contributor without the docs repo loses context; mention that in `CONTRIBUTING.md`.
+- Error Quality: PASS
+- Defaults & Config: PASS
+- Keyboard Experience: PASS
+- Discoverability: PASS
+- Workflow Integration: PASS
 
 ---
 
@@ -353,33 +368,29 @@ Good. Heavy reliance on external design docs (`../docs/platform/`) means a contr
 
 **Verdict**: APPROVE
 
-### Resource Budget
+**Files reviewed**: holds, checkout, confirm, live updates, queue, seat map.
 
-| Resource | Budget | Note |
-|---|---|---|
-| App / worker / Postgres / Caddy / backup memory | 1g / 512m / 1g / 128m / 512m defaults, overridable | ✅ explicit |
-| Request body | 2 MB for seating plans, 10 MB uploads | ✅ |
-| Public media | `max-age=31536000, immutable`, ETag, 304 support | ✅ |
-| Realtime stream | Excluded from compression in Caddy | ✅ |
+**Critical issues**: none open; F3 is fixed. **Recommendations**: none. **Nice-to-haves**: none.
+
+### Resource Budget (by reading and the stress test, not a load test on production hardware)
+
+| Resource | Second run | Now | Concern? |
+|---|---|---|---|
+| Queries per checkout | base | one short shared lock more | no |
+| Queries per confirmation | base | one lock query more | no |
+| Event listeners | removed on unmount | same | no |
+| Memory per hour | bounded caches | same | no |
 
 ### Hot Path Analysis
-
-| Path | Finding |
-|---|---|
-| Sale start (many buyers at once) | Per-IP limits on baskets (20 per 10 min) and checkout (10/min); provider calls outside transactions so no lock is held during network I/O; k6 script exists (`load:sale`) |
-| Payment start retry | Poll loop up to 20 s per waiting click (see B2) |
-| Availability recount per hold | Carried over from prior audit, not re-checked |
-
-### Recommendations
-
-| # | Issue | Fix |
-|---|---|---|
-| E1 | Bounded but long server-side wait in `waitForStart` | Shorten and let the client poll |
-| E2 | Re-run `pnpm load:sale` after payment changes and record results in docs | Nothing measured in this run |
+Buyers of one performance wait for each other only when places or a ticket type with a maximum are counted; numbered seats lock only those seats and
+their neighbours. Staff changes no longer block a buyer who is writing order lines.
 
 ### Verdict Details
-
-No performance defects found by reading; nothing was measured.
+- Memory Management: PASS
+- API Efficiency: PASS
+- I/O Patterns: PASS
+- Startup Impact: PASS
+- Long-Session Stability: PASS
 
 ---
 
@@ -387,28 +398,34 @@ No performance defects found by reading; nothing was measured.
 
 **Verdict**: APPROVE
 
-### Keyboard Navigation Walkthrough (from code, not run)
+**Files reviewed**: all components; axe (WCAG 2.2 AA and best practices) on 33 kinds of page, their menus and dialogs.
 
-Seat map: one focusable seat at a time (roving tabindex), key handling on the SVG, zoom buttons with labels. The seat picker moves focus to a heading when the last ticket is removed.
+**Critical issues**: none. **Recommendations**: none open; F9 and F17 are fixed.
+
+**Nice-to-haves**: the fields on the name card are named after what they show ("Box for Name"), not after the sample text in them: axe's experimental
+rule for voice control reports that. A table that fits the screen is a tab stop too.
+
+### Keyboard Navigation Walkthrough
+
+| Step | Action | Expected Focus | Expected Announcement | Handled? |
+|---|---|---|---|---|
+| Any dialog or menu | open, Escape | back on its button | title | yes, crawl |
+| Wide table on a phone | Tab, arrow keys | the table | "Table" | yes (F17) |
+| Basket | remove the last ticket | its heading | "Your seats" | yes |
+| Scan mode | start, leave | overlay, start button | "Scan mode" | yes, browser test |
 
 ### ARIA Checklist
 
-| Item | Status |
-|---|---|
-| Seat map group labelled and described (`aria-label`, `aria-describedby`) | ✅ |
-| Seats: `role="button"` with `aria-pressed` and `aria-disabled`, or `role="img"` when not selectable | ✅ |
-| Decorative SVG hidden (`aria-hidden`) | ✅ |
-| Legend labelled | ✅ |
-| Scanner contrast | ✅ prior failure no longer present in the code |
-| Real screen-reader test of the seat map | ❓ not done |
-
-### Recommendations
-
-| # | Issue | Fix |
-|---|---|---|
-| A1 | No evidence of a keyboard unit test or screen-reader pass for the seat map | Add test, do one NVDA/VoiceOver pass |
-| A2 | axe on scanner result states | Add to e2e |
+| Element | Role | Label | States | Keyboard | Notes |
+|---|---|---|---|---|---|
+| Dashboard menu | navigation | "Menu" | OK | OK | F17 |
+| Tools of the plan editor | group | OK | pressed | Tab, letters | F9 |
+| Quantity of a ticket | text | read with its number | n/a | n/a | F9 |
+| Messages | status, alert | OK | n/a | n/a | |
 
 ### Verdict Details
-
-Solid for what the code shows. Contrast was not measured by running the app.
+- Screen Reader Compatibility: PASS (by roles and axe; no real screen reader was used)
+- Keyboard Navigation: PASS
+- Focus Management: PASS
+- Color Contrast: PASS
+- Motion Sensitivity: PASS

@@ -57,6 +57,15 @@ export function zonedParts(at: Date, timeZone: string): { day: string; time: str
   return { day: local.slice(0, 10), time: local.slice(11, 16) };
 }
 
+/** The first and last day a date field takes: it also gives 0027 when 27 is typed. */
+export const DAY_RANGE = { min: "2000-01-01", max: "2100-12-31" } as const;
+
+/** Whether a date (YYYY-MM-DD, with or without a time) is in that range; far outside it the sums and formats above break. */
+export function isPlausibleDate(iso: string): boolean {
+  const day = iso.slice(0, 10);
+  return day >= DAY_RANGE.min && day <= DAY_RANGE.max;
+}
+
 /** The day after (YYYY-MM-DD). */
 export function nextDay(day: string): string {
   return new Date(parseDay(day) + DAY_MS).toISOString().slice(0, 10);

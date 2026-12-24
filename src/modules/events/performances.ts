@@ -7,7 +7,7 @@ import { db, type Tx, one } from "@/db";
 import { performance, season, seatingPlan, venue } from "@/db/schema";
 import { freezePerformances, planOfVenue, siblingPlan, unfreezePerformance } from "./seating";
 import { type EventRow, orgSettings, type Performance, type PerformanceInput, type PerformanceRow, toPerformance, write } from "./events";
-import { lockEvent, lockPerformance } from "./locks";
+import { lockEvent, lockPerformance, PERFORMANCE_LOCK } from "./locks";
 import { placesTaken } from "./places";
 import { performancesHaveOrders } from "./sales";
 
@@ -201,7 +201,7 @@ async function adoptPlan(tx: Tx, parent: EventRow, from: PerformanceRow, actor: 
       ),
     )
     .orderBy(asc(performance.id))
-    .for("update");
+    .for(PERFORMANCE_LOCK);
   const candidateIds = candidates.map((c) => c.id);
   const taken = await withPlacesTaken(tx, candidateIds);
   const ids = candidateIds.filter((id) => !taken.has(id));

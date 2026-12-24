@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   canTransition,
   checkPublish,
+  nearestPerformance,
   performanceSlug,
   performanceTimesError,
   priceInZone,
@@ -13,6 +14,26 @@ describe("performanceSlug", () => {
   it("uses the start on the organization's clocks", () => {
     expect(performanceSlug(new Date("2027-03-14T19:00:00Z"), "Europe/Brussels")).toBe("2027-03-14-2000");
     expect(performanceSlug(new Date("2027-07-14T22:30:00Z"), "Europe/Brussels")).toBe("2027-07-15-0030");
+  });
+});
+
+describe("nearestPerformance", () => {
+  const at = (time: string) => ({ startsAt: new Date(`2026-03-14T${time}:00Z`) });
+  const nearest = (now: string, ...times: string[]) => nearestPerformance(times.map(at), at(now).startsAt);
+
+  it("is null without performances", () => {
+    expect(nearest("19:30")).toBeNull();
+  });
+
+  it("takes the one that starts or started closest to now, in any order", () => {
+    expect(nearest("19:30", "19:00", "21:00")).toEqual(at("19:00"));
+    expect(nearest("19:30", "18:00", "19:15", "17:00")).toEqual(at("19:15"));
+    expect(nearest("19:30", "22:00", "21:00", "10:00")).toEqual(at("21:00"));
+  });
+
+  it("moves on from the matinee once the evening performance is nearer", () => {
+    expect(nearest("16:00", "14:00", "20:00")).toEqual(at("14:00"));
+    expect(nearest("19:30", "14:00", "20:00")).toEqual(at("20:00"));
   });
 });
 

@@ -22,7 +22,7 @@ export function GeneralForm({ settings }: { settings: OrganizationSettingsView }
   const [vatLiable, setVatLiable] = useState(settings.vatLiable);
   const [enterpriseNumber, setEnterpriseNumber] = useState(settings.enterpriseNumber ?? "");
   const [dirty, setDirty] = useState(false);
-  useUnsavedGuard(dirty);
+  useUnsavedGuard(dirty || pending);
   const normalized = normalizeEnterpriseNumber(enterpriseNumber);
   // Checked while typing; the server's answer only matters for what it checks itself.
   const enterpriseNumberError = enterpriseNumber.trim() !== "" && !normalized ? t("enterpriseNumberInvalid") : errorFor("enterpriseNumber");
@@ -34,6 +34,8 @@ export function GeneralForm({ settings }: { settings: OrganizationSettingsView }
     const street = text("street");
     const postalCode = text("postalCode");
     const city = text("city");
+    // Cleared before sending: what is typed while the answer is on its way is unsaved again.
+    setDirty(false);
     void save({
       name: text("name"),
       displayName: localizedFields(LOCALES, (l) => text(`displayName.${l}`)),
@@ -43,7 +45,7 @@ export function GeneralForm({ settings }: { settings: OrganizationSettingsView }
       ...(vatLiable ? { defaultVatRate: Number(form.get("defaultVatRate")) } : {}),
       vatNumber: vatLiable ? text("vatNumber") || (normalized ? vatNumberFor(normalized) : null) : null,
       address: street || postalCode || city ? { street, postalCode, city, country: text("country") } : null,
-    }).then((ok) => ok && setDirty(false));
+    }).then((ok) => !ok && setDirty(true));
   }
 
   return (

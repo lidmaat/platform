@@ -33,7 +33,7 @@ const SetupRequestSchema = z
     }),
     admin: z.object({
       name: safeText(MAX_NAME_LENGTH).min(1).openapi({ example: "An Peeters" }),
-      email: z.email().openapi({ example: "an@deplanken.be" }),
+      email: z.email().max(254).openapi({ example: "an@deplanken.be" }),
       password: z.string().min(MIN_PASSWORD_LENGTH).max(MAX_PASSWORD_LENGTH),
     }),
     payment: z

@@ -1,5 +1,6 @@
 // The API first: it teaches zod about OpenAPI before any schema is made (as in the other integration tests).
 import { createApi } from "@/api/app";
+import { STAFF_LIMITS } from "@/api/middleware";
 import { randomUUID } from "node:crypto";
 import { asc, eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
@@ -186,10 +187,10 @@ describe("POST /scan", () => {
     expect(await noCode.json()).toMatchObject({ code: "invalid_request" });
   });
 
-  it("rate-limits one staff member at 60 scans a minute, and only that member", async () => {
+  it("rate-limits one staff member at 300 scans a minute, and only that member", async () => {
     const scanner = await signInAs("scanner");
     await sellSeats();
-    for (let i = 0; i < 60; i++) {
+    for (let i = 0; i < STAFF_LIMITS.scan.limit; i++) {
       const res = await postScan(scanner, { qr: "junk", performanceId, scannedAt: SCANNED_AT });
       expect(res.status).toBe(200);
     }

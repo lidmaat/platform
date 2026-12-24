@@ -102,6 +102,9 @@ const schema = z
     LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
   })
   .superRefine((value, ctx) => {
+    if (Boolean(value.DASHBOARD_PUBLIC_KEY) !== Boolean(value.DASHBOARD_ORIGIN)) {
+      ctx.addIssue({ code: "custom", path: ["DASHBOARD_ORIGIN"], message: "DASHBOARD_PUBLIC_KEY and DASHBOARD_ORIGIN go together" });
+    }
     if (value.NODE_ENV !== "production") return;
     if (value.TEST_PAYMENTS === "on") {
       ctx.addIssue({ code: "custom", path: ["TEST_PAYMENTS"], message: "Never in production: anyone could mark an order paid" });
@@ -122,9 +125,6 @@ const schema = z
         path: ["BETTER_AUTH_SECRET"],
         message: "A placeholder or too predictable: generate one with `openssl rand -base64 32`",
       });
-    }
-    if (Boolean(value.DASHBOARD_PUBLIC_KEY) !== Boolean(value.DASHBOARD_ORIGIN)) {
-      ctx.addIssue({ code: "custom", path: ["DASHBOARD_ORIGIN"], message: "DASHBOARD_PUBLIC_KEY and DASHBOARD_ORIGIN go together" });
     }
     // Without one, X-Forwarded-For is ignored and every client shares one rate-limit bucket (src/server/http.ts):
     // the first busy sale, or one stranger, would hit the limits for everyone. This machine itself has no proxy.

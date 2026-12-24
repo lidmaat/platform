@@ -1,7 +1,8 @@
 "use client";
 
 import Image from "@tiptap/extension-image";
-import { useApiAction } from "@/lib/forms";
+import { useApiAction, useProblemText } from "@/lib/forms";
+import { useUnsavedGuard } from "@/lib/use-unsaved-guard";
 import { EditorContent, type Editor, type JSONContent, useEditor, useEditorState } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import {
@@ -26,7 +27,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { MAX_UPLOAD_BYTES } from "@/core/files";
-import { LOCALE_NAMES, type Locale } from "@/core/locale";
+import { LOCALE_NAMES, orderLocales, type Locale } from "@/core/locale";
 import { safeHref, type RichNode } from "@/core/rich-text";
 import { type Description } from "@/modules/events";
 import { type FileView } from "@/modules/files";
@@ -281,7 +282,7 @@ function LanguageEditor({
   onChange: () => void;
 }) {
   const t = useTranslations("events.descriptionEditor");
-  const common = useTranslations("common");
+  const problemText = useProblemText();
   const input = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -316,7 +317,14 @@ function LanguageEditor({
     const result = await apiRequest("POST", "/files", { body: form });
     setUploading(false);
     if (!result.ok) {
-      setError(result.problem.code === "unsupported_file_type" ? t("unsupported") : common("unexpectedError"));
+      const { code } = result.problem;
+      setError(
+        code === "unsupported_file_type"
+          ? t("unsupported")
+          : code === "payload_too_large"
+            ? t("tooLarge", { mb: MAX_UPLOAD_BYTES / 1024 / 1024 })
+            : problemText(result.problem),
+      );
       return;
     }
     const fileId = result.data.id;
@@ -381,22 +389,24 @@ export function DescriptionEditor({
   defaultLocale: Locale;
 }) {
   const t = useTranslations("events.descriptionEditor");
-  const ordered = [defaultLocale, ...locales.filter((l) => l !== defaultLocale)];
+  const ordered = orderLocales({ locales, defaultLocale });
   const [active, setActive] = useState<Locale>(defaultLocale);
   const [dirty, setDirty] = useState(false);
   const [saved, setSaved] = useState(false);
   const [withoutAlt, setWithoutAlt] = useState(0);
   const editors = useRef(new Map<Locale, Editor>());
   const { run, pending, error } = useApiAction();
+  useUnsavedGuard(dirty || pending);
 
   async function save() {
     setSaved(false);
+    // Cleared before sending: what is typed while the answer is on its way is unsaved again.
+    setDirty(false);
     const body = Object.fromEntries([...editors.current].map(([l, e]) => [l, e.isEmpty ? null : e.getJSON()]));
     if (await run(() => apiRequest("PATCH", "/events/{id}", { params: { id: eventId }, body: { description: body } }))) {
-      setDirty(false);
       setSaved(true);
       setWithoutAlt([...editors.current.values()].reduce((n, e) => n + imagesWithoutAlt(e.getJSON()), 0));
-    }
+    } else setDirty(true);
   }
 
   return (
@@ -443,7 +453,7 @@ export function DescriptionEditor({
           </Alert>
         )}
         {/* A status region (Alert without destructive): read out when it appears. */}
-        {saved && !error && (
+        {saved && !dirty && !error && (
           <Alert>
             <AlertDescription>
               {t("saved")} {withoutAlt > 0 && t("savedWithoutAlt", { count: withoutAlt })}
