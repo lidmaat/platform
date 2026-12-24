@@ -195,7 +195,8 @@ services:
         while true; do
           # What a run that failed halfway left behind.
           find /backups -name '*.part' -delete
-          day=$(date +%Y-%m-%d)
+          # With the time: a second run on one day (a restart, a new empty database) never replaces a good backup.
+          day=$$(date +%Y-%m-%d-%H%M)
           pg_dump -Fc lidmaat > /backups/lidmaat-$$day.dump.part
           mv /backups/lidmaat-$$day.dump.part /backups/lidmaat-$$day.dump
           # Ends with 1 when a file changed while it was read: still a good archive.
