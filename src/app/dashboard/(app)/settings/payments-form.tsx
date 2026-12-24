@@ -87,7 +87,6 @@ function ProviderTile({
       type="button"
       onClick={onSelect}
       aria-pressed={selected}
-      aria-label={t("selectAria", { provider: texts.name })}
       className={cn(
         "flex flex-col items-start gap-2 rounded-xl border bg-card p-3 text-left shadow-xs transition-colors hover:bg-muted/50",
         selected ? "border-primary ring-2 ring-primary/30" : "border-border",

@@ -1,7 +1,7 @@
-import { and, asc, eq, gte, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import type { Actor } from "@/core/audit";
 import { DomainError } from "@/core/errors";
-import { LIVE_WINDOW_MS, priceInZone, type SeatStatus } from "@/core/events";
+import { priceInZone, type SeatStatus } from "@/core/events";
 import { type Locale } from "@/core/locale";
 import { type LocalizedText } from "@/core/text";
 import { holdDeadline, holdExpired } from "@/core/orders";
@@ -9,12 +9,14 @@ import { db, one } from "@/db";
 import { event, order, orderLine, organization, payment, performance, performanceSeat, seat, ticketType, venue } from "@/db/schema";
 import { recordChange } from "@/modules/audit";
 import { announcePlaces, announceSeatChanges } from "@/modules/events/live-seats";
+import { PERFORMANCE_LOCK } from "@/modules/events/locks";
 import { placesTaken } from "@/modules/events/places";
-import { seal } from "@/server/seal";
+import { seal, hashToken, newToken } from "@/server/seal";
 import { describe, nextOrderNumber } from "./checkout";
 import { confirmOrder } from "./confirm";
-import { refuseSingleSeats, seatHoldMinutes, singleSeatRuleOf, ticketsOfTypeAtPerformance } from "./holds";
-import { hashToken, newToken, ORDER_TOKEN_PURPOSE } from "./token";
+import { dropHeldLines, refuseSingleSeats, singleSeatRuleOf, ticketsOfTypeAtPerformance } from "./holds";
+import { seatHoldMinutes } from "./cart";
+import { liveAround, ORDER_TOKEN_PURPOSE } from "./shared";
 
 // Selling at the box office (design doc 05 §7, "Bestelling toevoegen"): staff pick seats or a number of places, a ticket type
 // for each, the buyer and how they pay, and the order is made in one transaction, with no basket in between. Staff may
@@ -26,7 +28,7 @@ import { hashToken, newToken, ORDER_TOKEN_PURPOSE } from "./token";
 export const ANONYMOUS_BUYER = { firstName: "Kassaverkoop", lastName: "–" } as const;
 
 export const BOX_OFFICE_PAYMENTS = ["cash", "online"] as const;
-export type BoxOfficePayment = (typeof BOX_OFFICE_PAYMENTS)[number];
+type BoxOfficePayment = (typeof BOX_OFFICE_PAYMENTS)[number];
 
 export type BoxOfficeInput = {
   performanceId: string;
@@ -61,9 +63,7 @@ export async function sellAtBoxOffice(input: BoxOfficeInput, actor: Actor, now =
       .innerJoin(event, eq(event.id, performance.eventId))
       .where(eq(performance.id, input.performanceId));
     if (!found) throw new DomainError("performance_not_found");
-    if ((found.event.status !== "published" && found.event.status !== "closed") || found.performance.status === "cancelled") {
-      throw new DomainError("performance_not_on_sale");
-    }
+    if (found.event.status !== "published" && found.event.status !== "closed") throw new DomainError("performance_not_on_sale");
     const performanceId = found.performance.id;
     const types = new Map((await tx.select().from(ticketType).where(eq(ticketType.eventId, found.event.id))).map((t) => [t.id, t]));
     const typeOf = (id: string, path: string) => {
@@ -73,8 +73,9 @@ export async function sellAtBoxOffice(input: BoxOfficeInput, actor: Actor, now =
     };
 
     // Everyone counting places or tickets of this performance waits here (like setPlaces and checkout).
-    // Read again under the lock: staff may have changed its capacity or plan meanwhile.
-    found.performance = one(await tx.select().from(performance).where(eq(performance.id, performanceId)).for("update"));
+    // Read again under the lock: staff may have changed its capacity or plan, or cancelled it, meanwhile.
+    found.performance = one(await tx.select().from(performance).where(eq(performance.id, performanceId)).for(PERFORMANCE_LOCK));
+    if (found.performance.status === "cancelled") throw new DomainError("performance_not_on_sale");
 
     // Seats: free, blocked or in a basket whose time is over. The single-seat rule reads the seats next to them too.
     const rule = keys.length
@@ -88,6 +89,7 @@ export async function sellAtBoxOffice(input: BoxOfficeInput, actor: Actor, now =
             key: seat.seatKey,
             zoneKey: seat.zoneKey,
             status: performanceSeat.status,
+            orderId: performanceSeat.orderId,
             holdExpiresAt: performanceSeat.holdExpiresAt,
           })
           .from(performanceSeat)
@@ -188,19 +190,7 @@ export async function sellAtBoxOffice(input: BoxOfficeInput, actor: Actor, now =
     );
     if (seats.length > 0) {
       // A seat of a basket whose time is over leaves that basket (as in holdSeats).
-      const stale = seats.filter((s) => s.status === "held");
-      if (stale.length > 0) {
-        await tx.delete(orderLine).where(
-          and(
-            eq(orderLine.performanceId, performanceId),
-            inArray(
-              orderLine.seatId,
-              stale.map((s) => s.seatId),
-            ),
-            sql`${orderLine.orderId} <> ${created.id}`,
-          ),
-        );
-      }
+      await dropHeldLines(tx, performanceId, seats);
       await tx
         .update(performanceSeat)
         .set({ status: "held" satisfies SeatStatus, orderId: created.id, holdExpiresAt: expiresAt, blockReason: null })
@@ -261,14 +251,7 @@ export async function findBoxOfficePerformance(id: string, now = new Date()): Pr
     .from(performance)
     .innerJoin(event, eq(event.id, performance.eventId))
     .leftJoin(venue, eq(venue.id, performance.venueId))
-    .where(
-      and(
-        inArray(event.status, ["published", "closed"]),
-        eq(performance.status, "scheduled"),
-        gte(performance.startsAt, new Date(now.getTime() - LIVE_WINDOW_MS)),
-        eq(performance.id, id),
-      ),
-    );
+    .where(and(liveAround(now), eq(performance.id, id)));
   if (!row) return null;
   const { performance: p, event: e, venueName } = row;
   const hasSeats = p.seatingPlanVersionId !== null;

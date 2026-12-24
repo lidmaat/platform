@@ -31,6 +31,10 @@ export function outputFormat(purpose: FilePurpose): OutputFormat {
 }
 
 export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+export const MAX_UPLOAD_MB = MAX_UPLOAD_BYTES / 1024 / 1024;
+
+/** What a file picker for photos offers. */
+export const PHOTO_ACCEPT = "image/png,image/jpeg,image/webp";
 
 /** Larger images are refused before decoding (decompression bombs). */
 export const MAX_INPUT_PIXELS = 50_000_000;
@@ -53,11 +57,6 @@ export function variantWidths(purpose: FilePurpose, originalWidth: number): numb
 /** The largest width a vector image (SVG) is rendered at. */
 export function maxWidth(purpose: FilePurpose): number {
   return WIDTHS[purpose].at(-1)!;
-}
-
-/** The smallest variant at least `wanted` px wide, else the largest there is. */
-export function pickWidth(widths: readonly number[], wanted: number): number {
-  return widths.find((w) => w >= wanted) ?? widths.at(-1)!;
 }
 
 const KEY = /^[A-Za-z0-9_-]{22}$/;

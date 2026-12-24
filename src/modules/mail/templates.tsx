@@ -18,7 +18,7 @@ export function emailTranslator(locale: Locale) {
   return createTranslator({ locale, messages: MESSAGES[locale], namespace: "emails" });
 }
 
-export type EmailTranslator = ReturnType<typeof emailTranslator>;
+type EmailTranslator = ReturnType<typeof emailTranslator>;
 
 /** A role's name (the organization's own, design doc 05 §6) in the mail's language, else in any it has. */
 const roleName = (locale: Locale, role: LocalizedText) => role[locale] || Object.values(role).find(Boolean) || "";

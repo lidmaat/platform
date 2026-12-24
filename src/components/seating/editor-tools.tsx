@@ -16,7 +16,8 @@ import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { type LocalizedText } from "@/core/text";
-import { addRowBlock, emptySlots, nextRowLabel, nextTableLabel, rowDefaults } from "@/seating/edit";
+import { addRowBlock, nextRowLabel, nextTableLabel, rowDefaults } from "@/seating/edit";
+import { emptySlots } from "@/seating/modify";
 import { DEFAULT_AISLE, type Layout, type Numbering, type RowGeometry, SEAT_TAGS, seatsPerZone, type SeatTag } from "@/seating/layout";
 import { cn } from "@/lib/utils";
 import { CheckField, Field, useMetres, NumberField, NumberingField, SelectField, SliderField } from "./editor-fields";
@@ -52,10 +53,10 @@ export const TOOL_KEYS = new Map(TOOL_GROUPS.flat().map((x) => [x.key.toLowerCas
 /** Tools that select single seats rather than whole items. */
 export const seatTools: ReadonlySet<Tool> = new Set(["seats", "paint"]);
 
-export type RowToolSettings = { count: number; numbering: Numbering; curve: RowGeometry["curve"]; aisle: boolean; seatWidth: number };
+type RowToolSettings = { count: number; numbering: Numbering; curve: RowGeometry["curve"]; aisle: boolean; seatWidth: number };
 export type BlockToolSettings = RowToolSettings & { rows: number; pitch: number };
 export type TableToolSettings = { type: "round" | "rect"; seats: number };
-export type ShapeToolSettings = { label: string };
+type ShapeToolSettings = { label: string };
 export type Brush = { kind: "zone"; zone: string } | { kind: "tag"; tag: SeatTag } | { kind: "remove" };
 export type Measure = { from: { x: number; y: number }; to: { x: number; y: number } };
 

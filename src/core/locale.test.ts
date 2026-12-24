@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { negotiateLocale, parseAcceptLanguage } from "./locale";
+import { negotiateLocale, parseAcceptLanguage, orderLocales } from "./locale";
 
 describe("parseAcceptLanguage", () => {
   it("orders by quality and drops regions", () => {
@@ -9,6 +9,13 @@ describe("parseAcceptLanguage", () => {
   it("ignores empty headers, wildcards and q=0", () => {
     expect(parseAcceptLanguage(null)).toEqual([]);
     expect(parseAcceptLanguage("*, de;q=0")).toEqual([]);
+  });
+});
+
+describe("orderLocales", () => {
+  it("puts the default language first and keeps the order of the others", () => {
+    expect(orderLocales({ locales: ["nl", "en"], defaultLocale: "en" })).toEqual(["en", "nl"]);
+    expect(orderLocales({ locales: ["nl"], defaultLocale: "nl" })).toEqual(["nl"]);
   });
 });
 

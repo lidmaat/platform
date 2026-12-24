@@ -69,7 +69,7 @@ export const AUDIT_GROUPS = [...new Set(AUDIT_ACTIONS.map((a) => a.split(".")[0]
 export type AuditGroup = (typeof AUDIT_GROUPS)[number];
 
 export const ACTOR_TYPES = ["user", "system", "api"] as const;
-export type ActorType = (typeof ACTOR_TYPES)[number];
+type ActorType = (typeof ACTOR_TYPES)[number];
 
 /** Who did it. `name` is kept as it was, so the row still reads well after the account is gone. */
 export type Actor = { type: ActorType; userId: string | null; name: string | null; ip: string | null };

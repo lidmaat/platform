@@ -43,7 +43,7 @@ const FONTS: Record<NameCardFont, [regular: string, bold: string]> = {
 type Card = { name: string; seat: string };
 
 /** What goes on the cards: one per ticket, or one per order with all its seats. */
-export function cardsOf(guests: Guest[], design: Pick<NameCardDesign, "per" | "nameStyle">): Card[] {
+function cardsOf(guests: Guest[], design: Pick<NameCardDesign, "per" | "nameStyle">): Card[] {
   const name = (g: Guest) => nameOnCard(design.nameStyle, g.firstName, g.lastName);
   if (design.per === "ticket") return guests.map((g) => ({ name: name(g), seat: g.seat ? seatOnCard(g.seat) : "" }));
   const byOrder = new Map<string, { guest: Guest; seats: string[] }>();

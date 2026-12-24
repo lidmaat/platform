@@ -7,6 +7,7 @@ import { ADDRESS_LIMITS, MAX_TITLE_LENGTH } from "@/core/constants";
 import { LOCALES } from "@/core/locale";
 import { MAX_PRICE_CENTS } from "@/core/money";
 import { isSafeText } from "@/core/text";
+import { isPlausibleDate } from "@/core/time";
 import { MAX_ZONE_PRICES, TICKET_PRICINGS, TICKET_VISIBILITIES } from "@/core/events";
 import { type Permission } from "@/core/security/permissions";
 import { userActor } from "@/modules/audit";
@@ -200,6 +201,9 @@ export const LocalizedTextSchema = z
     >,
   )
   .openapi({ example: { nl: "De Planken", en: "De Planken" } });
+
+/** A calendar day in a year someone means. */
+export const DaySchema = z.iso.date().refine(isPlausibleDate, "Not between 2000 and 2100");
 
 /** LocalizedTextSchema with empty languages dropped and at least one language filled in. */
 export const RequiredLocalizedTextSchema = LocalizedTextSchema.transform((text) =>

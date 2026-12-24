@@ -9,8 +9,7 @@ import { closeMailTransport, registerEmailWorker } from "@/modules/mail/worker";
 import { logger } from "@/server/logger";
 import { heartbeat, watchWorker, WORKER_STALL_MS } from "@/server/worker-watch";
 import { EXPIRE_BATCH, expireCarts, pruneOldOrders, reconcileRefunds } from "@/modules/orders";
-import { pruneWebhookEvents } from "@/modules/payments";
-import { reconcilePayments } from "@/modules/payments";
+import { pruneWebhookEvents, reconcilePayments } from "@/modules/payments";
 import {
   AUDIT_CLEANUP_QUEUE,
   CART_EXPIRY_QUEUE,

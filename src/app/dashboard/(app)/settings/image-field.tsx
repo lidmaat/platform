@@ -8,13 +8,13 @@ import { OrganizationLogo } from "@/components/brand/brand";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { FieldDescription, FieldLabel } from "@/components/ui/field";
-import { type FilePurpose, MAX_UPLOAD_BYTES } from "@/core/files";
+import { type FilePurpose, MAX_UPLOAD_BYTES, MAX_UPLOAD_MB } from "@/core/files";
 import type { FileView } from "@/modules/files";
 import { apiRequest } from "@/lib/api-client";
+import { useProblemText } from "@/lib/forms";
 import { cn } from "@/lib/utils";
 
 const ACCEPT = "image/png,image/jpeg,image/webp,image/svg+xml";
-const MAX_MB = MAX_UPLOAD_BYTES / 1024 / 1024;
 
 type FileField = "logoFileId" | "iconFileId" | "iconDarkFileId";
 
@@ -52,7 +52,7 @@ export function ImageField({
   alsoAsIcon?: boolean;
 }) {
   const t = useTranslations("settings.branding");
-  const common = useTranslations("common");
+  const problemText = useProblemText();
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
   const [pending, setPending] = useState(false);
@@ -61,7 +61,7 @@ export function ImageField({
   async function save(patch: Partial<Record<FileField, string | null>>) {
     const saved = await apiRequest("PATCH", "/settings", { body: patch });
     if (!saved.ok) {
-      setError(common(saved.problem.code === "network_error" ? "networkError" : "unexpectedError"));
+      setError(problemText(saved.problem));
       return;
     }
     router.refresh();
@@ -70,7 +70,7 @@ export function ImageField({
   async function upload(file: File) {
     setError(null);
     if (file.size > MAX_UPLOAD_BYTES) {
-      setError(t("tooLarge", { mb: MAX_MB }));
+      setError(t("tooLarge", { mb: MAX_UPLOAD_MB }));
       return;
     }
     setPending(true);
@@ -84,8 +84,8 @@ export function ImageField({
         code === "unsupported_file_type"
           ? t("unsupported")
           : code === "payload_too_large"
-            ? t("tooLarge", { mb: MAX_MB })
-            : common(code === "network_error" ? "networkError" : "unexpectedError"),
+            ? t("tooLarge", { mb: MAX_UPLOAD_MB })
+            : problemText(uploaded.problem),
       );
     }
     setPending(false);

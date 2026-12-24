@@ -2,6 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { errorId, invalidProps, submitHandler } from "@/lib/forms";
+import { useUnsavedGuard } from "@/lib/use-unsaved-guard";
 import { useState } from "react";
 import { MAX_URL_LENGTH } from "@/core/constants";
 import { SaveBar, Section } from "@/components/dashboard/page-parts";
@@ -16,6 +17,8 @@ import { useSaveSettings } from "./use-save-settings";
 export function BrandingForm({ settings }: { settings: OrganizationSettingsView }) {
   const t = useTranslations("settings.branding");
   const { save, pending, status, errorFor } = useSaveSettings();
+  const [dirty, setDirty] = useState(false);
+  useUnsavedGuard(dirty || pending);
   const [color, setColor] = useState(settings.brandColor ?? "");
   const value = color.trim();
   const valid = HEX_COLOR.test(value);
@@ -27,12 +30,14 @@ export function BrandingForm({ settings }: { settings: OrganizationSettingsView 
 
   function onSubmit(form: FormData) {
     if (value && !valid) return;
+    // Cleared before sending: what is typed while the answer is on its way is unsaved again.
+    setDirty(false);
     void save({
       brandColor: value || null,
       websiteUrl: String(form.get("websiteUrl") ?? "").trim() || null,
       termsUrl: String(form.get("termsUrl") ?? "").trim() || null,
       privacyUrl: String(form.get("privacyUrl") ?? "").trim() || null,
-    });
+    }).then((ok) => !ok && setDirty(true));
   }
 
   return (
@@ -68,7 +73,7 @@ export function BrandingForm({ settings }: { settings: OrganizationSettingsView 
           dark
         />
       </FieldGroup>
-      <form onSubmit={submitHandler(onSubmit)}>
+      <form onSubmit={submitHandler(onSubmit)} onInput={() => setDirty(true)}>
         <FieldGroup>
           <Field data-invalid={!!colorError || undefined}>
             <FieldLabel htmlFor="brandColor">{t("color")}</FieldLabel>

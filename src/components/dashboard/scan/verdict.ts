@@ -1,8 +1,8 @@
 "use client";
 
 import { useCallback } from "react";
-import { useLocale, useTranslations } from "next-intl";
-import { formatDay, formatTime } from "./format";
+import { useTranslations } from "next-intl";
+import { useScanDates } from "./format";
 import { resultToColor, type ApiScanResult } from "./scan-core";
 
 // A scan result in words and colour for the scan mode (scan-mode.tsx): may they go in, and why.
@@ -15,7 +15,7 @@ export function useVerdict(): (
   performanceStartsAt: Date | null,
 ) => { color: ScanColor; title: string; reason: string } {
   const t = useTranslations("scanMode");
-  const locale = useLocale();
+  const dates = useScanDates();
   return useCallback(
     (outcome, performanceStartsAt) => {
       const color = resultToColor(outcome.result);
@@ -24,7 +24,7 @@ export function useVerdict(): (
       switch (outcome.result) {
         case "ok":
           reason = performanceStartsAt
-            ? t("reason.ok", { day: formatDay(performanceStartsAt, locale), time: formatTime(performanceStartsAt, locale) })
+            ? t("reason.ok", { day: dates.day(performanceStartsAt), time: dates.time(performanceStartsAt) })
             : t("reason.okNoDate");
           break;
         case "duplicate":
@@ -42,7 +42,7 @@ export function useVerdict(): (
       }
       return { color, title, reason };
     },
-    [t, locale],
+    [t, dates],
   );
 }
 

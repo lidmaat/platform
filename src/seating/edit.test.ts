@@ -1,42 +1,39 @@
 import { describe, expect, it } from "vitest";
+import { addRow, addRowBlock, addShape, addTable, duplicateItems, ensureSection, nextRowLabel, rectangularHall } from "./edit";
 import {
-  addRow,
-  addShape,
-  addTable,
-  addZone,
-  contentBounds,
-  curveRow,
   deleteItems,
-  deleteSeats,
-  deleteZone,
-  duplicateItems,
-  ensureSection,
-  fitPlan,
-  groupsOfSeats,
   itemAt,
   itemBounds,
-  itemsInBox,
   moveItems,
-  moveSeats,
   newKey,
-  nextRowLabel,
-  rectangularHall,
+  contentBounds,
+  deleteSeats,
+  groupsOfSeats,
+  itemsInBox,
+  moveSeats,
+  seatAt,
+  seatKeysOf,
+  seatsInBox,
+} from "./items";
+import {
+  addZone,
+  curveRow,
+  deleteZone,
+  fitPlan,
   relabelGroup,
   renumberRow,
   renumberTable,
   resizePlan,
   rowCurve,
   rowNumbering,
-  seatAt,
-  seatKeysOf,
-  seatsInBox,
   setSeatTag,
   setSeatZone,
+  updateRowGeometry,
   updateShape,
   updateZone,
   setSeatStyle,
-} from "./edit";
-import { countSeats, emptyLayout, KEY, type Layout, LayoutSchema, listSeats, type Row } from "./layout";
+} from "./modify";
+import { countSeats, emptyLayout, KEY, type Layout, LayoutSchema, listSeats, newPlanLayout, type Row } from "./layout";
 import { issueTarget, layoutIssues } from "./rules";
 
 describe("editing", () => {
@@ -162,7 +159,7 @@ describe("changes", () => {
   const row = (layout: Layout, i = 0) => layout.sections[0]!.groups[i] as Row;
 
   describe("curving rows", () => {
-    it("bends a row like rowPositions and reads the curve back", () => {
+    it("bends a row along an arc and reads the curve back", () => {
       const { layout, key } = withRow(5);
       const curved = curveRow(layout, key, 40);
       expect(row(curved).seats.map((s) => s.y)).toEqual([200, 230, 240, 230, 200]);
@@ -368,6 +365,33 @@ describe("drawing previews and lookups", () => {
     // The same answer again (it is kept per layout), and a changed layout gets its own.
     expect(itemBounds(layout, table.key)).toBe(itemBounds(layout, table.key));
     expect(itemBounds(moveItems(layout, new Set([shape.key]), 100, 0), shape.key)).toEqual({ x: 110, y: 20, width: 30, height: 40 });
+  });
+});
+
+describe("near the edge of the plan", () => {
+  const plan = newPlanLayout();
+  const row = { label: "A", numbering: "left-to-right" as const };
+  const wide = addRow(plan, { ...row, count: 10, center: { x: 1000, y: 600 } });
+  const codes = (layout: Layout) => new Set(layoutIssues(LayoutSchema.parse(layout)).map((i) => i.code));
+
+  it.each([
+    ["a row placed at the left wall", addRow(plan, { ...row, count: 20, center: { x: 200, y: 600 } }).layout],
+    ["a row made longer than the plan", updateRowGeometry(wide.layout, wide.key, { count: 60 })],
+    ["a long row bent around the stage", addRow(plan, { ...row, count: 40, center: { x: 1000, y: 380 }, curve: "stage" }).layout],
+    [
+      "a block wider than the plan",
+      addRowBlock(plan, { rows: 2, count: 50, curve: "straight", middleAisle: false, numbering: "left-to-right" }).layout,
+    ],
+  ])("can be saved, and is reported as outside the plan: %s", (_, layout) => {
+    expect(codes(layout)).toContain("outside_plan");
+  });
+
+  it("keeps a new table or shape inside the plan", () => {
+    const table = addTable(plan, { label: "A", type: "round", seats: 8, center: { x: 10, y: 1490 } });
+    expect(codes(table.layout)).not.toContain("outside_plan");
+    expect(itemBounds(table.layout, table.key)!.x).toBeGreaterThanOrEqual(0);
+    const shape = addShape(plan, { type: "rect", role: "other", x: 2050, y: 100, width: 200, height: 100 });
+    expect(itemBounds(shape.layout, shape.key)).toEqual({ x: 1800, y: 100, width: 200, height: 100 });
   });
 });
 

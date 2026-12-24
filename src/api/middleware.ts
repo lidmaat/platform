@@ -119,8 +119,9 @@ export const STAFF_LIMITS = {
   resendOrderMail: { limit: 30, windowMs: 60 * MINUTE },
   // Files built on request (a PDF with images can take a moment): plenty for printing, not for hammering.
   export: { limit: 60, windowMs: 10 * MINUTE },
-  // Scanning at the door: a few tickets a minute is plenty; invalid scans count too, they are the abuse.
-  scan: { limit: 60, windowMs: MINUTE },
+  // Scanning at the door: several phones on one account, and a scan per ticket when a group goes in together. Invalid
+  // scans count too, they are the abuse; ticket codes are far too long to guess at this pace.
+  scan: { limit: 300, windowMs: MINUTE },
 } satisfies Record<string, Limit>;
 
 const limiter = (name: string, limit: Limit) => processState(`api.rate-limit.${name}`, () => createRateLimiter(limit));

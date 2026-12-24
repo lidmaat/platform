@@ -4,11 +4,11 @@ import { createApi } from "@/api/app";
 import { db } from "@/db";
 import { performanceSeat, seat } from "@/db/schema";
 import { emptyLayout } from "@/seating/layout";
+import { apiCall } from "./helpers";
 
 // A small shop for tests of buying: a published event on a row of six seats, set up through the
 // staff API like a person would.
 
-const ORIGIN = "http://localhost:3000";
 const year = new Date().getFullYear() + 1;
 
 export type TicketTypeBody = {
@@ -23,22 +23,14 @@ export type TicketTypeBody = {
 export function staffCaller(cookie: string) {
   const api = createApi();
   return async <T = Record<string, unknown>>(method: string, path: string, body?: object): Promise<{ status: number; body: T }> => {
-    const res = await api.request(`${ORIGIN}/api/v1${path}`, {
-      method,
-      headers: { origin: ORIGIN, cookie, ...(body ? { "content-type": "application/json" } : {}) },
-      body: body ? JSON.stringify(body) : undefined,
-    });
+    const res = await apiCall(api, method, path, { cookie, body });
     return { status: res.status, body: (await res.json()) as T };
   };
 }
 
-/** A published event on a row of six seats (A1–A6), with the given ticket types (default: Volwassene € 12,50). */
-export async function publishedRowEvent(
-  cookie: string,
-  types: TicketTypeBody[] = [{ name: { nl: "Volwassene" }, pricing: "fixed", priceCents: 1250 }],
-) {
+/** A plan with one row of six seats side by side (A1–A6); gives its id. */
+export async function rowPlan(cookie: string, venueId: string): Promise<string> {
   const call = staffCaller(cookie);
-  const venueId = (await call<{ id: string }>("POST", "/venues", { name: `Zaal ${Math.random()}` })).body.id;
   const plan = (await call<{ id: string; revision: number }>("POST", `/venues/${venueId}/seating-plans`, { name: "Rij" })).body;
   const layout = emptyLayout();
   layout.sections = [
@@ -56,6 +48,17 @@ export async function publishedRowEvent(
     },
   ] as typeof layout.sections;
   expect((await call("PUT", `/seating-plans/${plan.id}/layout`, { revision: plan.revision, layout })).status).toBe(200);
+  return plan.id;
+}
+
+/** A published event on a row of six seats (A1–A6), with the given ticket types (default: Volwassene € 12,50). */
+export async function publishedRowEvent(
+  cookie: string,
+  types: TicketTypeBody[] = [{ name: { nl: "Volwassene" }, pricing: "fixed", priceCents: 1250 }],
+) {
+  const call = staffCaller(cookie);
+  const venueId = (await call<{ id: string }>("POST", "/venues", { name: `Zaal ${Math.random()}` })).body.id;
+  const planId = await rowPlan(cookie, venueId);
   const created = (await call<{ id: string; slug: string }>("POST", "/events", { title: { nl: `Peter Pan ${Math.random()}` } })).body;
   const typeIds: string[] = [];
   for (const body of types) typeIds.push((await call<{ id: string }>("POST", `/events/${created.id}/ticket-types`, body)).body.id);
@@ -63,7 +66,7 @@ export async function publishedRowEvent(
     await call<{ id: string }>("POST", `/events/${created.id}/performances`, {
       startsAt: `${year}-03-14T20:00:00+01:00`,
       venueId,
-      seatingPlanId: plan.id,
+      seatingPlanId: planId,
     })
   ).body.id;
   expect((await call("POST", `/events/${created.id}/status`, { status: "published" })).status).toBe(200);

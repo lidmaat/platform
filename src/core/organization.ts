@@ -57,9 +57,6 @@ export function contrastRatio(a: string, b: string): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
-/** White text on buttons in the brand color must stay readable (WCAG AA: 4.5). */
-export const readableWithWhite = (color: string) => contrastRatio(color, "#ffffff") >= 4.5;
-
 /** #rrggbb → [hue 0–360, saturation 0–1, lightness 0–1]. */
 function rgbToHsl(r: number, g: number, b: number): [number, number, number] {
   r /= 255;

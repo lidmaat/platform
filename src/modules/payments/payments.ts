@@ -7,8 +7,8 @@ import { db, one, type Tx } from "@/db";
 import { order, payment, performanceSeat, role, staff, user, webhookEvent } from "@/db/schema";
 import { queueEmail } from "@/modules/mail/send";
 import { confirmOrder, stillHeld } from "@/modules/orders/confirm";
-import { announceOrder } from "@/modules/orders/live";
-import { hashToken } from "@/modules/orders/token";
+import { announceOrder } from "@/modules/orders/shared";
+import { hashToken } from "@/server/seal";
 import { getOrganization } from "@/modules/organization";
 import { logger } from "@/server/logger";
 import { configuredProvider, defaultProvider, webhookUrl } from "./registry";
@@ -417,10 +417,4 @@ export async function refreshOrderPayments(token: string, now = new Date()): Pro
   const [last] = await db().select().from(payment).where(eq(payment.orderId, row.id)).orderBy(desc(payment.createdAt)).limit(1);
   if (!last) throw new DomainError("payment_not_found");
   return started(last);
-}
-
-/** The latest payment of an order, for its page. */
-export async function latestPayment(orderId: string): Promise<StartedPayment | null> {
-  const [row] = await db().select().from(payment).where(eq(payment.orderId, orderId)).orderBy(desc(payment.createdAt)).limit(1);
-  return row ? started(row) : null;
 }

@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { recordAudit } from "@/modules/audit";
 import { type Actor } from "@/core/audit";
 import { type LocalizedText } from "@/core/text";
@@ -12,7 +12,7 @@ import { MAX_BLOCK_REASON } from "@/core/constants";
 import { type SeatStatus } from "@/core/events";
 import { announceSeatChanges } from "./live-seats";
 import { frozenLayout, frozenLayouts } from "./frozen-layout";
-import { lockPerformance } from "./locks";
+import { lockPerformance, lockSeats } from "./locks";
 
 // Numbered seats for performances (design doc 03 §seating_plan_version). A performance
 // chooses a seating plan of its venue; when the event is published the plan is frozen: a
@@ -160,10 +160,10 @@ export async function zonesOf(
 ): Promise<EventZone[]> {
   const versionIds = [...new Set(rows.flatMap((r) => (r.seatingPlanVersionId ? [r.seatingPlanVersionId] : [])))];
   const planIds = [...new Set(rows.flatMap((r) => (r.seatingPlanId && !r.seatingPlanVersionId ? [r.seatingPlanId] : [])))];
-  const [versions, plans] = await Promise.all([
-    frozenLayouts(q, versionIds),
-    planIds.length ? q.select({ layout: seatingPlan.draftLayout }).from(seatingPlan).where(inArray(seatingPlan.id, planIds)) : [],
-  ]);
+  const versions = await frozenLayouts(q, versionIds);
+  const plans = planIds.length
+    ? await q.select({ layout: seatingPlan.draftLayout }).from(seatingPlan).where(inArray(seatingPlan.id, planIds))
+    : [];
   const zones = new Map<string, EventZone>();
   for (const layout of [...versions.values(), ...plans.map((p) => readLayout(p.layout))]) {
     const counts = seatsPerZone(layout);
@@ -239,21 +239,15 @@ const perfLabel = (slug: string, row: PerformanceRow) => `${slug}/${row.slug}`;
 /** The performance's seat rows with these keys and one of these statuses, locked. */
 async function seatRows(tx: Tx, row: PerformanceRow, keys: readonly string[], statuses: SeatStatus[]) {
   if (!row.seatingPlanVersionId) throw new DomainError("seating_not_frozen");
-  return (
-    tx
-      .select({ seatId: performanceSeat.seatId, key: seat.seatKey })
-      .from(performanceSeat)
-      .innerJoin(seat, eq(seat.id, performanceSeat.seatId))
+  return lockSeats(
+    tx,
+    and(
+      eq(performanceSeat.performanceId, row.id),
       // The version as well: then Postgres finds the seats by (version, seat_key) instead of reading the whole hall.
-      .where(
-        and(
-          eq(performanceSeat.performanceId, row.id),
-          eq(seat.seatingPlanVersionId, row.seatingPlanVersionId),
-          inArray(seat.seatKey, [...keys]),
-          inArray(performanceSeat.status, statuses),
-        ),
-      )
-      .for("update", { of: [performanceSeat] })
+      eq(seat.seatingPlanVersionId, row.seatingPlanVersionId),
+      inArray(seat.seatKey, [...keys]),
+      inArray(performanceSeat.status, statuses),
+    ),
   );
 }
 
@@ -263,15 +257,13 @@ async function seatRows(tx: Tx, row: PerformanceRow, keys: readonly string[], st
  */
 async function singlesLeftBy(tx: Tx, row: PerformanceRow, keys: readonly string[]): Promise<number> {
   if (!row.seatingPlanVersionId) return 0;
-  const [layout, seats] = await Promise.all([
-    frozenLayout(tx, row.seatingPlanVersionId),
-    tx
-      .select({ key: seat.seatKey, status: performanceSeat.status })
-      .from(performanceSeat)
-      .innerJoin(seat, eq(seat.id, performanceSeat.seatId))
-      .where(eq(performanceSeat.performanceId, row.id)),
-  ]);
+  const layout = await frozenLayout(tx, row.seatingPlanVersionId);
   if (!layout) return 0;
+  const seats = await tx
+    .select({ key: seat.seatKey, status: performanceSeat.status })
+    .from(performanceSeat)
+    .innerJoin(seat, eq(seat.id, performanceSeat.seatId))
+    .where(eq(performanceSeat.performanceId, row.id));
   const free = new Set(seats.filter((s) => s.status === "available").map((s) => s.key));
   return singleSeatRule(layout).newSingles(keys, (key) => free.has(key)).length;
 }
@@ -386,12 +378,7 @@ export async function unfreezePerformance(tx: Tx, row: PerformanceRow): Promise<
   if (!row.seatingPlanVersionId) return [];
   // The seat rows first, in the order holds take them: a hold that commits between the count and the delete below
   // would otherwise lose its seats (and its buyer the seats they are paying for).
-  await tx
-    .select({ seatId: performanceSeat.seatId })
-    .from(performanceSeat)
-    .where(eq(performanceSeat.performanceId, row.id))
-    .orderBy(asc(performanceSeat.seatId))
-    .for("update");
+  await lockSeats(tx, eq(performanceSeat.performanceId, row.id));
   const taken = one(
     await tx
       .select({ n: count() })

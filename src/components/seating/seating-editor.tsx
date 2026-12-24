@@ -23,7 +23,8 @@ import { type Locale } from "@/core/locale";
 import { apiRequest } from "@/lib/api-client";
 import { useUnsavedGuard } from "@/lib/use-unsaved-guard";
 import { cn } from "@/lib/utils";
-import { deleteItems, deleteSeats, duplicateItems, groupsOfSeats, itemBounds, itemKeys, seatKeysOf, STAGE_KEY } from "@/seating/edit";
+import { duplicateItems } from "@/seating/edit";
+import { deleteItems, itemBounds, itemKeys, STAGE_KEY, deleteSeats, groupsOfSeats, seatKeysOf } from "@/seating/items";
 import { allSeats, countSeats, type Layout, seatsPerZone } from "@/seating/layout";
 import { closeGroup, type History, record, redo, startHistory, undo } from "@/seating/interact";
 import { layoutIssues, layoutWarnings } from "@/seating/rules";
@@ -283,7 +284,7 @@ export function SeatingEditor({
   return (
     <div className="grid gap-x-4 gap-y-2 lg:h-[calc(100dvh-10.5rem)] lg:min-h-[34rem] lg:grid-cols-[minmax(0,1fr)_20rem] lg:grid-rows-[auto_minmax(0,1fr)_auto]">
       {/* Tool bar */}
-      <div className="flex flex-wrap items-center gap-2 lg:col-span-2" role="toolbar" aria-label={t("toolbar")}>
+      <div className="flex flex-wrap items-center gap-2 lg:col-span-2" role="group" aria-label={t("toolbar")}>
         {TOOL_GROUPS.map((group, i) => (
           <div key={i} className="flex gap-0.5 rounded-lg border bg-background p-0.5">
             {group.map(({ tool: id, key, icon: Icon }) => (

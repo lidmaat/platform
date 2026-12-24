@@ -1,14 +1,14 @@
 import { and, eq, inArray, isNotNull, isNull, lt, notExists, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { order, orderLine, payment, performanceSeat } from "@/db/schema";
+import { emailLog, order, orderLine, payment, performanceSeat } from "@/db/schema";
 
 // How long what never became a sale is kept (design doc 03 §order, AVG: storage limitation). A nightly job
-// runs it. Confirmed and cancelled orders stay: they are the books.
+// runs it. Confirmed orders stay, also when cancelled later: they are the books.
 
 /** A basket that ran out before checkout (no buyer, no number): removed after this many days. */
-export const BASKET_RETENTION_DAYS = 30;
-/** An order that was never paid and ran out: the buyer's details are cleared after this many days. */
-export const UNPAID_ORDER_RETENTION_DAYS = 90;
+const BASKET_RETENTION_DAYS = 30;
+/** An order that ran out or was cancelled without ever being paid: the buyer's details are cleared after this many days. */
+const UNPAID_ORDER_RETENTION_DAYS = 90;
 
 const BATCH = 1000;
 const daysBefore = (now: Date, days: number) => new Date(now.getTime() - days * 24 * 3600_000);
@@ -57,6 +57,7 @@ export async function pruneOldOrders(now = new Date()): Promise<{ removed: numbe
     if (ids.length < BATCH) break;
   }
 
+  const unpaidBefore = daysBefore(now, UNPAID_ORDER_RETENTION_DAYS);
   const anonymised = await db()
     .update(order)
     .set({
@@ -70,9 +71,12 @@ export async function pruneOldOrders(now = new Date()): Promise<{ removed: numbe
     })
     .where(
       and(
-        eq(order.status, "expired"),
+        or(
+          and(eq(order.status, "expired"), lt(order.expiresAt, unpaidBefore)),
+          // Cancelled before it was confirmed: no sale either.
+          and(eq(order.status, "cancelled"), isNull(order.confirmedAt), lt(order.cancelledAt, unpaidBefore)),
+        ),
         isNotNull(order.number),
-        lt(order.expiresAt, daysBefore(now, UNPAID_ORDER_RETENTION_DAYS)),
         or(isNotNull(order.buyerFirstName), isNotNull(order.buyerLastName), isNotNull(order.buyerEmail), isNotNull(order.buyerPhone)),
         notExists(
           db()
@@ -83,5 +87,24 @@ export async function pruneOldOrders(now = new Date()): Promise<{ removed: numbe
       ),
     )
     .returning({ id: order.id });
+  // Their mails hold the address too: the log of an order without a buyer goes, sooner than EMAIL_LOG_RETENTION_DAYS.
+  await db()
+    .delete(emailLog)
+    .where(
+      inArray(
+        emailLog.orderId,
+        db()
+          .select({ id: order.id })
+          .from(order)
+          .where(
+            and(
+              inArray(order.status, ["expired", "cancelled"]),
+              isNull(order.confirmedAt),
+              isNotNull(order.number),
+              isNull(order.buyerFirstName),
+            ),
+          ),
+      ),
+    );
   return { removed, anonymised: anonymised.length };
 }

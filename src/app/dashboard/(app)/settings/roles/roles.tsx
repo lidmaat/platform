@@ -3,17 +3,15 @@
 import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
-import { ConfirmDialog, DataTable, FormDialog, IconButton, type Run, useConfirm } from "@/components/dashboard/crud";
+import { ConfirmDialog, DataTable, FormDialog, IconButton, LocalizedNameFields, type Run, useConfirm } from "@/components/dashboard/crud";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
-import { MAX_TITLE_LENGTH } from "@/core/constants";
-import { LOCALE_NAMES, type Locale } from "@/core/locale";
+import { FieldDescription, FieldGroup, FieldLegend, FieldSet } from "@/components/ui/field";
+import { orderLocales, type Locale } from "@/core/locale";
 import { type Permission, PERMISSION_GROUPS } from "@/core/security/permissions";
 import { type LocalizedText, resolveText } from "@/core/text";
 import { apiRequest } from "@/lib/api-client";
-import { errorId, invalidProps, localizedFields } from "@/lib/forms";
+import { localizedFields } from "@/lib/forms";
 
 // The roles page (design doc 05 §6): the roles with what they may do and who has them, and a form with a box per permission.
 // Permissions the viewer does not have stay as they are (shown, not changeable): the server refuses them anyway.
@@ -32,8 +30,6 @@ type Role = {
   /** The viewer's own role. */
   own: boolean;
 };
-
-const orderLocales = ({ locales, defaultLocale }: Languages) => [defaultLocale, ...locales.filter((l) => l !== defaultLocale)];
 
 const errorFields = (ordered: Locale[]) => Object.fromEntries(ordered.map((l) => [`name.${l}`, `name-${l}`]));
 
@@ -69,26 +65,15 @@ function RoleFields({
 
   return (
     <FieldGroup>
-      {ordered.map((locale, i) => (
-        <Field key={locale} data-invalid={!!errorFor(`name-${locale}`) || undefined}>
-          <FieldLabel htmlFor={id(`name-${locale}`)}>
-            {t("nameIn", { language: LOCALE_NAMES[locale] })}
-            {i > 0 && <span className="font-normal text-muted-foreground"> ({t("optional")})</span>}
-          </FieldLabel>
-          <Input
-            id={id(`name-${locale}`)}
-            name={`name-${locale}`}
-            lang={locale}
-            defaultValue={role?.name[locale] ?? ""}
-            placeholder={i === 0 ? t("namePlaceholder") : undefined}
-            required={i === 0}
-            maxLength={MAX_TITLE_LENGTH}
-            autoFocus={i === 0}
-            {...invalidProps(id(`name-${locale}`), errorFor(`name-${locale}`))}
-          />
-          <FieldError id={errorId(id(`name-${locale}`))}>{errorFor(`name-${locale}`)}</FieldError>
-        </Field>
-      ))}
+      <LocalizedNameFields
+        id={id}
+        ordered={ordered}
+        value={role?.name}
+        label={(language) => t("nameIn", { language })}
+        optional={t("optional")}
+        placeholder={t("namePlaceholder")}
+        errorFor={errorFor}
+      />
       {(Object.keys(PERMISSION_GROUPS) as (keyof typeof PERMISSION_GROUPS)[]).map((group) => (
         <FieldSet key={group}>
           <FieldLegend variant="label">{groups(group)}</FieldLegend>

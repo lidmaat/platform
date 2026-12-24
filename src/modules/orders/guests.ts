@@ -10,13 +10,12 @@ import { event, order, orderLine, performance, seat, ticket, ticketType } from "
 import en from "@/i18n/messages/en.json";
 import nl from "@/i18n/messages/nl.json";
 import { getRegional } from "@/modules/organization";
+import { seatColumns, type SeatLabel, seatOf } from "./shared";
 
 // Who comes to one date, a row per ticket (design doc 05 §7): for the CSV export and the name cards. Only the valid
 // tickets of confirmed orders, by the buyer's name and then by seat, as the list at the door.
 
 const MESSAGES = { nl, en };
-
-export type GuestSeat = { groupKind: string; groupLabel: string; label: string };
 
 export type Guest = {
   ticketId: string;
@@ -28,7 +27,7 @@ export type Guest = {
   phone: string | null;
   channel: OrderChannel;
   ticketTypeName: LocalizedText;
-  seat: GuestSeat | null;
+  seat: SeatLabel;
   priceCents: number;
   checkedInAt: Date | null;
 };
@@ -59,9 +58,7 @@ export async function listGuests(performanceId: string): Promise<GuestList | nul
       phone: order.buyerPhone,
       channel: order.channel,
       ticketTypeName: ticketType.name,
-      groupKind: seat.groupKind,
-      groupLabel: seat.groupLabel,
-      label: seat.label,
+      ...seatColumns,
       lineCents: orderLine.totalCents,
       quantity: orderLine.quantity,
       checkedInAt: ticket.firstCheckedInAt,
@@ -85,7 +82,7 @@ export async function listGuests(performanceId: string): Promise<GuestList | nul
       phone: r.phone,
       channel: r.channel,
       ticketTypeName: r.ticketTypeName,
-      seat: r.groupKind ? { groupKind: r.groupKind, groupLabel: r.groupLabel!, label: r.label! } : null,
+      seat: seatOf(r),
       // A line with more places (no numbered seats): each ticket its share.
       priceCents: Math.round(r.lineCents / r.quantity),
       checkedInAt: r.checkedInAt,

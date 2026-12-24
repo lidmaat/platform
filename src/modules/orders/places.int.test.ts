@@ -8,32 +8,16 @@ import { SYSTEM_ACTOR } from "@/modules/audit";
 import { simulateTestOutcome, startPayment } from "@/modules/payments";
 import { findPublicPerformance, seatStateSnapshot } from "@/modules/events/public-performance";
 import { findPublicEvent } from "@/modules/events/public";
-import { resetDatabase, seedOrg, signInAs } from "@test/helpers";
+import { resetDatabase, seedOrg, signInAs, apiCall, json, failure } from "@test/helpers";
 import { cancelOrder, checkout, expireCarts, getCart, setPlaces } from "./index";
 
 // Free seating: places without a seat, counted against the performance's capacity.
 
 const api = createApi();
-const ORIGIN = "http://localhost:3000";
 let admin: string;
 const year = new Date().getFullYear() + 1;
 
-function call(method: string, path: string, body?: object) {
-  return api.request(`${ORIGIN}/api/v1${path}`, {
-    method,
-    headers: { origin: ORIGIN, cookie: admin, ...(body ? { "content-type": "application/json" } : {}) },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-}
-const json = async <T = Record<string, unknown>>(res: Response | Promise<Response>) => (await (await res).json()) as T;
-const failure = async (p: Promise<unknown>) => {
-  try {
-    await p;
-  } catch (err) {
-    return err as DomainError;
-  }
-  throw new Error("expected a DomainError");
-};
+const call = (method: string, path: string, body?: object) => apiCall(api, method, path, { cookie: admin, body });
 
 /** A published event with one performance of `capacity` free places and two ticket types. */
 async function freeEvent(capacity = 10, typeExtra: object = {}) {

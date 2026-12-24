@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { EVENT_VISIBILITIES } from "@/core/events";
-import { LOCALE_NAMES, type Locale } from "@/core/locale";
+import { orderLocales, LOCALE_NAMES, type Locale } from "@/core/locale";
 import { MAX_SLUG_LENGTH } from "@/core/text";
 import { type EventDetail } from "@/modules/events";
 import { apiRequest } from "@/lib/api-client";
@@ -35,11 +35,13 @@ export function EventForm({
   const { run, pending, error } = useApiAction({ refresh: false });
   const [saved, setSaved] = useState(false);
   const [dirty, setDirty] = useState(false);
-  useUnsavedGuard(dirty);
-  const ordered = [defaultLocale, ...locales.filter((l) => l !== defaultLocale)];
+  useUnsavedGuard(dirty || pending);
+  const ordered = orderLocales({ locales, defaultLocale });
 
   async function onSubmit(form: FormData) {
     setSaved(false);
+    // Cleared before sending: what is typed while the answer is on its way is unsaved again.
+    setDirty(false);
     const text = (prefix: string) => localizedFields(ordered, (l) => String(form.get(`${prefix}-${l}`) ?? ""));
     const slug = String(form.get("slug") ?? "").trim();
     const seasonId = String(form.get("seasonId") ?? "");
@@ -56,9 +58,8 @@ export function EventForm({
         },
       }),
     );
-    if (!ok) return;
+    if (!ok) return setDirty(true);
     setSaved(true);
-    setDirty(false);
     if (slug !== event.slug) router.replace(ROUTES.eventSettings(slug));
     else router.refresh();
   }

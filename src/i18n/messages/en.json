@@ -1,6 +1,7 @@
 {
   "common": {
     "signOut": "Sign out",
+    "signOutFailed": "Signing out failed: you are still signed in. Try again.",
     "unsavedLeave": "You have unsaved changes. Are you sure you want to leave?",
     "language": "Language",
     "unexpectedError": "Something went wrong. Please try again.",
@@ -11,6 +12,7 @@
     "fieldInvalid": "This value is not valid.",
     "close": "Close",
     "menu": "Menu",
+    "table": "Table",
     "menuDescription": "The admin navigation.",
     "toggleMenu": "Show or hide the menu"
   },
@@ -36,7 +38,6 @@
     "route": "Directions",
     "poweredBy": "Tickets by",
     "skipToContent": "Skip to the content",
-    "toAdmin": "Admin",
     "status": {
       "available": "Available",
       "few_left": "Almost sold out",
@@ -58,7 +59,6 @@
     "info": "Information",
     "playDates": "Showtimes",
     "location": "Location",
-    "price": "Price",
     "orderTickets": "Order tickets",
     "noneToOrder": "There are no dates you can order tickets for right now.",
     "chooseDate": "Choose a date",
@@ -330,10 +330,8 @@
       "cancelled": "Cancelled ticket"
     },
     "resultDetails": {
-      "ok": "{name} – {ticketType} – {seat}",
       "duplicate": "First scan: {when} by {by}",
       "wrong_performance": "Correct date: {date}",
-      "cancelled": "Status: {status}",
       "performanceCancelled": "This performance was cancelled."
     },
     "scanFailed": "Not scanned. {reason} Hold the ticket in front of the camera again."
@@ -401,7 +399,6 @@
       "actions": "Actions",
       "you": "you",
       "roleOf": "Role of {name}",
-      "remove": "Remove access",
       "removeOf": "Remove access for {name}",
       "removeTitle": "Remove access for {name}?",
       "removeDescription": "This person is signed out everywhere and can no longer use the admin. The login stays; you can invite them again later.",
@@ -424,7 +421,6 @@
       "invitedBy": "Invited by {name}",
       "expired": "Expired",
       "validUntil": "until {date}",
-      "resend": "Send again",
       "resendTo": "Send the invite to {email} again",
       "resent": "New invite sent to {email}.",
       "revoke": "Revoke",
@@ -491,6 +487,7 @@
       "codesDescription": "If you lose your phone, log in with one of these codes. Each code works once. Keep them somewhere safe, e.g. in your password manager; you won't see them again.",
       "copy": "Copy",
       "copied": "Copied",
+      "copyFailed": "Copying did not work. Download the codes or write them down.",
       "download": "Download",
       "codesFileHeader": "Lidmaat – backup codes for two-step verification. Each code works once.",
       "codesDone": "I've saved them",
@@ -507,7 +504,6 @@
       "pickerHint": "Choose a payment method below to configure it.",
       "activeBadge": "Active",
       "inactiveBadge": "Inactive",
-      "selectAria": "Show settings of {provider}",
       "providers": {
         "bancontact_pay": {
           "name": "Bancontact Pay",
@@ -1160,9 +1156,6 @@
       },
       "cancelPerformance": "Cancel performance",
       "restore": "Restore",
-      "keep": "Keep it",
-      "cancelTitle": "Cancel the performance of {when}?",
-      "cancelDescription": "It stays visible as cancelled and nothing can be ordered for it anymore. Notifying and refunding buyers comes later; you can restore it.",
       "publishedWarning": "This event is published. If you change the date or time, notify the buyers yourself (automatic later). The performance's web address stays the same.",
       "plan": "Seating plan",
       "noPlan": "None (free seating only)",
@@ -1396,7 +1389,6 @@
       "restricted_view": "restricted view"
     },
     "states": {
-      "available": "available",
       "held": "reserved",
       "sold": "sold",
       "blocked": "blocked",
@@ -1470,7 +1462,6 @@
       "selectedSeat": "selected"
     },
     "help": "Click to select, Shift+click for more, Shift+drag over an empty spot to select everything in a box. Drag to move: it snaps to guides (middle and quarters of the hall, the stage, other rows, one row pitch) or to the 10 cm grid; hold Ctrl or Alt to place freely. Drag an empty spot to pan. On the canvas: the letters next to the buttons (V, S, R, …) choose a tool, arrow keys move the selection (Shift = fine), Delete removes, Ctrl/⌘+D duplicates, Esc deselects, Ctrl/⌘+A selects everything. With single seats the arrow keys walk over the seats, Space selects, and Ctrl/⌘ + arrow keys move.",
-    "seatCount": "{count, plural, one {# seat} other {# seats}}",
     "unsaved": "not saved yet",
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out",
@@ -1533,15 +1524,7 @@
       "stageHint": "Click the stage afterwards to change its width, depth and shape.",
       "shapeRole": "Kind",
       "stage": "Stage (old)",
-      "other": "Other (pillar, bar, …)",
       "addStage": "Add stage"
-    },
-    "mode": {
-      "label": "What to select",
-      "items": "Items",
-      "seats": "Single seats",
-      "itemsHint": "Whole rows, tables and shapes: name, numbering, curve, moving.",
-      "seatsHint": "Single seats: zone and features (such as wheelchair), moving, deleting."
     },
     "selection": {
       "clear": "Clear selection (Esc)",
@@ -1658,7 +1641,6 @@
     "undo": "Undo (Ctrl/⌘+Z)",
     "redo": "Redo (Ctrl/⌘+Shift+Z)",
     "saveNow": "Save now",
-    "autosaveHint": "Changes are saved automatically, shortly after the last one.",
     "saveErrorRetry": "Saving failed. We will try again shortly; you can also choose \"Save now\".",
     "notSaved": "not saved",
     "savedAt": "saved at {time, time, short}",
@@ -1686,7 +1668,6 @@
         "too_many_seats": "More than 5,000 seats.",
         "on_stage": "Is on the stage."
       },
-      "ok": "fine",
       "warningsTitle": "Warnings",
       "warningsHint": "Warnings block nothing: halls and fire regulations differ. Do check them.",
       "warnings": {
@@ -1743,12 +1724,10 @@
     "buyerButton": "View as buyer",
     "tools": {
       "select": {
-        "title": "Select",
-        "text": ""
+        "title": "Select"
       },
       "seats": {
-        "title": "Single seats",
-        "text": ""
+        "title": "Single seats"
       },
       "row": {
         "title": "Row",
@@ -2039,6 +2018,7 @@
       "attentionResolveConfirm": "Settled",
       "note": "Internal note",
       "noteHint": "Only visible to staff.",
+      "noteSaved": "Note saved.",
       "noteSave": "Save note",
       "cancelOrder": "Cancel",
       "cancelTitle": "Cancel in order {number}",
@@ -2062,6 +2042,7 @@
       "resendTitle": "Send tickets again",
       "resendDescription": "The confirmation mail with the tickets goes out again.",
       "resendTo": "To another address (leave empty: the buyer's address)",
+      "resendToOnly": "To which address",
       "resendSend": "Send",
       "resendDone": "The mail is ready to be sent to {email}.",
       "mails": "Mails",
@@ -2186,7 +2167,6 @@
     "intro": "One design for every date of this event. You print them per date, with Export at the top of the date.",
     "dragHint": "Drag the fields to their place, and their right edge to make them wider or narrower. The arrow keys move a chosen field.",
     "tooLarge": "This card does not fit on an A4 sheet.",
-    "fitNote": "A long name gets smaller by itself, to fit its box.",
     "save": "Save",
     "saved": "Saved",
     "unsaved": "Unsaved changes",
@@ -2243,6 +2223,7 @@
         "mono": "Typewriter (Courier)"
       },
       "size": "Font size (pt)",
+      "width": "Width (%)",
       "bold": "Bold",
       "color": "Colour",
       "align": "Alignment",

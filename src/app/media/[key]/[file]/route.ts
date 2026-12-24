@@ -1,7 +1,6 @@
 import type { NextRequest } from "next/server";
 import { outputFormat, parseVariant, variantPath } from "@/core/files";
-import { findPublicFile } from "@/modules/files";
-import { storage } from "@/modules/files";
+import { findPublicFile, storage } from "@/modules/files";
 
 // Public images: /media/<key>/<width>.webp, icons .png (design doc 02 §2.21). A key never
 // changes content, so browsers and proxies may keep it forever.

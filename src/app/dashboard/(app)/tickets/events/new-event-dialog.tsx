@@ -12,8 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { LOCALE_NAMES } from "@/core/locale";
-import type { Locale } from "@/core/locale";
+import { LOCALE_NAMES, type Locale } from "@/core/locale";
 import { apiRequest } from "@/lib/api-client";
 
 /** Only a title (default language) and a season: the rest is filled in on the event page. */

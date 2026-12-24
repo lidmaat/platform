@@ -3,6 +3,8 @@
 // nodes, marks and attributes. Unknown parts are dropped, links only to web and mail
 // addresses, images only as a reference to an uploaded file (never a URL).
 
+import { isUuid } from "./text";
+
 export type RichMark = { type: "bold" } | { type: "italic" } | { type: "link"; attrs: { href: string } };
 
 export type RichNode =
@@ -23,7 +25,6 @@ export type RichDoc = Extract<RichNode, { type: "doc" }>;
 const MAX_NODES = 5000;
 const MAX_DEPTH = 12;
 const MAX_TEXT = 20_000;
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** http(s) and mailto only; anything else (javascript:, data:, relative) is not a link. */
 export function safeHref(value: unknown): string | null {
@@ -97,7 +98,7 @@ function node(input: unknown, depth: number, budget: Budget): RichNode | null {
     }
     case "image": {
       const attrs = isObject(input.attrs) ? input.attrs : {};
-      if (typeof attrs.fileId !== "string" || !UUID.test(attrs.fileId)) return null;
+      if (typeof attrs.fileId !== "string" || !isUuid(attrs.fileId)) return null;
       const alt = typeof attrs.alt === "string" ? attrs.alt.trim().slice(0, 300) : "";
       return { type: "image", attrs: { fileId: attrs.fileId.toLowerCase(), alt } };
     }

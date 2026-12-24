@@ -2,6 +2,7 @@ import { getFormatter, getLocale, getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { z } from "zod";
 import { FilterForm } from "@/components/dashboard/filter-form";
+import { firstParams, Pager } from "@/components/dashboard/pager";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,19 +11,17 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ROUTES } from "@/core/constants";
 import { DEFAULT_LOCALE, isLocale } from "@/core/locale";
-import { ORDER_STATUSES } from "@/core/orders";
+import { PLACED_STATUSES, type OrderStatus } from "@/core/orders";
 import { resolveText } from "@/core/text";
 import { listOrders, ORDER_PAGE_SIZE } from "@/modules/orders";
 import { getLocaleSettings } from "@/modules/organization/request";
-import { StatusBadge } from "./status-badge";
 
 // The list of orders with its filters (design doc 05 §5), on the orders page and on an event's Orders tab. The filters are a
 // plain GET form, so a filtered list can be bookmarked or shared.
 
-const STATUSES = ORDER_STATUSES.filter((s) => s !== "cart") as [Exclude<(typeof ORDER_STATUSES)[number], "cart">, ...never[]];
 const Filters = z.object({
   q: z.string().trim().max(100).optional().catch(undefined),
-  status: z.enum(STATUSES).optional().catch(undefined),
+  status: z.enum(PLACED_STATUSES).optional().catch(undefined),
   attention: z.literal("true").optional().catch(undefined),
   page: z.coerce.number().int().min(1).max(10_000).catch(1),
 });
@@ -30,7 +29,7 @@ export type OrderListFilters = z.infer<typeof Filters>;
 
 /** The filters from a page's search params; anything odd is left out, not an error. */
 export function readOrderFilters(raw: Record<string, string | string[] | undefined>): OrderListFilters {
-  return Filters.parse(Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, Array.isArray(v) ? v[0] : v || undefined])));
+  return Filters.parse(firstParams(raw));
 }
 
 /** `basePath`: where the form and the page links go. With `eventId` only that event's orders, without its column. */
@@ -44,13 +43,6 @@ export async function OrderList({ filters, basePath, eventId }: { filters: Order
   ]);
   const locale = isLocale(localeName) ? localeName : DEFAULT_LOCALE;
   const euros = (cents: number) => (cents === 0 ? t("free") : format.number(cents / 100, { style: "currency", currency: "EUR" }));
-  const pages = Math.max(1, Math.ceil(total / ORDER_PAGE_SIZE));
-  const pageLink = (page: number) => {
-    const query = new URLSearchParams(
-      Object.entries({ ...filters, page: String(page) }).filter((e): e is [string, string] => typeof e[1] === "string"),
-    );
-    return `${basePath}?${query}`;
-  };
 
   return (
     <div className="space-y-6">
@@ -63,7 +55,7 @@ export async function OrderList({ filters, basePath, eventId }: { filters: Order
           <Label htmlFor="status">{t("filters.status")}</Label>
           <NativeSelect id="status" name="status" defaultValue={filters.status ?? ""}>
             <option value="">{t("filters.all")}</option>
-            {STATUSES.map((s) => (
+            {PLACED_STATUSES.map((s) => (
               <option key={s} value={s}>
                 {t(`status.${s}`)}
               </option>
@@ -120,21 +112,15 @@ export async function OrderList({ filters, basePath, eventId }: { filters: Order
         </Table>
       )}
 
-      {pages > 1 && (
-        <nav className="flex items-center gap-3" aria-label={t("pagination")}>
-          {filters.page > 1 && (
-            <Link href={pageLink(filters.page - 1)} className={buttonVariants({ variant: "outline", size: "sm" })}>
-              {t("previous")}
-            </Link>
-          )}
-          <span className="text-sm text-muted-foreground">{t("page", { page: filters.page, pages })}</span>
-          {filters.page < pages && (
-            <Link href={pageLink(filters.page + 1)} className={buttonVariants({ variant: "outline", size: "sm" })}>
-              {t("next")}
-            </Link>
-          )}
-        </nav>
-      )}
+      <Pager namespace="orders" basePath={basePath} filters={filters} pages={Math.ceil(total / ORDER_PAGE_SIZE)} />
     </div>
   );
+}
+
+const VARIANT = { pending_payment: "secondary", confirmed: "default", expired: "outline", cancelled: "outline", cart: "outline" } as const;
+
+/** An order's status in words. */
+export async function StatusBadge({ status }: { status: OrderStatus }) {
+  const t = await getTranslations("orders.status");
+  return <Badge variant={VARIANT[status]}>{t(status)}</Badge>;
 }

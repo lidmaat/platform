@@ -3,7 +3,7 @@
 import { Loader2Icon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { type ReactElement, type ReactNode, type RefObject, useState } from "react";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { FormError } from "@/components/dashboard/page-parts";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -16,11 +16,16 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Field, FieldError, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { MAX_TITLE_LENGTH } from "@/core/constants";
+import { LOCALE_NAMES, type Locale } from "@/core/locale";
+import type { LocalizedText } from "@/core/text";
 import type { ApiResult } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
-import { type ErrorFields, submitHandler, useApiAction } from "@/lib/forms";
+import { type ErrorFields, errorId, invalidProps, submitHandler, useApiAction } from "@/lib/forms";
 
 // The pieces the admin lists share: a form in a dialog, a confirmation, a table, an icon button
 // and an empty state. A list adds only what is its own: columns, fields and API calls.
@@ -30,13 +35,6 @@ export type Run = (call: () => Promise<ApiResult<unknown>>) => Promise<boolean>;
 
 /** Shows an error found before calling the API: at a field, or (no field) for the whole form. */
 export type Fail = (text: string, field?: string | null) => void;
-
-const ErrorAlert = ({ text }: { text: string | null }) =>
-  text && (
-    <Alert variant="destructive">
-      <AlertDescription>{text}</AlertDescription>
-    </Alert>
-  );
 
 function Spinner({ busy }: { busy: boolean }) {
   return busy && <Loader2Icon className="animate-spin" aria-hidden />;
@@ -108,7 +106,7 @@ export function FormDialog({
             {description && <DialogDescription>{description}</DialogDescription>}
           </DialogHeader>
           {children({ errorFor })}
-          <ErrorAlert text={error} />
+          <FormError message={error} />
           <DialogFooter>
             <Button type="submit" disabled={pending} aria-busy={pending}>
               <Spinner busy={pending} />
@@ -119,6 +117,50 @@ export function FormDialog({
       </DialogContent>
     </Dialog>
   );
+}
+
+/** A name in each of the organization's languages (fields `name-nl`, …); required in the first, the default one. */
+export function LocalizedNameFields({
+  id,
+  ordered,
+  value,
+  label,
+  optional,
+  placeholder,
+  errorFor,
+}: {
+  id: (field: string) => string;
+  ordered: Locale[];
+  value?: LocalizedText;
+  label: (language: string) => string;
+  optional: string;
+  placeholder: string;
+  errorFor: (field: string) => string | null;
+}) {
+  return ordered.map((locale, i) => {
+    const name = `name-${locale}`;
+    const error = errorFor(name);
+    return (
+      <Field key={locale} data-invalid={!!error || undefined}>
+        <FieldLabel htmlFor={id(name)}>
+          {label(LOCALE_NAMES[locale])}
+          {i > 0 && <span className="font-normal text-muted-foreground"> ({optional})</span>}
+        </FieldLabel>
+        <Input
+          id={id(name)}
+          name={name}
+          lang={locale}
+          defaultValue={value?.[locale] ?? ""}
+          placeholder={i === 0 ? placeholder : undefined}
+          required={i === 0}
+          maxLength={MAX_TITLE_LENGTH}
+          autoFocus={i === 0}
+          {...invalidProps(id(name), error)}
+        />
+        <FieldError id={errorId(id(name))}>{error}</FieldError>
+      </Field>
+    );
+  });
 }
 
 /**
@@ -186,7 +228,7 @@ export function ConfirmDialog({
           <AlertDialogTitle>{title}</AlertDialogTitle>
           <AlertDialogDescription>{description}</AlertDialogDescription>
         </AlertDialogHeader>
-        <ErrorAlert text={error} />
+        <FormError message={error} />
         <AlertDialogFooter>
           <AlertDialogCancel disabled={pending}>{cancelLabel ?? t("cancel")}</AlertDialogCancel>
           <AlertDialogAction variant={destructive ? "destructive" : "default"} disabled={pending} aria-busy={pending} onClick={onConfirm}>

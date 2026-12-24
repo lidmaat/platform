@@ -49,8 +49,17 @@ export async function renderEmail<T extends EmailTemplate>(
 
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', "#x27": "'", "#39": "'", nbsp: " " };
 
+function stripTags(html: string): string {
+  let previous: string;
+  do {
+    previous = html;
+    html = html.replace(/<[^>]+>/g, "");
+  } while (html !== previous);
+  return html;
+}
+
 export function htmlToText(html: string): string {
-  return (
+  return stripTags(
     html
       .replace(/<head[\s\S]*?<\/head>/gi, "")
       .replace(/<div data-preview=""[\s\S]*?<\/div>/gi, "")
@@ -60,13 +69,12 @@ export function htmlToText(html: string): string {
         label === href ? href : `${label} (${href})`,
       )
       .replace(/<br\s*\/?>/gi, "\n")
-      .replace(/<\/(p|h[1-6]|td)>/gi, "\n\n")
-      .replace(/<[^>]+>/g, "")
-      .replace(/&(#x27|#39|amp|lt|gt|quot|nbsp);/g, (entity, name: string) => ENTITIES[name] ?? entity)
-      .split("\n")
-      .map((line) => line.replace(/\s+/g, " ").trim())
-      .join("\n")
-      .replace(/\n{3,}/g, "\n\n")
-      .trim()
-  );
+      .replace(/<\/(p|h[1-6]|td)>/gi, "\n\n"),
+  )
+    .replace(/&(#x27|#39|amp|lt|gt|quot|nbsp);/g, (entity, name: string) => ENTITIES[name] ?? entity)
+    .split("\n")
+    .map((line) => line.replace(/\s+/g, " ").trim())
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
 }

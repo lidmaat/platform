@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes } from "node:crypto";
 import { env } from "@/env";
 import { logger } from "./logger";
 
@@ -8,6 +8,13 @@ import { logger } from "./logger";
 // BETTER_AUTH_SECRET_PREVIOUS keeps the old ones readable across a routine rotation (sessions still end —
 // log in again after rotating). Without the previous secrets, earlier seals are unreadable and payment
 // keys have to be entered again: what happens after a leak (README, "After a leak").
+
+/**
+ * The secret of a link: 43 random characters. Of a basket or order (design doc 05 §2: /t/<token>) and of an
+ * invite; the database finds it by its sha256.
+ */
+export const newToken = (): string => randomBytes(32).toString("base64url");
+export const hashToken = (token: string): string => createHash("sha256").update(token).digest("hex");
 
 /** The key for `purpose` under every accepted secret: current first, then each previous one. */
 const keys = (purpose: string): Buffer[] =>

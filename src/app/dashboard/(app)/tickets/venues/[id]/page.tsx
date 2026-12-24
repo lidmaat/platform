@@ -4,10 +4,10 @@ import { getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ROUTES } from "@/core/constants";
+import { isUuid } from "@/core/text";
 import { requireStaffPage, staffCan } from "@/modules/auth/session";
 import { formatAddress } from "@/core/address";
-import { getVenue } from "@/modules/venues";
-import { listSeatingPlans } from "@/modules/venues";
+import { getVenue, listSeatingPlans } from "@/modules/venues";
 import { SeatingPlanList } from "./seating-plan-list";
 
 // One venue with its seating plans (admin only; ids in admin URLs are fine, they never
@@ -17,14 +17,14 @@ export async function generateMetadata({ params }: PageProps<"/dashboard/tickets
   if (!(await staffCan("venues.manage"))) return {};
   const { id } = await params;
   // Like the page itself: an id that is no uuid is not looked up (and database errors are not swallowed).
-  const venue = /^[0-9a-f-]{36}$/i.test(id) ? await getVenue(id) : null;
+  const venue = isUuid(id) ? await getVenue(id) : null;
   return { title: venue?.name };
 }
 
 export default async function VenuePage({ params }: PageProps<"/dashboard/tickets/venues/[id]">) {
   await requireStaffPage("venues.manage");
   const { id } = await params;
-  const venue = /^[0-9a-f-]{36}$/i.test(id) ? await getVenue(id) : null;
+  const venue = isUuid(id) ? await getVenue(id) : null;
   if (!venue) notFound();
   const [t, plans] = await Promise.all([getTranslations("seatingPlans"), listSeatingPlans(venue.id)]);
 

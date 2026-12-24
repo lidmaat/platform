@@ -2,27 +2,14 @@
 
 import { MinusIcon, PlusIcon } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useAnnouncer } from "@/components/public/announcer";
-import {
-  BasketBar,
-  CartSummary,
-  type Cart,
-  type CartPlace,
-  type CartSeat,
-  useBasketText,
-  useCountdown,
-  useSeatName,
-} from "@/components/public/cart-summary";
+import { useCallback, useMemo, useState } from "react";
+import { useAnnouncer, useBasket } from "@/components/public/use-basket";
+import { BasketBar, CartSummary, type CartPlace, type CartSeat, useBasketText, useSeatName } from "@/components/public/cart-summary";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import type { Availability } from "@/core/availability";
-import { createSnapshotBuffer, type LiveSeatsMessage, parseLiveSeatsMessage } from "@/core/live-seats";
 import type { Locale } from "@/core/locale";
 import { resolveText, type LocalizedText } from "@/core/text";
 import { apiRequest } from "@/lib/api-client";
-import { useRoomStream } from "@/lib/live";
-import { useApiAction } from "@/lib/forms";
 
 // Places without a seat (free seating, design doc 05 §3): the buyer says how many of each ticket type
 // they want, and the server holds that many in the basket. The count of places left is live.
@@ -58,73 +45,20 @@ export function PlacePicker({
   const { announce, region } = useAnnouncer();
   const seatName = useSeatName();
   const basketText = useBasketText();
-  const { run, pending, error, clearError } = useApiAction({ refresh: false });
-  const [cart, setCart] = useState<Cart | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
   const [freePlaces, setFreePlaces] = useState(initialFree);
-  const [availability, setAvailability] = useState<Availability | null>(null);
-  // Said when no places are left while the buyer is choosing; not every change others make.
-  const heard = useRef<Availability | null>(null);
-  const hear = useCallback(
-    (next: Availability) => {
-      if (next !== heard.current && (next === "all_held" || next === "sold_out")) announce(tp(next === "all_held" ? "allHeld" : "soldOut"));
-      heard.current = next;
-      setAvailability(next);
-    },
-    [announce, tp],
-  );
-
-  useEffect(() => {
-    let cancelled = false;
-    void apiRequest("GET", "/cart").then((r) => {
-      if (!cancelled && r.ok) setCart(r.data.cart);
-    });
-    return () => {
-      cancelled = true;
-    };
+  // Other buyers' baskets change what is left.
+  const update = useCallback(({ freePlaces: free }: { freePlaces?: number | null }) => {
+    if (typeof free === "number") setFreePlaces(free);
   }, []);
-
-  const apply = useCallback(
-    (message: LiveSeatsMessage) => {
-      if (typeof message.freePlaces === "number") setFreePlaces(message.freePlaces);
-      hear(message.availability);
-    },
-    [hear],
-  );
-  // Live messages that come while the whole picture loads wait for it, then go on top (else they are undone).
-  const [snapshots] = useState(createSnapshotBuffer<LiveSeatsMessage>);
-  const reload = useCallback(async () => {
-    const load = snapshots.begin();
-    const r = await apiRequest("GET", "/events/{eventSlug}/performances/{performanceSlug}/seat-state", {
-      params: { eventSlug, performanceSlug },
-    });
-    const replay = snapshots.finish(load);
-    if (!replay) return;
-    if (r.ok) {
-      if (r.data.freePlaces !== null) setFreePlaces(r.data.freePlaces);
-      hear(r.data.availability);
-    }
-    replay.forEach(apply);
-  }, [eventSlug, performanceSlug, hear, apply, snapshots]);
-
-  // Live: other buyers' baskets change what is left. "ready" comes on every (re)connect.
-  useRoomStream(`performance:${eventSlug}/${performanceSlug}`, {
-    onConnect: () => void reload(),
-    onMessage: (data) => {
-      const message = parseLiveSeatsMessage(data);
-      if (message && snapshots.hear(message)) apply(message);
-    },
+  const { cart, setCart, empty, left, notice, setNotice, availability, reload, ask, pending, error, clearError } = useBasket({
+    eventSlug,
+    performanceSlug,
+    allHeldText: tp("allHeld"),
+    soldOutText: tp("soldOut"),
+    announce,
+    onSnapshot: update,
+    onMessage: update,
   });
-
-  const over = useCallback(() => {
-    setCart(null);
-    setNotice(t("expired"));
-    announce(t("expired"));
-    void reload();
-  }, [t, reload, announce]);
-  // An empty basket has no timer to run out: the next choice starts a new one.
-  const hasTickets = !!cart && cart.seats.length + cart.places.length > 0;
-  const left = useCountdown(hasTickets ? cart.expiresAt : null, over);
 
   const mine = useMemo(() => {
     const result = new Map<string, number>();
@@ -137,38 +71,29 @@ export function PlacePicker({
     if (pending || !canOrder) return;
     setNotice(null);
     clearError();
-    let next: Cart | null = null;
-    const ok = await run(async () => {
-      const result = await apiRequest("POST", "/cart/places", { body: { eventSlug, performanceSlug: slug, ticketTypeId, quantity } });
-      if (result.ok) next = result.data;
-      return result;
-    });
-    if (ok) {
-      const after: Cart | null = next;
-      setCart(after);
-      announce(basketText(after));
+    const result = await ask(() =>
+      apiRequest("POST", "/cart/places", { body: { eventSlug, performanceSlug: slug, ticketTypeId, quantity } }),
+    );
+    if (result?.ok) {
+      setCart(result.data);
+      announce(basketText(result.data));
     } else void reload();
   }
 
   async function removeSeat(seat: CartSeat) {
     if (pending) return;
-    let next: Cart | null = null;
-    const ok = await run(async () => {
-      const result = await apiRequest("POST", "/cart/seats/release", {
+    const result = await ask(() =>
+      apiRequest("POST", "/cart/seats/release", {
         body: { eventSlug: seat.eventSlug, performanceSlug: seat.performanceSlug, seatKeys: [seat.seatKey] },
-      });
-      if (result.ok) next = result.data;
-      return result;
-    });
-    if (ok) {
-      const after: Cart | null = next;
-      setCart(after);
-      announce(`${t("removed", { seat: seatName(seat) })} ${basketText(after)}`);
+      }),
+    );
+    if (result?.ok) {
+      setCart(result.data);
+      announce(`${t("removed", { seat: seatName(seat) })} ${basketText(result.data)}`);
     }
   }
 
   const euros = (cents: number) => format.number(cents / 100, { style: "currency", currency: "EUR" });
-  const empty = !cart || cart.seats.length + cart.places.length === 0;
 
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
@@ -204,7 +129,8 @@ export function PlacePicker({
                   >
                     <MinusIcon />
                   </Button>
-                  <span className="w-6 text-center tabular-nums" aria-label={tp("quantity", { ticket: name })}>
+                  <span className="w-6 text-center tabular-nums">
+                    <span className="sr-only">{tp("quantity", { ticket: name })} </span>
                     {quantity}
                   </span>
                   <Button
@@ -226,9 +152,9 @@ export function PlacePicker({
 
       <aside aria-label={t("title")} className="space-y-3 self-start rounded-xl border bg-card p-4 lg:sticky lg:top-4">
         {/* tabIndex: the focus comes here when the last ticket is removed. */}
-        <h3 tabIndex={-1} className="font-semibold focus:outline-none">
+        <h2 tabIndex={-1} className="font-semibold focus:outline-none">
           {t("title")}
-        </h3>
+        </h2>
         {(error ?? notice) && (
           <Alert variant={error ? "destructive" : undefined}>
             <AlertDescription>{error ?? notice}</AlertDescription>

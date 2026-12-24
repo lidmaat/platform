@@ -28,7 +28,9 @@ const BROWSER = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8
 
 describe("a file that cannot be served", () => {
   it("is a page with a way to try again for a person who opened the link, in their language", async () => {
-    const res = await api().request("/orders/abc/tickets.pdf", { headers: { accept: BROWSER, "accept-language": "nl-BE,nl;q=0.9" } });
+    const res = await api().request("/orders/abc/tickets.pdf?locale=nl&x=1", {
+      headers: { accept: BROWSER, "accept-language": "nl-BE,nl;q=0.9" },
+    });
     expect(res.status).toBe(503);
     expect(res.headers.get("content-type")).toContain("text/html");
     expect(res.headers.get("retry-after")).toBe("5");
@@ -36,7 +38,7 @@ describe("a file that cannot be served", () => {
     expect(html).toContain('<html lang="nl">');
     expect(html).toContain("Downloaden lukte niet");
     expect(html).toContain("Er worden nu veel tickets tegelijk gemaakt.");
-    expect(html).toContain('href="/orders/abc/tickets.pdf"');
+    expect(html).toContain('href="/orders/abc/tickets.pdf?locale=nl&amp;x=1"');
   });
 
   it("follows the language cookie, and offers no retry when trying again cannot help", async () => {

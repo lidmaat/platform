@@ -161,6 +161,15 @@ describe("mail route", () => {
       expect(await logRow(id)).toMatchObject({ status: "sent", attempts: 1 });
     });
 
+    it("does not send again a mail that went out but could not be logged as sent", async () => {
+      const { id, job } = await queuedTestMail();
+      await db().update(emailLog).set({ status: "sent_unlogged" }).where(eq(emailLog.id, id));
+      const { transport, sent } = fakeTransport();
+      await deliverEmail(job, { transport, lastAttempt: false });
+      expect(sent).toHaveLength(0);
+      expect(await logRow(id)).toMatchObject({ status: "sent_unlogged" });
+    });
+
     it("keeps the mail queued after a failure, and marks it failed on the last attempt", async () => {
       const { id, job } = await queuedTestMail();
       const { transport } = fakeTransport(true);

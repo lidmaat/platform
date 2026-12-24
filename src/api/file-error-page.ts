@@ -51,8 +51,8 @@ export async function fileErrorPage(c: Context, error: ApiError): Promise<Respon
   const locale = await pageLocale(c);
   const t = createTranslator({ locale, messages: MESSAGES[locale] });
   const retryAfter = RETRY_AFTER[error.code];
-  // Only the path: the query never matters for a file, and this page is the visitor's own link anyway.
-  const again = escape(c.req.path);
+  // With the query: a guest list's holds its language.
+  const again = escape(c.req.path + new URL(c.req.url).search);
   const html = `<!DOCTYPE html>
 <html lang="${locale}">
 <head>

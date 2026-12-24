@@ -1,7 +1,7 @@
 import { DomainError } from "@/core/errors";
 import { OpenAPIHono, z } from "@hono/zod-openapi";
 import { createSeason, deleteSeason, getSeason, listSeasons, updateSeason } from "@/modules/seasons";
-import { actorOf, defineRoute, IdParams, LocalizedTextSchema, RequiredLocalizedTextSchema } from "../kit";
+import { DaySchema, actorOf, defineRoute, IdParams, LocalizedTextSchema, RequiredLocalizedTextSchema } from "../kit";
 import type { StaffEnv } from "../middleware";
 
 // Seasons (design doc 03 §season): periods the organization chooses, never overlapping.
@@ -18,11 +18,11 @@ const SeasonSchema = z
   .openapi("Season");
 
 const CreateSchema = z
-  .object({ name: RequiredLocalizedTextSchema, startsOn: z.iso.date(), endsOn: z.iso.date() })
+  .object({ name: RequiredLocalizedTextSchema, startsOn: DaySchema, endsOn: DaySchema })
   .refine((s) => s.endsOn >= s.startsOn, { path: ["endsOn"], message: "Ends before it starts" })
   .openapi("CreateSeason");
 const PatchSchema = z
-  .object({ name: RequiredLocalizedTextSchema, startsOn: z.iso.date(), endsOn: z.iso.date() })
+  .object({ name: RequiredLocalizedTextSchema, startsOn: DaySchema, endsOn: DaySchema })
   .partial()
   .openapi("SeasonPatch", { description: "Only the fields to change." });
 

@@ -1,18 +1,18 @@
 // The scan page's choice of event and date (design doc 12): which performance is scanned for. Kept in a
 // cookie, like the language and the sidebar state — the choice is per device, not per organization,
-// so no table is needed. The settings page (/dashboard/settings/scan) writes it, /dashboard/tickets/scan reads it
+// so no table is needed. The scan page (/dashboard/tickets/scan) writes it and reads it
 // server-side, so the scan page can show the chosen event before the client code runs.
 
-/** Cookie set by the scan settings page. */
+import { isUuid } from "./text";
+
+/** Cookie set by the scan page. */
 export const SCAN_SETTINGS_COOKIE = "lidmaat_scan_settings";
 
 /** How long the choice is remembered. */
 const SCAN_SETTINGS_MAX_AGE = 60 * 60 * 24 * 365;
 
-/** What the scan settings page saves: the performance (event + date) to scan for. */
+/** What the scan page saves: the performance (event + date) to scan for. */
 export type ScanSettings = { performanceId: string };
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * Parse the cookie value into settings; anything that is not exactly one performance id is no
@@ -32,7 +32,7 @@ export function parseScanSettings(raw: string | null | undefined): ScanSettings 
       const value: unknown = JSON.parse(candidate);
       if (typeof value !== "object" || value === null) continue;
       const { performanceId } = value as Record<string, unknown>;
-      if (typeof performanceId === "string" && UUID.test(performanceId)) return { performanceId };
+      if (typeof performanceId === "string" && isUuid(performanceId)) return { performanceId };
     } catch {
       // Not JSON — try the next candidate.
     }

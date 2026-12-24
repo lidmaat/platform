@@ -169,7 +169,7 @@ export async function updateRole(id: string, input: Partial<RoleInput>, actor: A
     const powers = (r: StaffRole) => POWERFUL.filter((p) => can(r, p)).join(", ");
     const after = toStaffRole(row);
     if (powers(before) !== powers(after)) {
-      await alertAdmins(tx, actor, "roleChange", `${await roleLabel(tx, row)}:${powers(before) || "—"} → ${powers(after) || "—"}`);
+      await alertAdmins(tx, actor, "roleChange", `${await roleLabel(tx, row)}: ${powers(before) || "—"} → ${powers(after) || "—"}`);
     }
     return after;
   });

@@ -8,7 +8,7 @@ import { verifyUsageToken } from "./token";
 // What the hosted dashboard measures to know which package an organization needs: tickets sold and members, over the last 12 months.
 // Only counts, no personal data.
 
-export const USAGE_WINDOW_DAYS = 365;
+const USAGE_WINDOW_DAYS = 365;
 
 export type Usage = {
   /** Valid tickets of confirmed orders confirmed in the window. */
