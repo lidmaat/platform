@@ -1,4 +1,5 @@
 import { OpenAPIHono, z } from "@hono/zod-openapi";
+import { PASS_SCANS } from "@/core/events";
 import { TICKET_STATUSES } from "@/core/orders";
 import { listScannablePerformances, scanQr, searchScanTickets, type ScanOutcome } from "@/modules/orders";
 import { defineRoute, IdParams, iso, LocalizedTextSchema, orNull } from "../kit";
@@ -19,6 +20,10 @@ const ScannedTicketSchema = z.object({
   attendeeName: z.string(),
   ticketTypeName: LocalizedTextSchema,
   seat: SeatSchema,
+  passScan: z
+    .enum(PASS_SCANS)
+    .nullable()
+    .openapi({ description: "A pass, and how often it goes in; null for a ticket for one performance." }),
 });
 
 const ScanResultSchema = z
@@ -35,12 +40,26 @@ const ScanResultSchema = z
       }),
     }),
     z.object({
+      result: z.literal("reentry"),
+      ticket: ScannedTicketSchema,
+      counts: CountsSchema,
+      firstCheckedIn: z.object({ at: z.iso.datetime(), by: orNull(z.string()) }),
+    }),
+    z.object({
       result: z.literal("wrong_performance"),
       ticket: ScannedTicketSchema,
       counts: CountsSchema,
       performance: z
         .object({ id: z.uuid(), startsAt: z.iso.datetime(), eventTitle: LocalizedTextSchema })
         .openapi({ description: "The performance the ticket is actually for." }),
+    }),
+    z.object({
+      result: z.literal("outside_hours"),
+      ticket: ScannedTicketSchema,
+      counts: CountsSchema,
+      entry: z
+        .object({ from: z.iso.datetime().nullable(), until: z.iso.datetime().nullable() })
+        .openapi({ description: "When this ticket type gives entry on this date; null = no limit on that side." }),
     }),
     z.object({ result: z.literal("cancelled"), ticket: ScannedTicketSchema, counts: CountsSchema, ticketStatus: z.enum(TICKET_STATUSES) }),
   ])
@@ -54,8 +73,9 @@ const scanJson = (o: ScanOutcome) => {
     case "ok":
       return { result: "ok" as const, ticket: o.ticket, counts: o.counts, checkedInAt: iso(o.checkedInAt) };
     case "duplicate":
+    case "reentry":
       return {
-        result: "duplicate" as const,
+        result: o.result,
         ticket: o.ticket,
         counts: o.counts,
         firstCheckedIn: { at: iso(o.firstCheckedIn.at), by: o.firstCheckedIn.by },
@@ -66,6 +86,13 @@ const scanJson = (o: ScanOutcome) => {
         ticket: o.ticket,
         counts: o.counts,
         performance: { id: o.performance.id, startsAt: iso(o.performance.startsAt), eventTitle: o.performance.eventTitle },
+      };
+    case "outside_hours":
+      return {
+        result: "outside_hours" as const,
+        ticket: o.ticket,
+        counts: o.counts,
+        entry: { from: o.entry.from && iso(o.entry.from), until: o.entry.until && iso(o.entry.until) },
       };
     case "cancelled":
       return { result: "cancelled" as const, ticket: o.ticket, counts: o.counts, ticketStatus: o.ticketStatus };
@@ -79,7 +106,7 @@ const performancesRoute = defineRoute({
   path: "/scan/performances",
   summary: "The performances to scan for",
   description:
-    "Events that are live around now (until six hours after the start, like the box office), soonest first, with how many valid tickets each has and how many of them are in.",
+    "Events that are live around now (until six hours after the start or their end when that is later, like the box office), soonest first, with how many valid tickets each has and how many of them are in.",
   ok: [
     200,
     "The performances",
@@ -108,7 +135,7 @@ const scanRoute = defineRoute({
   summary: "Scan one ticket",
   description:
     "One scan: the signed QR text (`qr`) or a typed `code`, for the chosen performance, at the device's time (`scannedAt`). " +
-    "The answer is the result: `ok` (first scan), `duplicate`, `wrong_performance`, `cancelled`, or `invalid` (not a signed ticket; not stored). " +
+    "The answer is the result: `ok` (first scan), `duplicate`, `reentry` (in already, and its ticket type may come back in), `wrong_performance`, `outside_hours` (the ticket type gives no entry now), `cancelled`, or `invalid` (not a signed ticket; not stored). " +
     "Every result except `invalid` is recorded in `check_in`.",
   limit: limitPerStaff("scan"),
   body: z

@@ -8,7 +8,7 @@ const FEW_LEFT_SHARE = 0.1;
 export const AVAILABILITIES = ["available", "few_left", "all_held", "sold_out"] as const;
 export type Availability = (typeof AVAILABILITIES)[number];
 
-/** Places of a performance: `free` can be taken now, `held` are in a basket, the rest is sold or blocked. */
+/** Places of a performance: `free` can be taken now, `held` are in a basket, the rest is sold or blocked. Unlimited places: `total` and `free` are Infinity. */
 export type PlaceCounts = { total: number; free: number; held: number };
 
 /** Blocked places count in `total` only when the caller leaves them out: they are never for sale. */
@@ -24,16 +24,16 @@ export type PerformanceSale = "open" | "not_started" | "ended" | "cancelled" | "
 
 /**
  * Where a performance stands for buyers. `closed` = the organization stopped the sales
- * (event status), `ended` = it has started (no sales after the start), `not_started` = before
+ * (event status), `ended` = it has started and no ticket type is sold after the start (`salesUntil`, see `soldUntil`), `not_started` = before
  * the start of the sales window (event or performance `salesStartAt`).
  */
 export function performanceSale(
-  p: { status: "scheduled" | "cancelled"; startsAt: Date; salesStartAt: Date | null; salesEndAt: Date | null },
+  p: { status: "scheduled" | "cancelled"; startsAt: Date; salesUntil?: Date; salesStartAt: Date | null; salesEndAt: Date | null },
   event: { status: "published" | "closed"; salesStartAt: Date | null; salesEndAt: Date | null },
   now: Date,
 ): PerformanceSale {
   if (p.status === "cancelled") return "cancelled";
-  if (p.startsAt <= now) return "ended";
+  if ((p.salesUntil ?? p.startsAt) <= now) return "ended";
   if (event.status === "closed") return "closed";
   const start = p.salesStartAt ?? event.salesStartAt;
   const end = p.salesEndAt ?? event.salesEndAt;

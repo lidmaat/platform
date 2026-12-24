@@ -6,9 +6,10 @@ import { FILE_PURPOSES } from "@/core/files";
 import { ADDRESS_LIMITS, MAX_TITLE_LENGTH } from "@/core/constants";
 import { LOCALES } from "@/core/locale";
 import { MAX_PRICE_CENTS } from "@/core/money";
+import { MAX_ATTENDEE_NAME_LENGTH } from "@/core/orders";
 import { isSafeText } from "@/core/text";
 import { isPlausibleDate } from "@/core/time";
-import { MAX_ZONE_PRICES, TICKET_PRICINGS, TICKET_VISIBILITIES } from "@/core/events";
+import { PASS_SALES, PASS_SCANS, MAX_ZONE_PRICES, TICKET_PRICINGS, TICKET_VISIBILITIES } from "@/core/events";
 import { type Permission } from "@/core/security/permissions";
 import { userActor } from "@/modules/audit";
 import { KEY, LayoutSchema } from "@/seating/layout";
@@ -172,6 +173,9 @@ export const safeText = (max: number, options: { multiline?: boolean } = {}) =>
     .max(max)
     .refine((s) => isSafeText(s, options), "Contains characters that are not allowed");
 
+/** The name on a ticket. */
+export const AttendeeNameSchema = safeText(MAX_ATTENDEE_NAME_LENGTH).openapi({ example: "An Peeters" });
+
 export const AddressSchema = z
   .object({
     street: safeText(ADDRESS_LIMITS.street).openapi({ example: "Kerkstraat 1" }),
@@ -252,6 +256,24 @@ export const FileSchema = z
   })
   .openapi("File");
 
+const clockTime = z
+  .string()
+  .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "HH:MM")
+  .nullable();
+export const TicketTypeDatesSchema = z.array(z.object({ performanceId: z.uuid(), entryFrom: clockTime, entryUntil: clockTime })).openapi({
+  description:
+    "The dates it is sold on; null = all of them, also those added later. With when it gives entry there, on the organization's " +
+    "clocks (null = no limit); an `entryUntil` that is not after `entryFrom` is after midnight.",
+  example: [{ performanceId: "019e0000-0000-7000-8000-000000000000", entryFrom: "18:00", entryUntil: "02:00" }],
+});
+
+/** The dates of a pass, for who holds or buys it. */
+export const PassDatesSchema = orNull(
+  z.array(z.object({ startsAt: z.iso.datetime(), entryFrom: clockTime, entryUntil: clockTime })),
+).openapi({
+  description: "A pass: every date it gives entry to. Null for a ticket for one date.",
+});
+
 export const TicketTypeSchema = z
   .object({
     id: z.uuid(),
@@ -264,6 +286,20 @@ export const TicketTypeSchema = z
     minPerOrder: z.number().int().nullable(),
     maxPerOrder: z.number().int().nullable(),
     maxPerPerformance: z.number().int().nullable().openapi({ description: "E.g. at most 20 free tickets per performance." }),
-    requiresAttendeeName: z.boolean(),
+    requiresAttendeeName: z.boolean().openapi({ description: "Online every ticket needs a name; at the box office it is optional." }),
+    buyerCanRename: z.boolean().openapi({
+      description: "The buyer may change those names on the order page, until the ticket is scanned or its entry begins. Staff always may.",
+    }),
+    dates: TicketTypeDatesSchema.nullable(),
+    passScan: z
+      .enum(PASS_SCANS)
+      .nullable()
+      .openapi({
+        description:
+          "Set = a pass: one ticket for all its `dates` (at least two, without numbered seats), which takes a place on each. How often it " +
+          "goes in: `once` for all dates together, once `per_day`, or once `per_date`. Null = a ticket for one date.",
+      }),
+    passSaleUntil: z.enum(PASS_SALES).openapi({ description: "A pass is sold online until this date of it starts." }),
+    reentry: z.boolean().openapi({ description: "A ticket that is in already may leave and come back in (scan result `reentry`)." }),
   })
   .openapi("TicketType");

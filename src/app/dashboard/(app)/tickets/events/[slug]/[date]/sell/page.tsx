@@ -1,6 +1,7 @@
 import { type Metadata } from "next";
-import { getLocale, getTranslations } from "next-intl/server";
+import { getFormatter, getLocale, getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
+import { entryText, passText } from "@/core/events";
 import { DEFAULT_LOCALE, isLocale } from "@/core/locale";
 import { resolveText } from "@/core/text";
 import { requireStaffPage } from "@/modules/auth/session";
@@ -22,9 +23,11 @@ export default async function DateSellPage({ params }: PageProps<"/dashboard/tic
   const { performance: found } = await loadDate(slug, date);
   const performance = await findBoxOfficePerformance(found.id);
   if (!performance) notFound();
-  const [types, seats, localeName, { enabled, fallback }] = await Promise.all([
-    boxOfficeTicketTypes(performance.eventId),
+  const [types, seats, tEntry, format, localeName, { enabled, fallback, timeZone }] = await Promise.all([
+    boxOfficeTicketTypes(performance.eventId, performance.id),
     performance.hasSeats ? getPerformanceSeats(performance.id) : null,
+    getTranslations("public.entry"),
+    getFormatter(),
     getLocale(),
     getLocaleSettings(),
   ]);
@@ -38,7 +41,15 @@ export default async function DateSellPage({ params }: PageProps<"/dashboard/tic
           : null
       }
       placesLeft={performance.placesLeft}
-      types={types.map((ty) => ({ ...ty, label: resolveText(ty.name, locale, fallback) }))}
+      types={types.map((ty) => ({
+        ...ty,
+        label: [
+          resolveText(ty.name, locale, fallback),
+          ty.passDates ? passText(ty.passDates, format, tEntry, timeZone) : entryText(ty, tEntry),
+        ]
+          .filter(Boolean)
+          .join(" · "),
+      }))}
       locales={enabled}
       locale={locale}
       fallback={fallback}

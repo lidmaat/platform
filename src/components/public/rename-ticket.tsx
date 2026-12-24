@@ -1,0 +1,64 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { MAX_ATTENDEE_NAME_LENGTH } from "@/core/orders";
+import { apiRequest } from "@/lib/api-client";
+import { submitHandler, useProblemText, useSubmit } from "@/lib/forms";
+
+/** The name on a ticket, for a buyer who may change it (someone else is coming). */
+export function RenameTicket({ token, code, name }: { token: string; code: string; name: string }) {
+  const t = useTranslations("public.order");
+  const router = useRouter();
+  const problemText = useProblemText();
+  const { pending, error, submit } = useSubmit();
+  const [open, setOpen] = useState(false);
+  if (!open)
+    return (
+      <Button type="button" variant="link" className="h-auto p-0" onClick={() => setOpen(true)} aria-label={t("renameOf", { name })}>
+        {t("rename")}
+      </Button>
+    );
+  return (
+    <form
+      className="space-y-2"
+      onSubmit={submitHandler((form) =>
+        submit(async () => {
+          const result = await apiRequest("PUT", "/orders/{token}/tickets/{code}/name", {
+            params: { token, code },
+            body: { name: String(form.get("name") ?? "") },
+          });
+          if (!result.ok) return problemText(result.problem);
+          setOpen(false);
+          router.refresh();
+        }),
+      )}
+    >
+      <Input
+        name="name"
+        aria-label={t("ticketName")}
+        defaultValue={name}
+        required
+        maxLength={MAX_ATTENDEE_NAME_LENGTH}
+        autoComplete="off"
+        autoFocus
+      />
+      {error && (
+        <p role="alert" className="text-destructive">
+          {error}
+        </p>
+      )}
+      <div className="flex gap-2">
+        <Button type="submit" size="sm" disabled={pending}>
+          {t("renameSave")}
+        </Button>
+        <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => setOpen(false)}>
+          {t("renameCancel")}
+        </Button>
+      </div>
+    </form>
+  );
+}

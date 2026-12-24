@@ -5,10 +5,12 @@ import { connection } from "next/server";
 import { renderSVG } from "uqr";
 import { getFormatter, getLocale, getTranslations } from "next-intl/server";
 import { OrderLive } from "@/components/public/order-live";
+import { RenameTicket } from "@/components/public/rename-ticket";
 import { PayButton } from "@/components/public/pay-button";
 import { buttonVariants } from "@/components/ui/button";
 import { ROUTES } from "@/core/constants";
 import { DEFAULT_LOCALE, isLocale } from "@/core/locale";
+import { entryText, type PassDate, passText } from "@/core/events";
 import { resolveText } from "@/core/text";
 import { cn } from "@/lib/utils";
 import { findOrder, TOKEN_PATTERN } from "@/modules/orders";
@@ -30,9 +32,10 @@ export default async function OrderPage({ params }: PageProps<"/t/[token]">) {
   const { token } = await params;
   const order = TOKEN_PATTERN.test(token) ? await findOrder(token) : null;
   if (!order) notFound();
-  const [t, tMap, localeName, format, { fallback, timeZone }] = await Promise.all([
+  const [t, tMap, tEntry, localeName, format, { fallback, timeZone }] = await Promise.all([
     getTranslations("public.order"),
     getTranslations("seatMap"),
+    getTranslations("public.entry"),
     getLocale(),
     getFormatter(),
     getLocaleSettings(),
@@ -40,6 +43,8 @@ export default async function OrderPage({ params }: PageProps<"/t/[token]">) {
   const locale = isLocale(localeName) ? localeName : DEFAULT_LOCALE;
   const name = (text: Parameters<typeof resolveText>[0]) => resolveText(text, locale, fallback);
   const when = (startsAt: Date) => format.dateTime(startsAt, { dateStyle: "full", timeStyle: "short", timeZone });
+  const dateOf = (l: { startsAt: Date; passDates: PassDate[] | null }) =>
+    l.passDates ? passText(l.passDates, format, tEntry, timeZone) : when(l.startsAt);
   const euros = (cents: number) => (cents === 0 ? t("free") : format.number(cents / 100, { style: "currency", currency: "EUR" }));
   const seatName = (seat: NonNullable<(typeof order.lines)[number]["seat"]>) =>
     seat.groupKind === "table" ? tMap("tableSeat", { seat: seat.label }) : tMap("rowSeat", { row: seat.groupLabel, seat: seat.label });
@@ -55,7 +60,8 @@ export default async function OrderPage({ params }: PageProps<"/t/[token]">) {
     cancelled: t("cancelled"),
     cart: "",
   }[order.status];
-  const eventSlug = order.lines[0]?.eventSlug;
+  const [line] = order.lines;
+  const page = line && (line.subscriptionSlug ? ROUTES.publicSubscription(line.subscriptionSlug) : ROUTES.publicEvent(line.eventSlug));
   const paymentProblem = (
     { failed: t("paymentFailed"), cancelled: t("paymentCancelled"), expired: t("paymentExpired") } as Partial<Record<string, string>>
   )[order.payment?.status ?? ""];
@@ -80,9 +86,9 @@ export default async function OrderPage({ params }: PageProps<"/t/[token]">) {
           {order.status === "confirmed" && order.buyerEmail && (
             <p className="text-sm text-muted-foreground">{t("mailed", { email: order.buyerEmail })}</p>
           )}
-          {(order.status === "expired" || order.status === "cancelled") && eventSlug && (
-            <Link href={ROUTES.publicEvent(eventSlug)} className={buttonVariants({ variant: "outline" })}>
-              {t("backToEvent")}
+          {(order.status === "expired" || order.status === "cancelled") && page && (
+            <Link href={page} className={buttonVariants({ variant: "outline" })}>
+              {t(line.subscriptionSlug ? "backToSubscription" : "backToEvent")}
             </Link>
           )}
         </div>
@@ -104,7 +110,7 @@ export default async function OrderPage({ params }: PageProps<"/t/[token]">) {
               <li key={i} className="flex justify-between gap-3 p-3">
                 <span>
                   {name(l.eventTitle)}
-                  <span className="block text-muted-foreground">{when(l.startsAt)}</span>
+                  <span className="block text-muted-foreground">{dateOf(l)}</span>
                   <span className="block text-muted-foreground">
                     {l.seat ? seatName(l.seat) : `${l.quantity} ×`}
                     {" · "}
@@ -149,12 +155,15 @@ export default async function OrderPage({ params }: PageProps<"/t/[token]">) {
                   ) : (
                     <p className="font-semibold text-destructive">{t("ticketCancelled")}</p>
                   )}
+                  {ticket.attendeeName && <p className="font-semibold">{ticket.attendeeName}</p>}
+                  {ticket.canRename && <RenameTicket token={token} code={ticket.code} name={ticket.attendeeName ?? order.buyerName} />}
                   <p className="font-semibold">{name(ticket.eventTitle)}</p>
-                  <p>{when(ticket.startsAt)}</p>
+                  <p>{dateOf(ticket)}</p>
                   <p>
                     {ticket.seat ? `${seatName(ticket.seat)} · ` : ""}
                     {name(ticket.ticketTypeName)}
                   </p>
+                  {!ticket.passDates && entryText(ticket, tEntry) && <p>{entryText(ticket, tEntry)}</p>}
                   <p className="font-mono text-xs text-muted-foreground">{t("code", { code: ticket.code })}</p>
                 </li>
               ))}

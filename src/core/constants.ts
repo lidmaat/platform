@@ -61,6 +61,11 @@ export const ROUTES = {
   eventDateGuests: (slug: string, date: string) => `/dashboard/tickets/events/${slug}/${date}/guests`,
   eventDateSeats: (slug: string, date: string) => `/dashboard/tickets/events/${slug}/${date}/seats`,
   eventDateSell: (slug: string, date: string) => `/dashboard/tickets/events/${slug}/${date}/sell`,
+  // Subscriptions: one seat on a list of dates, also of several events.
+  subscriptions: "/dashboard/tickets/subscriptions",
+  subscriptionNew: "/dashboard/tickets/subscriptions/new",
+  subscription: (slug: string) => `/dashboard/tickets/subscriptions/${slug}`,
+  subscriptionSell: (slug: string) => `/dashboard/tickets/subscriptions/${slug}/sell`,
   venue: (id: string) => `/dashboard/tickets/venues/${id}`,
   seatingPlan: (id: string) => `/dashboard/tickets/seating-plans/${id}`,
   seatingPlanEdit: (id: string) => `/dashboard/tickets/seating-plans/${id}/edit`,
@@ -68,6 +73,10 @@ export const ROUTES = {
   publicPerformance: (slug: string, date: string) => `/e/${slug}/${date}`,
   publicCalendar: (slug: string) => `/e/${slug}/calendar`,
   publicCheckout: (slug: string) => `/e/${slug}/checkout`,
+  publicSubscription: (slug: string) => `/s/${slug}`,
+  publicSubscriptionCheckout: (slug: string) => `/s/${slug}/checkout`,
+  /** Keeping last season's seats, by the secret of the mail. */
+  publicRenewal: (slug: string, token: string) => `/s/${slug}/renew/${token}`,
   /** The buyer's order, by its secret (design doc 05 §2). */
   order: (token: string) => `/t/${token}`,
   /** The tickets of that order as one PDF (the API serves it). */

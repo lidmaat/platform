@@ -4,9 +4,9 @@ import { DomainError } from "@/core/errors";
 import { CART_COOKIE } from "@/core/orders";
 import { normalizeEmail, SLUG } from "@/core/text";
 import { findPublicPerformanceId } from "@/modules/events";
-import { checkout, TOKEN_PATTERN } from "@/modules/orders";
+import { checkout, type CheckoutInput, TOKEN_PATTERN } from "@/modules/orders";
 import { KEY } from "@/seating/layout";
-import { defineRoute, LocaleSchema, safeText } from "../kit";
+import { AttendeeNameSchema, defineRoute, LocaleSchema, safeText } from "../kit";
 import { PUBLIC_LIMITS, limitPerIp } from "../middleware";
 
 // Checking out (design doc 05 §3): the basket of this browser becomes an order. The basket's secret is
@@ -37,10 +37,33 @@ const CheckoutBody = z
           performanceSlug: z.string().regex(/^\d{4}-\d{2}-\d{2}-\d{4}$/),
           seatKey: z.string().regex(KEY),
           ticketTypeId: z.uuid(),
+          attendeeName: AttendeeNameSchema.optional(),
         }),
       )
       .max(MAX_CHOICES)
+      .default([])
       .openapi({ description: "The ticket type per seat; a seat that is not named keeps the one it has." }),
+    placeNames: z
+      .array(
+        z.object({
+          eventSlug: z.string().regex(SLUG),
+          performanceSlug: z.string().regex(/^\d{4}-\d{2}-\d{2}-\d{4}$/),
+          ticketTypeId: z.uuid(),
+          names: z.array(AttendeeNameSchema).max(MAX_CHOICES),
+        }),
+      )
+      .max(MAX_CHOICES)
+      .default([])
+      .openapi({
+        description:
+          "For places without a seat: a name per ticket. Needed (here, or `attendeeName` for a seat) for ticket types with " +
+          "`requiresAttendeeName`, else `attendee_names_required`; names for other ticket types are not kept.",
+      }),
+    subscriptionSeats: z
+      .array(z.object({ seatKey: z.string().regex(KEY), ticketTypeId: z.uuid(), attendeeName: AttendeeNameSchema.optional() }))
+      .max(MAX_CHOICES)
+      .default([])
+      .openapi({ description: "For a basket with a subscription, instead of `choices`: the rate (and name) per seat, for all its dates." }),
     expectedTotalCents: z.number().int().min(0).optional().openapi({
       description: "The total the buyer saw. When today's prices add up to another total, the order is not placed: `price_changed`.",
     }),
@@ -75,10 +98,13 @@ const checkoutRoute = defineRoute({
     "cart_empty",
     "performance_not_found",
     "performance_not_on_sale",
+    "subscription_not_found",
+    "subscription_not_on_sale",
     "seat_not_found",
     "ticket_type_not_available",
     "ticket_type_limit",
     "price_changed",
+    "attendee_names_required",
   ],
 });
 
@@ -88,14 +114,19 @@ export const checkoutRoutes = new OpenAPIHono().openapi(checkoutRoute, async (c)
   if (!cookie || !TOKEN_PATTERN.test(cookie)) throw new DomainError("cart_not_found");
 
   const ids = new Map<string, string>();
-  const choices: { performanceId: string; seatKey: string; ticketTypeId: string }[] = [];
-  for (const choice of body.choices) {
-    const key = `${choice.eventSlug}/${choice.performanceSlug}`;
-    const performanceId = ids.get(key) ?? (await findPublicPerformanceId(choice.eventSlug, choice.performanceSlug));
+  const performanceIdOf = async (at: { eventSlug: string; performanceSlug: string }) => {
+    const key = `${at.eventSlug}/${at.performanceSlug}`;
+    const performanceId = ids.get(key) ?? (await findPublicPerformanceId(at.eventSlug, at.performanceSlug));
     if (!performanceId) throw new DomainError("performance_not_found");
     ids.set(key, performanceId);
-    choices.push({ performanceId, seatKey: choice.seatKey, ticketTypeId: choice.ticketTypeId });
-  }
+    return performanceId;
+  };
+  const choices: CheckoutInput["choices"][number][] = [];
+  for (const { seatKey, ticketTypeId, attendeeName, ...at } of body.choices)
+    choices.push({ performanceId: await performanceIdOf(at), seatKey, ticketTypeId, attendeeName });
+  const placeNames: NonNullable<CheckoutInput["placeNames"]>[number][] = [];
+  for (const { ticketTypeId, names, ...at } of body.placeNames)
+    placeNames.push({ performanceId: await performanceIdOf(at), ticketTypeId, names });
 
   const placed = await checkout({
     token: cookie,
@@ -107,6 +138,8 @@ export const checkoutRoutes = new OpenAPIHono().openapi(checkoutRoute, async (c)
     },
     locale: body.locale,
     choices,
+    placeNames,
+    subscriptionSeats: body.subscriptionSeats,
     expectedTotalCents: body.expectedTotalCents,
   });
   // The basket is an order now; the browser keeps the link, not the cookie.

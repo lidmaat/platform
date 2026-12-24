@@ -1,19 +1,22 @@
-import { and, eq, isNull, ne, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { DomainError } from "@/core/errors";
-import { priceInZone } from "@/core/events";
+import { isOver, passOnSale, priceInZone, soldOn, soldUntil } from "@/core/events";
 import { ticketLimit } from "@/core/orders";
-import { db, one } from "@/db";
-import { order, orderLine, performance, ticketType } from "@/db/schema";
+import { db, type Tx } from "@/db";
+import { order, orderLine, performance } from "@/db/schema";
 import { announcePlaces } from "@/modules/events/live-seats";
 import { PERFORMANCE_LOCK } from "@/modules/events/locks";
 import { placesTaken } from "@/modules/events/places";
+import { ticketTypesForSale } from "@/modules/events/ticket-types";
+import { getRegional } from "@/modules/organization";
 import { sellablePerformance, ticketsOfTypeAtPerformance } from "./holds";
 import { openCart, recalculate, restartIfEmpty, refuseOtherEvent, startCart, ticketsInCart, toCart, type Cart } from "./cart";
 
 // Places without a seat (free seating, design doc 05 §3): the buyer says how many of a ticket type they
-// want, and that many places of the performance's capacity are held in the basket, with the same
+// want, and that many places of the performance's capacity (none = unlimited) are held in the basket, with the same
 // timer as seats. Counting is done on the locked performance row: two buyers asking for the last
-// places in the same moment cannot both get them.
+// places in the same moment cannot both get them. A pass takes a place on each of its dates that is not over or cancelled:
+// all those rows are locked, and it is one line in the basket whatever date's page it is changed from.
 
 export type PlacesInput = {
   token: string | null;
@@ -23,6 +26,23 @@ export type PlacesInput = {
   quantity: number;
 };
 
+/** The fewest places left on one of these (locked) performances; one that is over or cancelled does not count. */
+export async function placesLeft(
+  tx: Tx,
+  performances: readonly (typeof performance.$inferSelect)[],
+  now: Date,
+  exceptLine?: string,
+): Promise<number> {
+  const open = performances.filter((p) => p.status === "scheduled" && !isOver(p, now));
+  const taken = await placesTaken(
+    tx,
+    open.map((p) => p.id),
+    now,
+    exceptLine,
+  );
+  return Math.min(...open.map((p) => (p.capacity ?? Infinity) - (taken.get(p.id)?.held ?? 0) - (taken.get(p.id)?.sold ?? 0)));
+}
+
 /**
  * Sets the number of places of a ticket type in the buyer's basket: starts a basket (without a valid
  * `token`) or changes theirs. All or nothing: `places_not_available` when fewer are left.
@@ -31,27 +51,30 @@ export async function setPlaces(input: PlacesInput, now = new Date()): Promise<C
   const { quantity } = input;
   return db().transaction(async (tx) => {
     const found = await sellablePerformance(tx, input.performanceId, now);
-    const [type] = await tx
-      .select()
-      .from(ticketType)
-      .where(and(eq(ticketType.id, input.ticketTypeId), eq(ticketType.eventId, found.event.id), eq(ticketType.visibility, "public")));
-    if (!type) throw new DomainError("ticket_type_not_found");
+    const type = (await ticketTypesForSale(tx, found.event.id, [input.ticketTypeId])).find(
+      (t) => t.id === input.ticketTypeId && t.visibility === "public",
+    );
+    // Taken off this date meanwhile: a buyer can still empty their basket of it.
+    if (!type || (quantity > 0 && !soldOn(type, found.performance.id))) throw new DomainError("ticket_type_not_found");
     const price = priceInZone(type, null);
     if (price === "unavailable") throw new DomainError("places_not_for_sale");
 
     // The basket before the performance, as in checkout: the other way round they could deadlock.
     let cart: typeof order.$inferSelect | null = await openCart(tx, input.token, now);
-    // Everyone counting places of this performance waits here.
+    const isPass = type.passScan !== null;
+    const dateIds = isPass ? type.dates!.map((d) => d.performanceId) : [found.performance.id];
+    // Everyone counting places of these performances waits here.
     // Capacity and plan are read under the lock: staff may be changing them.
-    const locked = one(
-      await tx
-        .select({ capacity: performance.capacity, versionId: performance.seatingPlanVersionId })
-        .from(performance)
-        .where(eq(performance.id, found.performance.id))
-        .for(PERFORMANCE_LOCK),
-    );
-    const { capacity } = locked;
-    if (capacity === null || locked.versionId !== null) throw new DomainError("places_not_for_sale");
+    const locked = await tx
+      .select()
+      .from(performance)
+      .where(inArray(performance.id, dateIds))
+      .orderBy(asc(performance.id))
+      .for(PERFORMANCE_LOCK);
+    if (locked.some((p) => p.seatingPlanId !== null)) throw new DomainError("places_not_for_sale");
+    const { timezone } = await getRegional(tx);
+    const onSale = isPass ? passOnSale(type, locked, now) : soldUntil(type, found.performance, timezone) > now;
+    if (quantity > 0 && !onSale) throw new DomainError("ticket_type_not_found");
 
     let token: string | undefined;
     if (!cart) {
@@ -68,7 +91,7 @@ export async function setPlaces(input: PlacesInput, now = new Date()): Promise<C
       .where(
         and(
           eq(orderLine.orderId, cart.id),
-          eq(orderLine.performanceId, found.performance.id),
+          isPass ? undefined : eq(orderLine.performanceId, found.performance.id),
           eq(orderLine.ticketTypeId, type.id),
           isNull(orderLine.seatId),
           eq(orderLine.kind, "ticket"),
@@ -80,25 +103,13 @@ export async function setPlaces(input: PlacesInput, now = new Date()): Promise<C
       if ((await ticketsInCart(tx, cart.id, line?.id)) + quantity > ticketLimit(found.event.maxTicketsPerOrder))
         throw new DomainError("cart_full");
 
-      // What others hold or bought, and the same places this basket already has of other types.
-      const taken = (await placesTaken(tx, [found.performance.id], now, cart.id)).get(found.performance.id) ?? { held: 0, sold: 0 };
-      const [own] = await tx
-        .select({ n: sql<number>`coalesce(sum(${orderLine.quantity}), 0)::int` })
-        .from(orderLine)
-        .where(
-          and(
-            eq(orderLine.orderId, cart.id),
-            eq(orderLine.performanceId, found.performance.id),
-            isNull(orderLine.seatId),
-            line ? ne(orderLine.id, line.id) : undefined,
-          ),
-        );
-      const left = capacity - taken.held - taken.sold - own!.n;
+      // What others hold or bought, and what this basket already has in its other lines.
+      const left = await placesLeft(tx, locked, now, line?.id);
       if (quantity > left) throw new DomainError("places_not_available", [{ path: "places", message: String(Math.max(0, left)) }]);
 
       // The ticket type's own cap for the whole performance, over every basket and order.
       if (type.maxPerPerformance !== null) {
-        const others = await ticketsOfTypeAtPerformance(tx, found.performance.id, type.id, now, cart.id);
+        const others = await ticketsOfTypeAtPerformance(tx, isPass ? null : found.performance.id, type.id, now, cart.id);
         if (others + quantity > type.maxPerPerformance) {
           throw new DomainError("places_not_available", [
             { path: "places", message: String(Math.max(0, type.maxPerPerformance - others)) },
@@ -126,7 +137,7 @@ export async function setPlaces(input: PlacesInput, now = new Date()): Promise<C
       });
     }
     await recalculate(tx, cart.id);
-    await announcePlaces(tx, found.performance.id, now);
+    for (const id of dateIds.toSorted()) await announcePlaces(tx, id, now);
     const [fresh] = await tx.select().from(order).where(eq(order.id, cart.id));
     return toCart(tx, fresh!, token);
   });

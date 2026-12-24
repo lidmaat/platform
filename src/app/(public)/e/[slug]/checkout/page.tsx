@@ -29,7 +29,7 @@ export default async function CheckoutPage({ params }: PageProps<"/e/[slug]/chec
   return (
     <div className="space-y-8">
       <h1 className="text-3xl font-bold text-brand-dark">{t("title")}</h1>
-      <CheckoutForm eventSlug={page.event.slug} ticketTypes={page.ticketTypes} fallback={fallback} timeZone={timeZone} links={links} />
+      <CheckoutForm slug={page.event.slug} ticketTypes={page.ticketTypes} fallback={fallback} timeZone={timeZone} links={links} />
     </div>
   );
 }

@@ -62,7 +62,7 @@ export default async function DateLayout({ params, children }: LayoutProps<"/das
               {numbers.map(([label, value]) => (
                 <div key={label}>
                   <dt className="text-xs text-muted-foreground uppercase">{label}</dt>
-                  <dd className="text-xl font-semibold tabular-nums">{format.number(value)}</dd>
+                  <dd className="text-xl font-semibold tabular-nums">{value === null ? t("numbers.unlimited") : format.number(value)}</dd>
                 </div>
               ))}
             </dl>

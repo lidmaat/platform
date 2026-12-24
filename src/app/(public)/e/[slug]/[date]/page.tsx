@@ -5,8 +5,10 @@ import { connection } from "next/server";
 import { getFormatter, getLocale, getTranslations } from "next-intl/server";
 import { PlacePicker } from "@/components/public/place-picker";
 import { SeatPicker } from "@/components/public/seat-picker";
+import { PriceTable } from "@/components/public/price-table";
 import { SaleBadge } from "@/components/public/availability";
 import { ROUTES } from "@/core/constants";
+import { entryText, passText } from "@/core/events";
 import { resolveText } from "@/core/text";
 import { findPublicPerformance, type PublicPerformancePage, type ZonePrice } from "@/modules/events";
 import { getLocaleSettings } from "@/modules/organization/request";
@@ -29,18 +31,22 @@ export async function generateMetadata({ params }: PageProps<"/e/[slug]/[date]">
 export default async function PerformancePage({ params }: PageProps<"/e/[slug]/[date]">) {
   const { slug, date } = await params;
   const page = await load(slug, date);
-  const [t, locale, format, { fallback, timeZone }] = await Promise.all([
+  const [t, tEntry, locale, format, { fallback, timeZone }] = await Promise.all([
     getTranslations("public"),
+    getTranslations("public.entry"),
     getLocale(),
     getFormatter(),
     getLocaleSettings(),
   ]);
   const { performance: p, plan, zones, ticketTypes } = page;
   const name = (text: Parameters<typeof resolveText>[0]) => resolveText(text, locale, fallback);
+  const entryOf = (tt: (typeof ticketTypes)[number]) =>
+    tt.passDates ? passText(tt.passDates, format, tEntry, timeZone) : entryText(tt, tEntry);
   const euros = (cents: number) => format.number(cents / 100, { style: "currency", currency: "EUR" });
   const price = (value: number | null | "unavailable") =>
     value === "unavailable" ? t("notForSale") : value === null ? t("free") : euros(value);
   const showPrices = ticketTypes.length > 0;
+  const canOrder = p.sale === "open" && showPrices;
   // Per zone, what the cheapest ticket costs: for the "choose seats for me" dialog on the plan.
   const zonePrices = Object.fromEntries(
     zones.flatMap((z) => {
@@ -81,6 +87,8 @@ export default async function PerformancePage({ params }: PageProps<"/e/[slug]/[
         {(p.sale !== "open" || p.availability !== "available") && <SaleBadge sale={p.sale} availability={p.availability} />}
       </header>
 
+      {p.sale === "open" && !showPrices && <p>{t("noTicketTypes")}</p>}
+
       {plan && (
         <section aria-label={t("seatingPlan")}>
           <SeatPicker
@@ -93,14 +101,14 @@ export default async function PerformancePage({ params }: PageProps<"/e/[slug]/[
             fallback={fallback}
             title={t("seatingPlanOf", { title: name(page.event.title) })}
             timeZone={timeZone}
-            canOrder={p.sale === "open"}
+            canOrder={canOrder}
             zonePrices={zonePrices}
             seatPrices={seatPrices}
           />
         </section>
       )}
 
-      {!plan && page.freePlaces !== null && ticketTypes.length > 0 && (
+      {!p.numbered && ticketTypes.length > 0 && (
         <section aria-labelledby="tickets" className="space-y-3">
           <h2 id="tickets" className="text-xl font-semibold">
             {t("places.title")}
@@ -114,7 +122,7 @@ export default async function PerformancePage({ params }: PageProps<"/e/[slug]/[
             locale={locale}
             fallback={fallback}
             timeZone={timeZone}
-            canOrder={p.sale === "open"}
+            canOrder={canOrder}
           />
         </section>
       )}
@@ -124,59 +132,20 @@ export default async function PerformancePage({ params }: PageProps<"/e/[slug]/[
           <h2 id="prices" className="text-xl font-semibold">
             {t("prices")}
           </h2>
-          {zones.length > 0 ? (
-            <div className="overflow-x-auto rounded-xl border bg-card">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b text-left">
-                    <th scope="col" className="p-3 font-medium">
-                      {t("zone")}
-                    </th>
-                    {ticketTypes.map((tt) => (
-                      <th key={tt.id} scope="col" className="p-3 font-medium">
-                        {name(tt.name)}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {zones.map((z) => (
-                    <tr key={z.key} className="border-b last:border-0">
-                      <th scope="row" className="p-3 text-left font-normal">
-                        <span
-                          className="mr-2 inline-block size-3 rounded-full align-middle"
-                          style={{ backgroundColor: z.color }}
-                          aria-hidden
-                        />
-                        {name(z.name)}
-                      </th>
-                      {z.prices.map((value, i) => (
-                        <td key={ticketTypes[i]!.id} className="p-3 tabular-nums">
-                          {price(value)}
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : (
-            <ul className="divide-y rounded-xl border bg-card">
-              {ticketTypes.map((tt, i) => (
-                <li key={tt.id} className="flex justify-between gap-4 p-3 text-sm">
-                  <span>
-                    {name(tt.name)}
-                    {name(tt.description) && <span className="block text-muted-foreground">{name(tt.description)}</span>}
-                  </span>
-                  <span className="tabular-nums">{price(page.freePrices[i]!)}</span>
-                </li>
-              ))}
-            </ul>
-          )}
+          <PriceTable
+            types={ticketTypes.map((tt, i) => ({
+              id: tt.id,
+              name: name(tt.name),
+              entry: entryOf(tt),
+              description: name(tt.description),
+              price: price(page.freePrices[i]!),
+            }))}
+            zones={zones.map((z) => ({ key: z.key, name: name(z.name), color: z.color, prices: z.prices.map(price) }))}
+          />
         </section>
       )}
 
-      {page.freePlaces !== null && <p className="text-sm text-muted-foreground">{plan ? t("extraPlaces") : t("freePlaces")}</p>}
+      {!p.numbered && <p className="text-sm text-muted-foreground">{t("freePlaces")}</p>}
     </div>
   );
 }

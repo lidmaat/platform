@@ -102,6 +102,7 @@ export const PUBLIC_LIMITS = {
   paymentStart: { limit: 20, windowMs: MINUTE },
   // Asking the provider again about an open payment (a missed webhook): once per page view is the norm.
   paymentRefresh: { limit: 20, windowMs: MINUTE },
+  ticketRename: { limit: 30, windowMs: MINUTE },
   // Drawing a PDF takes some work.
   ticketPdf: { limit: 20, windowMs: MINUTE },
   // Provider callbacks that were refused (bad signature, unknown provider), per IP. Genuine ones are never counted:
@@ -272,8 +273,12 @@ export const networkHolds = {
       throw new DomainError("too_many_held");
     }
   },
-  record(headers: Headers, token: string, cart: { seats: unknown[]; places: { quantity: number }[]; expiresAt: Date }) {
-    const tickets = cart.seats.length + cart.places.reduce((sum, p) => sum + p.quantity, 0);
+  record(
+    headers: Headers,
+    token: string,
+    cart: { seats: unknown[]; places: { quantity: number }[]; subscription: { seats: unknown[] } | null; expiresAt: Date },
+  ) {
+    const tickets = cart.seats.length + (cart.subscription?.seats.length ?? 0) + cart.places.reduce((sum, p) => sum + p.quantity, 0);
     holdTracker.record(ipOf(headers), token, tickets, cart.expiresAt);
   },
   /** The basket became an order whose payment holds its seats until `until`. */

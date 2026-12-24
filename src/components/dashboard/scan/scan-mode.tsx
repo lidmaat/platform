@@ -117,7 +117,12 @@ export function ScanMode({
     const { outcome } = scanResult;
     const ticket = hasTicket(outcome) ? outcome.ticket : null;
     const seat = ticket?.seat ? ` · ${ticket.seat.groupLabel} ${ticket.seat.label}` : "";
-    const time = outcome.result === "ok" ? outcome.checkedInAt : outcome.result === "duplicate" ? outcome.firstCheckedIn.at : null;
+    const time =
+      outcome.result === "ok"
+        ? outcome.checkedInAt
+        : outcome.result === "duplicate" || outcome.result === "reentry"
+          ? outcome.firstCheckedIn.at
+          : null;
     setHistory(
       [
         {

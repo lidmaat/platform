@@ -1,9 +1,10 @@
 import { OpenAPIHono, z } from "@hono/zod-openapi";
-import { TICKET_PRICINGS, TICKET_VISIBILITIES } from "@/core/events";
+import { PASS_SALES, PASS_SCANS, TICKET_PRICINGS, TICKET_VISIBILITIES } from "@/core/events";
 import {
   IdParams,
   LocalizedTextSchema,
   RequiredLocalizedTextSchema,
+  TicketTypeDatesSchema,
   TicketTypeSchema,
   ZonePricesSchema,
   actorOf,
@@ -28,6 +29,11 @@ const fields = {
   maxPerOrder: limit,
   maxPerPerformance: z.number().int().min(1).max(100_000).nullable(),
   requiresAttendeeName: z.boolean(),
+  buyerCanRename: z.boolean(),
+  dates: TicketTypeDatesSchema.min(1).max(1000).nullable(),
+  passScan: z.enum(PASS_SCANS).nullable(),
+  passSaleUntil: z.enum(PASS_SALES),
+  reentry: z.boolean(),
 };
 
 const CreateSchema = z
@@ -41,11 +47,24 @@ const CreateSchema = z
     maxPerOrder: fields.maxPerOrder.default(null),
     maxPerPerformance: fields.maxPerPerformance.default(null),
     requiresAttendeeName: fields.requiresAttendeeName.default(false),
+    buyerCanRename: fields.buyerCanRename.default(false),
+    dates: fields.dates.default(null),
+    passScan: fields.passScan.default(null),
+    passSaleUntil: fields.passSaleUntil.default("first_date"),
+    reentry: fields.reentry.default(false),
   })
   .openapi("CreateTicketType");
 const PatchSchema = z.object(fields).partial().openapi("TicketTypePatch", { description: "Only the fields to change." });
 
-const RULES = ["price_required", "price_not_allowed", "price_too_high", "min_above_max", "zone_price_invalid"] as const;
+const RULES = [
+  "price_required",
+  "price_not_allowed",
+  "price_too_high",
+  "min_above_max",
+  "zone_price_invalid",
+  "ticket_type_dates_invalid",
+  "pass_dates_invalid",
+] as const;
 
 const createRouteDef = defineRoute({
   perm: "events.manage",
@@ -69,7 +88,7 @@ const patchRoute = defineRoute({
   params: IdParams,
   body: PatchSchema,
   ok: [200, "Saved", TicketTypeSchema],
-  errors: ["invalid_request", ...RULES, "ticket_type_not_found"],
+  errors: ["invalid_request", ...RULES, "ticket_type_not_found", "ticket_type_date_sold", "pass_sold"],
 });
 
 const deleteRoute = defineRoute({

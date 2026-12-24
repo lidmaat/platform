@@ -2,8 +2,10 @@ import { and, asc, eq, isNull, ne, sql } from "drizzle-orm";
 import { DomainError } from "@/core/errors";
 import { DEFAULT_SEAT_HOLD_MINUTES, holdDeadline, holdExpired, MAX_SEAT_HOLD_MINUTES, MIN_SEAT_HOLD_MINUTES } from "@/core/orders";
 import { db, one, type Reader, type Tx } from "@/db";
-import { event, order, orderLine, organization, performance, seat, ticketType } from "@/db/schema";
+import { event, order, orderLine, organization, performance, seat, subscription, ticketType } from "@/db/schema";
+import { type PassDate } from "@/core/events";
 import { type LocalizedText } from "@/core/text";
+import { passDatesOfTypes, shownPassDates } from "@/modules/events/places";
 import { hashToken, newToken } from "@/server/seal";
 
 // The basket itself: opening it, reading it, its total. Holding places in it is in holds.ts and places.ts.
@@ -22,7 +24,16 @@ type CartSeat = {
   label: string;
   zoneKey: string | null;
   ticketTypeId: string | null;
+  /** In a subscription: for all its dates together. */
   unitPriceCents: number;
+};
+
+/** Seats on all dates of a subscription: one entry per seat, with the address of its first date. */
+type CartSubscription = {
+  slug: string;
+  name: LocalizedText;
+  dates: { eventTitle: LocalizedText; startsAt: Date }[];
+  seats: CartSeat[];
 };
 
 /** Places without a seat: a number of one ticket type at a performance (one line). */
@@ -34,6 +45,8 @@ type CartPlace = {
   startsAt: Date;
   ticketTypeId: string;
   ticketTypeName: LocalizedText;
+  /** A pass: all the dates it is for (the performance is only where it was chosen). */
+  passDates: PassDate[] | null;
   quantity: number;
   unitPriceCents: number;
 };
@@ -45,6 +58,8 @@ export type Cart = {
   expiresAt: Date;
   seats: CartSeat[];
   places: CartPlace[];
+  /** Set: the basket holds a subscription, and nothing else. */
+  subscription: CartSubscription | null;
   totalCents: number;
 };
 
@@ -78,15 +93,27 @@ export async function startCart(tx: Tx, now: Date) {
   return { cart, token };
 }
 
-/** One basket per event (design doc 05 §3). */
-export async function refuseOtherEvent(tx: Tx, cartId: string, eventId: string): Promise<void> {
-  const [other] = await tx
-    .select({ eventId: performance.eventId })
+/** The subscription the basket holds seats of, or null. */
+export async function cartSubscriptionId(q: Reader, cartId: string): Promise<string | null> {
+  const [line] = await q
+    .select({ id: ticketType.subscriptionId })
     .from(orderLine)
-    .innerJoin(performance, eq(performance.id, orderLine.performanceId))
+    .innerJoin(ticketType, eq(ticketType.id, orderLine.ticketTypeId))
     .where(eq(orderLine.orderId, cartId))
     .limit(1);
-  if (other && other.eventId !== eventId) throw new DomainError("cart_other_event");
+  return line?.id ?? null;
+}
+
+/** One basket per event (design doc 05 §3), and none next to a subscription. */
+export async function refuseOtherEvent(tx: Tx, cartId: string, eventId: string): Promise<void> {
+  const [other] = await tx
+    .select({ eventId: performance.eventId, subscriptionId: ticketType.subscriptionId })
+    .from(orderLine)
+    .innerJoin(performance, eq(performance.id, orderLine.performanceId))
+    .leftJoin(ticketType, eq(ticketType.id, orderLine.ticketTypeId))
+    .where(eq(orderLine.orderId, cartId))
+    .limit(1);
+  if (other && (other.eventId !== eventId || other.subscriptionId)) throw new DomainError("cart_other_event");
 }
 
 /**
@@ -105,7 +132,7 @@ export async function restartIfEmpty(tx: Tx, cart: typeof order.$inferSelect, no
 }
 
 /** What the basket holds, in a stable order. */
-async function cartSeats(q: Reader, orderId: string): Promise<CartSeat[]> {
+async function cartSeats(q: Reader, orderId: string): Promise<(CartSeat & { subscriptionId: string | null })[]> {
   const rows = await q
     .select({
       lineId: orderLine.id,
@@ -120,8 +147,10 @@ async function cartSeats(q: Reader, orderId: string): Promise<CartSeat[]> {
       groupLabel: seat.groupLabel,
       label: seat.label,
       zoneKey: seat.zoneKey,
+      subscriptionId: ticketType.subscriptionId,
     })
     .from(orderLine)
+    .leftJoin(ticketType, eq(ticketType.id, orderLine.ticketTypeId))
     .innerJoin(seat, eq(seat.id, orderLine.seatId))
     .innerJoin(performance, eq(performance.id, orderLine.performanceId))
     .innerJoin(event, eq(event.id, performance.eventId))
@@ -150,7 +179,16 @@ async function cartPlaces(q: Reader, orderId: string): Promise<CartPlace[]> {
     .innerJoin(ticketType, eq(ticketType.id, orderLine.ticketTypeId))
     .where(and(eq(orderLine.orderId, orderId), isNull(orderLine.seatId), eq(orderLine.kind, "ticket")))
     .orderBy(asc(orderLine.createdAt), asc(orderLine.id));
-  return rows.map((r) => ({ ...r, performanceId: r.performanceId!, ticketTypeId: r.ticketTypeId! }));
+  const passes = await passDatesOfTypes(
+    q,
+    rows.map((r) => r.ticketTypeId),
+  );
+  return rows.map((r) => ({
+    ...r,
+    performanceId: r.performanceId!,
+    ticketTypeId: r.ticketTypeId!,
+    passDates: shownPassDates(passes.get(r.ticketTypeId!)),
+  }));
 }
 
 /** How many tickets (seats and places) the basket holds. */
@@ -162,12 +200,34 @@ export async function ticketsInCart(q: Reader, orderId: string, exceptLine?: str
   return row!.n;
 }
 
+async function cartSubscription(q: Reader, orderId: string, id: string, lines: CartSeat[]): Promise<CartSubscription> {
+  const [found] = await q.select({ slug: subscription.slug, name: subscription.name }).from(subscription).where(eq(subscription.id, id));
+  const dates = await q
+    .selectDistinct({ id: performance.id, eventTitle: event.title, startsAt: performance.startsAt })
+    .from(orderLine)
+    .innerJoin(performance, eq(performance.id, orderLine.performanceId))
+    .innerJoin(event, eq(event.id, performance.eventId))
+    .where(eq(orderLine.orderId, orderId))
+    .orderBy(asc(performance.startsAt), asc(performance.id));
+  return {
+    ...found!,
+    dates: dates.map(({ eventTitle, startsAt }) => ({ eventTitle, startsAt })),
+    seats: [...Map.groupBy(lines, (l) => l.seatKey).values()].map((seats) => ({
+      ...seats[0]!,
+      unitPriceCents: seats.reduce((sum, s) => sum + s.unitPriceCents, 0),
+    })),
+  };
+}
+
 export async function toCart(q: Reader, row: typeof order.$inferSelect, token?: string): Promise<Cart> {
+  const seats = await cartSeats(q, row.id);
+  const subscription = seats[0]?.subscriptionId ? await cartSubscription(q, row.id, seats[0].subscriptionId, seats) : null;
   return {
     ...(token ? { token } : {}),
     status: "cart",
     expiresAt: row.expiresAt!,
-    seats: await cartSeats(q, row.id),
+    seats: subscription ? [] : seats,
+    subscription,
     places: await cartPlaces(q, row.id),
     totalCents: row.totalCents,
   };

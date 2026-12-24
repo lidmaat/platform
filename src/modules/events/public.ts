@@ -1,14 +1,15 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { type Address } from "@/core/address";
-import { type Availability, availabilityOf, performanceSale, type PerformanceSale } from "@/core/availability";
+import { type Availability, availabilityOf, canOrder, performanceSale, type PerformanceSale } from "@/core/availability";
 import { type LocalizedText } from "@/core/text";
 import { db, type Reader } from "@/db";
 import { event, eventSlug, file, performance, venue } from "@/db/schema";
 import { toFileView } from "@/modules/files/view";
+import { getRegional } from "@/modules/organization/basics";
 import { type Description, detail, type EventDetail, type EventRow } from "./events";
-import { placesOf } from "./places";
+import { placesOf, salesEnds } from "./places";
 import { ticketTypesByEvent } from "./ticket-types";
-import { type ZonePrices } from "@/core/events";
+import { type EntryTimes, entryTimesOf, type PassDate, passDatesOf, passOnSale, soldOn, soldUntil, type ZonePrices } from "@/core/events";
 
 // What buyers see of events (design doc 05 §2, §3): published events only, with their
 // performances (past ones marked `ended`) and how many places are left. Staff see everything through ./events.ts.
@@ -42,6 +43,19 @@ export type PublicEvent = {
   /** The cheapest price of a public ticket type, in cents; null when all are free (or there are none). */
   fromPriceCents: number | null;
   hasFreeTickets: boolean;
+  /** The passes buyers can choose now. Not filled in for one performance's page. */
+  passes: PublicPass[];
+};
+
+/** One ticket for several dates, on the event's page. */
+type PublicPass = {
+  id: string;
+  name: LocalizedText;
+  description: LocalizedText;
+  priceCents: number | null;
+  dates: PassDate[];
+  /** A date on whose page it can be ordered; null when it cannot, e.g. one of its dates is sold out. */
+  performanceSlug: string | null;
 };
 
 export type PublicEventSummary = Pick<PublicEvent, "slug" | "title" | "subtitle" | "image" | "fromPriceCents" | "hasFreeTickets"> & {
@@ -62,6 +76,27 @@ function cheapestPublic(types: EventDetail["ticketTypes"]): { fromPriceCents: nu
   return { fromPriceCents: prices.length ? Math.min(...prices) : null, hasFreeTickets: open.some((t) => t.pricing === "free") };
 }
 
+function publicPasses(full: EventDetail, performances: PublicPerformance[], now: Date): PublicPass[] {
+  return full.ticketTypes.flatMap((t) => {
+    const dates = passDatesOf(t, full.performances);
+    if (!dates || t.visibility !== "public") return [];
+    const covered = full.performances.filter((p) => soldOn(t, p.id));
+    if (!passOnSale(t, covered, now)) return [];
+    const open = performances.filter((p) => soldOn(t, p.id) && p.sale === "open");
+    const soldOut = open.some((p) => !canOrder(p.availability!));
+    return [
+      {
+        id: t.id,
+        name: t.name,
+        description: t.description,
+        priceCents: t.priceCents,
+        dates,
+        performanceSlug: soldOut ? null : (open[0]?.slug ?? null),
+      },
+    ];
+  });
+}
+
 /** `full`: the event's detail when the caller has it already, so it is not read twice. */
 export async function toPublic(row: EventRow, now: Date, q: Reader, full?: EventDetail, onlySlug?: string): Promise<PublicEvent> {
   full ??= await detail(row, q);
@@ -69,7 +104,8 @@ export async function toPublic(row: EventRow, now: Date, q: Reader, full?: Event
   // `onlySlug`: one performance's page needs only that one, and counting places reads its whole hall.
   // Past performances stay visible (marked `ended`), so an event whose dates are over is not an empty page.
   const shown = full.performances.filter((p) => onlySlug === undefined || p.slug === onlySlug);
-  const upcoming = shown.filter((p) => p.startsAt > now);
+  const ends = await salesEnds(q, shown, now);
+  const upcoming = shown.filter((p) => ends.get(p.id)! > now);
   const venueIds = [...new Set(shown.flatMap((p) => (p.venueId ? [p.venueId] : [])))];
   const [venues, places, rows] = await Promise.all([
     venueIds.length ? q.select().from(venue).where(inArray(venue.id, venueIds)) : [],
@@ -81,6 +117,27 @@ export async function toPublic(row: EventRow, now: Date, q: Reader, full?: Event
   ]);
   const venueById = new Map(venues.map((v) => [v.id, v]));
   const windows = new Map(rows.map((r) => [r.id, r]));
+  const performances = shown.map((p): PublicPerformance => {
+    const w = windows.get(p.id)!;
+    const sale = performanceSale(
+      { status: p.status, startsAt: p.startsAt, salesUntil: ends.get(p.id), salesStartAt: w.salesStartAt, salesEndAt: w.salesEndAt },
+      { status, salesStartAt: row.salesStartAt, salesEndAt: row.salesEndAt },
+      now,
+    );
+    const v = p.venueId ? venueById.get(p.venueId) : undefined;
+    return {
+      id: p.id,
+      slug: p.slug,
+      startsAt: p.startsAt,
+      doorsOpenAt: p.doorsOpenAt,
+      endsAt: p.endsAt,
+      label: p.label,
+      venue: v ? { name: v.name, address: v.address } : null,
+      numbered: p.seatingPlanId !== null,
+      sale,
+      availability: sale === "open" ? availabilityOf(places.get(p.id)!) : null,
+    };
+  });
   return {
     slug: full.slug,
     title: full.title,
@@ -89,28 +146,9 @@ export async function toPublic(row: EventRow, now: Date, q: Reader, full?: Event
     descriptionImages: full.descriptionImages,
     image: full.image,
     status,
-    performances: shown.map((p) => {
-      const w = windows.get(p.id)!;
-      const sale = performanceSale(
-        { status: p.status, startsAt: p.startsAt, salesStartAt: w.salesStartAt, salesEndAt: w.salesEndAt },
-        { status, salesStartAt: row.salesStartAt, salesEndAt: row.salesEndAt },
-        now,
-      );
-      const v = p.venueId ? venueById.get(p.venueId) : undefined;
-      return {
-        id: p.id,
-        slug: p.slug,
-        startsAt: p.startsAt,
-        doorsOpenAt: p.doorsOpenAt,
-        endsAt: p.endsAt,
-        label: p.label,
-        venue: v ? { name: v.name, address: v.address } : null,
-        numbered: p.seatingPlanId !== null,
-        sale,
-        availability: sale === "open" ? availabilityOf(places.get(p.id)!) : null,
-      };
-    }),
+    performances,
     ...cheapestPublic(full.ticketTypes),
+    passes: onlySlug === undefined ? publicPasses(full, performances, now) : [],
   };
 }
 
@@ -140,9 +178,10 @@ export async function listPublicEvents(now = new Date()): Promise<PublicEventSum
     ticketTypesByEvent(ids),
     imageIds.length ? db().select().from(file).where(inArray(file.id, imageIds)) : [],
   ]);
+  const ends = await salesEnds(db(), performances, now);
   const places = await placesOf(
     db(),
-    performances.filter((p) => p.startsAt > now),
+    performances.filter((p) => ends.get(p.id)! > now),
     now,
   );
   const imageById = new Map(images.map((f) => [f.id, toFileView(f)]));
@@ -150,12 +189,16 @@ export async function listPublicEvents(now = new Date()): Promise<PublicEventSum
     .flatMap((row): PublicEventSummary[] => {
       const all = performances.filter((p) => p.eventId === row.id);
       if (all.length === 0) return [];
-      const comingUp = all.filter((p) => p.startsAt > now);
+      const comingUp = all.filter((p) => ends.get(p.id)! > now);
       const over = comingUp.length === 0;
       const upcoming = over ? all : comingUp;
       const status = row.status as "published" | "closed";
       const sales = upcoming.map((p) => {
-        const sale = performanceSale(p, { status, salesStartAt: row.salesStartAt, salesEndAt: row.salesEndAt }, now);
+        const sale = performanceSale(
+          { ...p, salesUntil: ends.get(p.id) },
+          { status, salesStartAt: row.salesStartAt, salesEndAt: row.salesEndAt },
+          now,
+        );
         return { sale, availability: sale === "open" ? availabilityOf(places.get(p.id)!) : null };
       });
       const starts = upcoming.map((p) => p.startsAt.getTime());
@@ -224,16 +267,22 @@ export type CheckoutTicketType = {
   zonePrices: ZonePrices;
   minPerOrder: number | null;
   maxPerOrder: number | null;
+  /** Every ticket needs a name. */
+  requiresAttendeeName: boolean;
+  /** The dates it is sold on now; null = all. */
+  dates: (EntryTimes & { performanceSlug: string })[] | null;
 };
 
 export type CheckoutPage = { event: { slug: string; title: LocalizedText }; ticketTypes: CheckoutTicketType[] };
 
 /** The event by its slug (an earlier slug gives `{ redirect }`); null when it is unknown or not for sale. */
-export async function findCheckoutPage(slug: string): Promise<CheckoutPage | { redirect: string } | null> {
+export async function findCheckoutPage(slug: string, now = new Date()): Promise<CheckoutPage | { redirect: string } | null> {
   const row = await visibleEventRow(slug);
   if (!row) return null;
   if ("redirect" in row) return { redirect: row.redirect };
-  const full = await detail(row);
+  const [full, { timezone }] = await Promise.all([detail(row), getRegional()]);
+  const openDates = (t: EventDetail["ticketTypes"][number]) =>
+    full.performances.filter((p) => soldOn(t, p.id) && (t.passScan !== null || soldUntil(t, p, timezone) > now));
   return {
     event: { slug: row.slug, title: row.title },
     ticketTypes: full.ticketTypes
@@ -246,6 +295,11 @@ export async function findCheckoutPage(slug: string): Promise<CheckoutPage | { r
         zonePrices: t.zonePrices,
         minPerOrder: t.minPerOrder,
         maxPerOrder: t.maxPerOrder,
+        requiresAttendeeName: t.requiresAttendeeName,
+        dates:
+          !t.dates && openDates(t).length === full.performances.length
+            ? null
+            : openDates(t).map((p) => ({ performanceSlug: p.slug, ...entryTimesOf(t, p.id) })),
       })),
   };
 }

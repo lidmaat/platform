@@ -40,6 +40,10 @@ describe("resultToColor", () => {
     expect(resultToColor("ok")).toBe("green");
   });
 
+  it("returns green for a ticket that may come back in", () => {
+    expect(resultToColor("reentry")).toBe("green");
+  });
+
   it("returns orange for duplicate", () => {
     expect(resultToColor("duplicate")).toBe("orange");
   });
@@ -54,6 +58,10 @@ describe("resultToColor", () => {
 
   it("returns red for cancelled", () => {
     expect(resultToColor("cancelled")).toBe("red");
+  });
+
+  it("returns red for a scan outside the entry times", () => {
+    expect(resultToColor("outside_hours")).toBe("red");
   });
 
   it("returns red for unknown result", () => {

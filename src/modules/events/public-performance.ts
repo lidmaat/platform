@@ -1,5 +1,16 @@
 import { and, eq, inArray, ne } from "drizzle-orm";
-import { NOT_FREE_SEAT_STATUSES, priceInZone, type SeatStatus } from "@/core/events";
+import {
+  type EntryTimes,
+  entryTimesOf,
+  NOT_FREE_SEAT_STATUSES,
+  type PassDate,
+  passDatesOf,
+  passOnSale,
+  priceInZone,
+  type SeatStatus,
+  soldOn,
+  soldUntil,
+} from "@/core/events";
 import { type SeatStateSnapshot } from "@/core/live-seats";
 import { createSingleFlight } from "@/core/single-flight";
 import { ticketLimit } from "@/core/orders";
@@ -8,6 +19,7 @@ import { db } from "@/db";
 import { processState } from "@/server/process-state";
 import { performance, performanceSeat, seat } from "@/db/schema";
 import { type Layout, seatsPerZone } from "@/seating/layout";
+import { getRegional } from "@/modules/organization/basics";
 import { detail } from "./events";
 import { frozenLayout } from "./frozen-layout";
 import { liveStatus, standingOfPerformance } from "./places";
@@ -26,7 +38,9 @@ type PublicTicketType = {
   priceCents: number | null;
   /** The most of this type in one order, when it has its own limit. */
   maxPerOrder: number | null;
-};
+  /** A pass: every date it gives entry to. Null for a ticket for this date only. */
+  passDates: PassDate[] | null;
+} & EntryTimes;
 
 type PublicZone = {
   key: string;
@@ -40,12 +54,12 @@ type PublicZone = {
 export type PublicPerformancePage = {
   event: { slug: string; title: LocalizedText };
   performance: PublicPerformance;
-  /** The ticket types buyers can choose (not the box-office-only ones). */
+  /** The ticket types buyers can choose on this date (not the box-office-only ones). */
   ticketTypes: PublicTicketType[];
   /** Numbered seats: the plan as it was frozen, and the state of every seat that is not free (blocked ones included, without why). */
   plan: { layout: Layout; states: Record<string, SeatStatus>; preventSingleSeats: boolean } | null;
   zones: PublicZone[];
-  /** Places without a seat that can be bought (free seating), null when there are none. */
+  /** Places without a seat still to be had (free seating): null when unlimited, or with a seating plan (`performance.numbered`). */
   freePlaces: number | null;
   /** The most tickets one order may hold. */
   ticketLimit: number;
@@ -70,13 +84,21 @@ export async function findPublicPerformance(
   const view = await toPublic(row, now, db(), full, performanceSlug);
   const found = view.performances.find((p) => p.slug === performanceSlug);
   // Past dates are shown on the event page, but there is nothing to order on them.
-  if (!found || found.startsAt <= now) return null;
+  if (!found || (found.startsAt <= now && found.sale !== "open")) return null;
+  const { timezone } = await getRegional();
 
-  const ticketTypes = full.ticketTypes.filter((t) => t.visibility === "public");
-  const [stored] = await db()
-    .select({ capacity: performance.capacity, versionId: performance.seatingPlanVersionId })
-    .from(performance)
-    .where(eq(performance.id, found.id));
+  const ticketTypes = full.ticketTypes.filter(
+    (t) =>
+      t.visibility === "public" &&
+      soldOn(t, found.id) &&
+      (t.passScan !== null || soldUntil(t, found, timezone) > now) &&
+      passOnSale(
+        t,
+        full.performances.filter((p) => soldOn(t, p.id)),
+        now,
+      ),
+  );
+  const [stored] = await db().select({ versionId: performance.seatingPlanVersionId }).from(performance).where(eq(performance.id, found.id));
 
   let plan: PublicPerformancePage["plan"] = null;
   let zones: PublicZone[] = [];
@@ -125,11 +147,13 @@ export async function findPublicPerformance(
       description: t.description,
       priceCents: t.priceCents,
       maxPerOrder: t.maxPerOrder,
+      passDates: passDatesOf(t, full.performances),
+      ...entryTimesOf(t, found.id),
     })),
     ticketLimit: ticketLimit(row.maxTicketsPerOrder),
     plan,
     zones,
-    freePlaces: stored?.capacity == null || stored.versionId ? null : (await standingOfPerformance(db(), found.id, now)).freePlaces,
+    freePlaces: found.numbered ? null : (await standingOfPerformance(db(), found.id, now)).freePlaces,
     freePrices: ticketTypes.map((t) => t.priceCents),
   };
 }

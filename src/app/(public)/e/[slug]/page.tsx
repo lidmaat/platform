@@ -8,6 +8,7 @@ import { SaleBadge } from "@/components/public/availability";
 import { buttonVariants } from "@/components/ui/button";
 import { formatAddress, routeUrl } from "@/core/address";
 import { ROUTES, orderHref } from "@/core/constants";
+import { passText } from "@/core/events";
 import { resolveText } from "@/core/text";
 import { findPublicEvent, type PublicEvent } from "@/modules/events";
 import { getLocaleSettings } from "@/modules/organization/request";
@@ -31,8 +32,9 @@ export async function generateMetadata({ params }: PageProps<"/e/[slug]">): Prom
 // each other: title, photo and information, description.
 export default async function EventPage({ params }: PageProps<"/e/[slug]">) {
   const event = await load((await params).slug);
-  const [t, locale, format, { fallback, timeZone }] = await Promise.all([
+  const [t, tEntry, locale, format, { fallback, timeZone }] = await Promise.all([
     getTranslations("public"),
+    getTranslations("public.entry"),
     getLocale(),
     getFormatter(),
     getLocaleSettings(),
@@ -86,6 +88,36 @@ export default async function EventPage({ params }: PageProps<"/e/[slug]">) {
               ))}
             </ul>
           </div>
+
+          {event.passes.length > 0 && (
+            <div className="space-y-2">
+              <h2 className="text-sm font-semibold text-muted-foreground">{t("passes.title")}</h2>
+              <ul className="space-y-3 text-sm">
+                {event.passes.map((p) => {
+                  const name = resolveText(p.name, locale, fallback);
+                  return (
+                    <li key={p.id}>
+                      <span className="flex flex-wrap justify-between gap-x-3 font-medium">
+                        {p.performanceSlug ? (
+                          <Link
+                            href={ROUTES.publicPerformance(event.slug, p.performanceSlug)}
+                            className="underline-offset-2 hover:underline"
+                          >
+                            {name}
+                          </Link>
+                        ) : (
+                          name
+                        )}
+                        <span className="tabular-nums">{p.priceCents === null ? t("free") : euros(p.priceCents)}</span>
+                      </span>
+                      <span className="block text-muted-foreground">{passText(p.dates, format, tEntry, timeZone)}</span>
+                      {!p.performanceSlug && <span className="block">{t("passes.unavailable")}</span>}
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
 
           {venues.length > 0 && (
             <div className="space-y-2">

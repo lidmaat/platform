@@ -13,6 +13,7 @@ import {
   UserCogIcon,
   type LucideIcon,
   BanknoteIcon,
+  ArmchairIcon,
   ArrowUpCircleIcon,
 } from "lucide-react";
 import { type Messages, useTranslations } from "next-intl";
@@ -76,6 +77,7 @@ const SECTIONS: { label?: keyof Messages["dashboardNav"]; items: NavItem[] }[] =
     label: "tickets",
     items: [
       { href: ROUTES.events, label: "events", icon: DramaIcon, permission: "orders.view" },
+      { href: ROUTES.subscriptions, label: "subscriptions", icon: ArmchairIcon, permission: "orders.view" },
       { href: ROUTES.orders, label: "orders", icon: TicketIcon, permission: "orders.view" },
       { href: ROUTES.kassa, label: "kassa", icon: BanknoteIcon, permission: "orders.create" },
       { href: ROUTES.scan, label: "scan", icon: QrCodeIcon, permission: "tickets.scan" },

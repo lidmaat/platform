@@ -26,6 +26,10 @@ export const holdDeadline = (now: Date, minutes: number): Date => new Date(now.g
 /** A hold is over at the moment of its deadline. */
 export const holdExpired = (expiresAt: Date | null, now: Date): boolean => expiresAt !== null && expiresAt <= now;
 
+/** Whether anyone can take a seat: free, or in a basket whose time is over (unless it goes back to who it is kept for). */
+export const seatFree = (s: { status: string; holdExpiresAt: Date | null; blockReason: string | null }, now: Date): boolean =>
+  s.status === "available" || (s.status === "held" && holdExpired(s.holdExpiresAt, now) && s.blockReason === null);
+
 /** The limit for one order of an event, `maxTicketsPerOrder` being the event's own choice. */
 export const ticketLimit = (eventMax: number | null): number => Math.min(eventMax ?? DEFAULT_MAX_TICKETS_PER_ORDER, MAX_TICKETS_PER_ORDER);
 
@@ -37,7 +41,7 @@ export type TicketStatus = (typeof TICKET_STATUSES)[number];
 
 // What scanning a ticket at the door came to (design doc 03 §7, design doc 12 M5.1). Every result is stored in
 // `check_in`, except `invalid`: an unresolvable scan has no ticket to reference.
-export const CHECK_IN_RESULTS = ["ok", "duplicate", "invalid", "wrong_performance", "cancelled"] as const;
+export const CHECK_IN_RESULTS = ["ok", "duplicate", "invalid", "wrong_performance", "cancelled", "outside_hours", "reentry"] as const;
 export type CheckInResult = (typeof CHECK_IN_RESULTS)[number];
 
 // `out` is for leaving in the break and coming back (later, design doc 03 §7); v1 only scans `in`.
@@ -48,3 +52,6 @@ export const orderNumber = (year: number, count: number): string => `${year}-${S
 
 /** The shape of an order's (and a basket's) secret: 43 random characters, to refuse nonsense before the database is asked. */
 export const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
+
+/** The name on a ticket: room for a buyer's first and last name (80 each). */
+export const MAX_ATTENDEE_NAME_LENGTH = 161;

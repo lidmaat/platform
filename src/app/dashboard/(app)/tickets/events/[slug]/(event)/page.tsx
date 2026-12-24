@@ -79,7 +79,7 @@ export default async function EventOverviewPage({ params }: PageProps<"/dashboar
                   <Badge variant="outline">{t("overview.cancelled")}</Badge>
                 ) : (
                   <span className="text-sm text-muted-foreground tabular-nums">
-                    {t("overview.counts", { tickets: s.tickets, checkedIn: s.checkedIn, free: s.free })}
+                    {t("overview.counts", { tickets: s.tickets, checkedIn: s.checkedIn, free: s.free ?? t("numbers.unlimited") })}
                   </span>
                 )}
                 <ChevronRightIcon className="size-4 text-muted-foreground" aria-hidden />

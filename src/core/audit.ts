@@ -49,9 +49,15 @@ export const AUDIT_ACTIONS = [
   "event.ticket_type_reorder",
   "event.status_change",
   "event.name_card_update",
+  "subscription.create",
+  "subscription.update",
+  "subscription.delete",
+  "subscription.renewal_start",
+  "subscription.renewal_remind",
   "payment_provider.update",
   "order.cancel",
   "order.note_update",
+  "order.ticket_rename",
   "order.attention_resolve",
   "order.mail_resend",
   "order.refund",
@@ -63,7 +69,7 @@ export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
 /** Groups for filtering the list: the part before the dot. */
 export const AUDIT_GROUPS = [...new Set(AUDIT_ACTIONS.map((a) => a.split(".")[0]))] as (
-  "organization" | "settings" | "staff" | "account" | "venue" | "season" | "event" | "payment_provider" | "order"
+  "organization" | "settings" | "staff" | "account" | "venue" | "season" | "event" | "subscription" | "payment_provider" | "order"
 )[];
 export type AuditGroup = (typeof AUDIT_GROUPS)[number];
 

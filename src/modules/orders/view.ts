@@ -1,12 +1,27 @@
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { type EntryTimes, type PassDate, renameUntil } from "@/core/events";
+import { passDatesOfTypes, shownPassDates } from "@/modules/events/places";
 import { type Locale } from "@/core/locale";
 import { type OrderStatus } from "@/core/orders";
 import { type LocalizedText } from "@/core/text";
 import { db } from "@/db";
-import { event, order, orderLine, payment, performance, seat, ticket, ticketType, venue } from "@/db/schema";
+import {
+  event,
+  order,
+  orderLine,
+  payment,
+  performance,
+  seat,
+  subscription,
+  ticket,
+  ticketType,
+  ticketTypePerformance,
+  venue,
+} from "@/db/schema";
 import { type PaymentStatus } from "@/core/payments";
 import { ticketQr } from "./ticket-code";
 import { fullName, seatColumns, type SeatLabel, seatOf } from "./shared";
+import { getRegional } from "@/modules/organization";
 import { hashToken } from "@/server/seal";
 
 // An order as its buyer reads it on `/t/<token>` (design doc 05 §3, step 7): who has the secret, sees it.
@@ -16,6 +31,10 @@ type OrderLineView = {
   eventSlug: string;
   performanceSlug: string;
   startsAt: Date;
+  /** A pass or a seat of a subscription: all the dates it is for; `startsAt` is then only one of them. */
+  passDates: PassDate[] | null;
+  /** Set: this seat is for a whole subscription, which `eventTitle` then names. */
+  subscriptionSlug: string | null;
   ticketTypeName: LocalizedText;
   quantity: number;
   seat: SeatLabel;
@@ -29,11 +48,17 @@ export type OrderTicketView = {
   venueName: string | null;
   doorsOpenAt: Date | null;
   valid: boolean;
+  /** Whose ticket it is, when the ticket type asks; else it is in the buyer's name. */
+  attendeeName: string | null;
+  /** The buyer may still change that name. */
+  canRename: boolean;
   eventTitle: LocalizedText;
   startsAt: Date;
+  /** A pass: all the dates it is for; `startsAt` is then only the one it was chosen on. */
+  passDates: PassDate[] | null;
   ticketTypeName: LocalizedText;
   seat: SeatLabel;
-};
+} & EntryTimes;
 
 /** The latest attempt to pay: what the page says about paying. */
 type OrderPaymentView = { status: PaymentStatus; checkoutUrl: string | null; qrPayload: string | null; expiresAt: Date | null };
@@ -54,7 +79,7 @@ export type OrderView = {
 };
 
 /** The order with this secret, or null. A basket (not ordered yet) is no order. */
-export async function findOrder(token: string): Promise<OrderView | null> {
+export async function findOrder(token: string, now = new Date()): Promise<OrderView | null> {
   const [row] = await db()
     .select()
     .from(order)
@@ -62,19 +87,25 @@ export async function findOrder(token: string): Promise<OrderView | null> {
   if (!row || row.status === "cart" || !row.number) return null;
   const lines = await db()
     .select({
+      id: orderLine.id,
       eventTitle: event.title,
       eventSlug: event.slug,
       performanceSlug: performance.slug,
       startsAt: performance.startsAt,
+      ticketTypeId: orderLine.ticketTypeId,
       ticketTypeName: ticketType.name,
       quantity: orderLine.quantity,
+      seatKey: seat.seatKey,
       ...seatColumns,
       totalCents: orderLine.totalCents,
+      subscriptionSlug: subscription.slug,
+      subscriptionName: subscription.name,
     })
     .from(orderLine)
     .innerJoin(performance, eq(performance.id, orderLine.performanceId))
     .innerJoin(event, eq(event.id, performance.eventId))
     .innerJoin(ticketType, eq(ticketType.id, orderLine.ticketTypeId))
+    .leftJoin(subscription, eq(subscription.id, ticketType.subscriptionId))
     .leftJoin(seat, eq(seat.id, orderLine.seatId))
     .where(and(eq(orderLine.orderId, row.id), eq(orderLine.kind, "ticket")))
     .orderBy(asc(performance.startsAt), asc(orderLine.createdAt), asc(orderLine.id));
@@ -84,11 +115,17 @@ export async function findOrder(token: string): Promise<OrderView | null> {
           .select({
             code: ticket.code,
             status: ticket.status,
+            attendeeName: ticket.attendeeName,
+            firstCheckedInAt: ticket.firstCheckedInAt,
+            renameable: sql<boolean>`${ticketType.requiresAttendeeName} and ${ticketType.buyerCanRename}`,
             eventTitle: event.title,
             startsAt: performance.startsAt,
             doorsOpenAt: performance.doorsOpenAt,
             venueName: venue.name,
+            ticketTypeId: ticket.ticketTypeId,
             ticketTypeName: ticketType.name,
+            entryFrom: ticketTypePerformance.entryFrom,
+            entryUntil: ticketTypePerformance.entryUntil,
             ...seatColumns,
           })
           .from(ticket)
@@ -97,10 +134,19 @@ export async function findOrder(token: string): Promise<OrderView | null> {
           .innerJoin(event, eq(event.id, performance.eventId))
           .leftJoin(venue, eq(venue.id, performance.venueId))
           .innerJoin(ticketType, eq(ticketType.id, ticket.ticketTypeId))
+          .leftJoin(
+            ticketTypePerformance,
+            and(eq(ticketTypePerformance.ticketTypeId, ticket.ticketTypeId), eq(ticketTypePerformance.performanceId, ticket.performanceId)),
+          )
           .leftJoin(seat, eq(seat.id, ticket.seatId))
           .where(eq(orderLine.orderId, row.id))
           .orderBy(asc(performance.startsAt), asc(ticket.createdAt), asc(ticket.id))
       : [];
+  const passes = await passDatesOfTypes(
+    db(),
+    lines.map((l) => l.ticketTypeId),
+  );
+  const { timezone } = await getRegional();
   const [paid] = await db().select().from(payment).where(eq(payment.orderId, row.id)).orderBy(desc(payment.createdAt)).limit(1);
   return {
     number: row.number,
@@ -110,15 +156,20 @@ export async function findOrder(token: string): Promise<OrderView | null> {
     buyerEmail: row.buyerEmail ?? "",
     totalCents: row.totalCents,
     expiresAt: row.expiresAt,
-    lines: lines.map((l) => ({
-      eventTitle: l.eventTitle,
-      eventSlug: l.eventSlug,
-      performanceSlug: l.performanceSlug,
-      startsAt: l.startsAt,
-      ticketTypeName: l.ticketTypeName,
-      quantity: l.quantity,
-      seat: seatOf(l),
-      totalCents: l.totalCents,
+    // A seat of a subscription is one line on all its dates.
+    lines: [...Map.groupBy(lines, (l) => (l.subscriptionSlug ? l.seatKey : l.id)).values()].map(([l, ...others]) => ({
+      eventTitle: l!.subscriptionName ?? l!.eventTitle,
+      eventSlug: l!.eventSlug,
+      performanceSlug: l!.performanceSlug,
+      startsAt: l!.startsAt,
+      passDates: l!.subscriptionSlug
+        ? [l!, ...others].map(({ startsAt }) => ({ startsAt, entryFrom: null, entryUntil: null }))
+        : shownPassDates(passes.get(l!.ticketTypeId!)),
+      subscriptionSlug: l!.subscriptionSlug,
+      ticketTypeName: l!.ticketTypeName,
+      quantity: l!.quantity,
+      seat: seatOf(l!),
+      totalCents: others.reduce((sum, o) => sum + o.totalCents, l!.totalCents),
     })),
     payment: paid ? { status: paid.status, checkoutUrl: paid.checkoutUrl, qrPayload: paid.qrPayload, expiresAt: paid.expiresAt } : null,
     tickets: tickets.map((t) => ({
@@ -127,9 +178,18 @@ export async function findOrder(token: string): Promise<OrderView | null> {
       venueName: t.venueName,
       doorsOpenAt: t.doorsOpenAt,
       valid: t.status === "valid",
+      attendeeName: t.attendeeName,
+      canRename:
+        t.renameable &&
+        t.status === "valid" &&
+        t.firstCheckedInAt === null &&
+        renameUntil(shownPassDates(passes.get(t.ticketTypeId)) ?? [t], timezone) > now,
       eventTitle: t.eventTitle,
       startsAt: t.startsAt,
+      passDates: shownPassDates(passes.get(t.ticketTypeId)),
       ticketTypeName: t.ticketTypeName,
+      entryFrom: t.entryFrom,
+      entryUntil: t.entryUntil,
       seat: seatOf(t),
     })),
   };

@@ -1,5 +1,6 @@
 import { Document, Page, Rect, StyleSheet, Svg, Text, View } from "@react-pdf/renderer";
-import { createTranslator } from "use-intl/core";
+import { createFormatter, createTranslator } from "use-intl/core";
+import { entryText, passText } from "@/core/events";
 import { encode } from "uqr";
 import type { Locale } from "@/core/locale";
 import { brandPalette, DEFAULT_BRAND_COLOR } from "@/core/organization";
@@ -61,6 +62,8 @@ type Content = {
 
 function TicketsDocument({ organization, brand, number, buyerName, locale, fallback, timeZone, tickets }: Content) {
   const t = createTranslator({ locale, messages: MESSAGES[locale], namespace: "ticketPdf" });
+  const tEntry = createTranslator({ locale, messages: MESSAGES[locale], namespace: "public.entry" });
+  const format = createFormatter({ locale, timeZone });
   const date = (d: Date, style: "full" | "short") =>
     new Intl.DateTimeFormat(
       locale,
@@ -76,11 +79,19 @@ function TicketsDocument({ organization, brand, number, buyerName, locale, fallb
           <View style={[styles.card, { borderTopColor: brand }]}>
             <Text style={[styles.organization, { color: brand }]}>{organization}</Text>
             <Text style={styles.title}>{resolveText(ticket.eventTitle, locale, fallback)}</Text>
-            <Text style={styles.line}>{date(ticket.startsAt, "full")}</Text>
-            {ticket.doorsOpenAt && <Text style={styles.line}>{t("doors", { time: date(ticket.doorsOpenAt, "short") })}</Text>}
+            {ticket.attendeeName && <Text style={[styles.line, styles.strong]}>{ticket.attendeeName}</Text>}
+            <Text style={styles.line}>
+              {ticket.passDates ? passText(ticket.passDates, format, tEntry, timeZone) : date(ticket.startsAt, "full")}
+            </Text>
+            {!ticket.passDates && ticket.doorsOpenAt && (
+              <Text style={styles.line}>{t("doors", { time: date(ticket.doorsOpenAt, "short") })}</Text>
+            )}
             {ticket.venueName && <Text style={styles.line}>{ticket.venueName}</Text>}
             <Text style={[styles.line, styles.strong]}>{ticket.seat ? seatName(ticket.seat) : t("noSeat")}</Text>
             <Text style={styles.line}>{resolveText(ticket.ticketTypeName, locale, fallback)}</Text>
+            {!ticket.passDates && entryText(ticket, tEntry) && (
+              <Text style={[styles.line, styles.strong]}>{entryText(ticket, tEntry)}</Text>
+            )}
             <View style={styles.qr}>
               <QrCode text={ticket.qr} />
               <Text style={styles.code}>{ticket.code}</Text>
@@ -88,7 +99,7 @@ function TicketsDocument({ organization, brand, number, buyerName, locale, fallb
             <Text style={styles.hint}>{t("hint")}</Text>
           </View>
           <Text style={styles.footer}>
-            {t("order", { number })} · {t("holder", { name: buyerName })} · {t("page", { n: i + 1, total })}
+            {t("order", { number })} · {t("holder", { name: ticket.attendeeName ?? buyerName })} · {t("page", { n: i + 1, total })}
           </Text>
         </Page>
       ))}

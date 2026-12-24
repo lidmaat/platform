@@ -27,12 +27,14 @@ export function splitByToday(performances: ScanPerformance[], now: Date): { toda
 export function resultToColor(result: string): "green" | "orange" | "red" {
   switch (result) {
     case "ok":
+    case "reentry":
       return "green";
     case "duplicate":
       return "orange";
     case "wrong_performance":
     case "invalid":
     case "cancelled":
+    case "outside_hours":
       return "red";
     default:
       return "red";

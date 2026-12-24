@@ -227,7 +227,12 @@ export const templates = {
 
   /** An order that was not paid in time (src/modules/orders/holds.ts, `expireCarts`). */
   orderExpired: define({
-    data: z.object({ firstName: name, number: z.string().min(1).max(40), eventSlug: z.string().min(1).max(100) }),
+    data: z.object({
+      firstName: name,
+      number: z.string().min(1).max(40),
+      eventSlug: z.string().min(1).max(100),
+      subscriptionSlug: z.string().max(100).optional(),
+    }),
     subject: ({ t, data }) => t("orderExpired.subject", { number: data.number }),
     preview: ({ t }) => t("orderExpired.preview"),
     body: ({ brand, t, data, appUrl }) => (
@@ -235,9 +240,30 @@ export const templates = {
         <Heading>{t("orderExpired.heading")}</Heading>
         <Paragraph>{t("greeting", { name: data.firstName })}</Paragraph>
         <Paragraph>{t("orderExpired.body", { number: data.number })}</Paragraph>
-        <Button brand={brand} href={`${appUrl}${ROUTES.publicEvent(data.eventSlug)}`}>
+        <Button
+          brand={brand}
+          href={`${appUrl}${data.subscriptionSlug ? ROUTES.publicSubscription(data.subscriptionSlug) : ROUTES.publicEvent(data.eventSlug)}`}
+        >
           {t("orderExpired.button")}
         </Button>
+      </>
+    ),
+  }),
+
+  /** Last season's subscriber may keep their seats: the personal link (src/modules/subscriptions/renewals.ts). */
+  subscriptionRenewal: define({
+    data: z.object({ firstName: name, subscription: name, slug: z.string().min(1).max(100), until: z.string().min(1).max(100), token }),
+    subject: ({ t, data }) => t("subscriptionRenewal.subject", { subscription: data.subscription }),
+    preview: ({ t, data }) => t("subscriptionRenewal.preview", { until: data.until }),
+    body: ({ brand, t, data, appUrl }) => (
+      <>
+        <Heading>{t("subscriptionRenewal.heading")}</Heading>
+        <Paragraph>{t("greeting", { name: data.firstName })}</Paragraph>
+        <Paragraph>{t("subscriptionRenewal.body", { subscription: data.subscription, until: data.until })}</Paragraph>
+        <Button brand={brand} href={`${appUrl}${ROUTES.publicRenewal(data.slug, data.token)}`}>
+          {t("subscriptionRenewal.button")}
+        </Button>
+        <Paragraph>{t("subscriptionRenewal.after")}</Paragraph>
       </>
     ),
   }),

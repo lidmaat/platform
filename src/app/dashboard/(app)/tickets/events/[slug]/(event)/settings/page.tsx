@@ -83,6 +83,7 @@ export default async function EventSettingsPage({ params }: PageProps<"/dashboar
         eventId={found.id}
         isDraft={found.status === "draft"}
         ticketTypes={found.ticketTypes}
+        performances={found.performances}
         zones={found.zones}
         locales={enabled}
         defaultLocale={fallback}

@@ -3,13 +3,14 @@ import { containsPattern, type LocalizedText } from "@/core/text";
 import type { Actor } from "@/core/audit";
 import { ROUTES } from "@/core/constants";
 import { DomainError } from "@/core/errors";
+import { type PassDate } from "@/core/events";
 import { type Locale } from "@/core/locale";
 import { type OrderChannel, type OrderStatus, type TicketStatus } from "@/core/orders";
 import { type PaymentProvider, type PaymentStatus, REFUND_ATTENTION_AFTER_MS } from "@/core/payments";
 import { db, lockRow, type Tx } from "@/db";
 import { event, order, orderLine, payment, performance, performanceSeat, seat, ticket, ticketType } from "@/db/schema";
-import { announcePlaces, announceSeatChanges } from "@/modules/events/live-seats";
-import { lockSeats } from "@/modules/events/locks";
+import { announcePlaces, announceSeats, freeSeats } from "@/modules/events/live-seats";
+import { datesOfLines, passDatesOfTypes, shownPassDates } from "@/modules/events/places";
 import { providerById } from "@/modules/payments/registry";
 import { recordChange } from "@/modules/audit";
 import { listOrderMails, type MailRow, originalOrderMail } from "@/modules/mail/log";
@@ -89,10 +90,13 @@ export async function listOrders(filters: OrderFilters, page: number): Promise<{
         email: order.buyerEmail,
         totalCents: order.totalCents,
         createdAt: order.createdAt,
+        // Of a subscription its own name: its dates may be of several events.
         eventTitle: sql<LocalizedText | null>`(
-          select e.title from order_line ol
+          select coalesce(s.name, e.title) from order_line ol
           join performance p on p.id = ol.performance_id
           join event e on e.id = p.event_id
+          left join ticket_type tt on tt.id = ol.ticket_type_id
+          left join subscription s on s.id = tt.subscription_id
           where ol.order_id = "order"."id" order by ol.created_at, ol.id limit 1)`,
         attention: ATTENTION,
       })
@@ -141,6 +145,8 @@ export type OrderDetail = {
     eventTitle: LocalizedText;
     eventSlug: string;
     startsAt: Date;
+    /** A pass: all the dates it is for. */
+    passDates: PassDate[] | null;
     ticketTypeName: LocalizedText;
     quantity: number;
     seat: SeatLabel;
@@ -151,6 +157,10 @@ export type OrderDetail = {
     id: string;
     status: TicketStatus;
     ticketTypeName: LocalizedText;
+    /** Whose ticket it is, when that was filled in; else it is in the buyer's name. */
+    attendeeName: string | null;
+    /** The ticket type asks for a name. */
+    asksName: boolean;
     seat: SeatLabel;
     checkedInAt: Date | null;
     /** What the ticket cost: its share of its order line. */
@@ -192,6 +202,7 @@ export async function getOrderDetail(id: string, options: { withBuyerPage: boole
         eventTitle: event.title,
         eventSlug: event.slug,
         startsAt: performance.startsAt,
+        ticketTypeId: ticketType.id,
         ticketTypeName: ticketType.name,
         quantity: orderLine.quantity,
         ...seatColumns,
@@ -210,6 +221,8 @@ export async function getOrderDetail(id: string, options: { withBuyerPage: boole
         id: ticket.id,
         status: ticket.status,
         ticketTypeName: ticketType.name,
+        attendeeName: ticket.attendeeName,
+        asksName: ticketType.requiresAttendeeName,
         ...seatColumns,
         checkedInAt: ticket.firstCheckedInAt,
         lineTotalCents: orderLine.totalCents,
@@ -223,7 +236,15 @@ export async function getOrderDetail(id: string, options: { withBuyerPage: boole
       .orderBy(asc(ticket.createdAt), asc(ticket.id)),
     db().select().from(payment).where(eq(payment.orderId, id)).orderBy(desc(payment.createdAt)),
   ]);
-  const [money, refunds, mails] = await Promise.all([refundState(db(), id), listRefunds(payments.map((p) => p.id)), listOrderMails(id)]);
+  const [money, refunds, mails, passes] = await Promise.all([
+    refundState(db(), id),
+    listRefunds(payments.map((p) => p.id)),
+    listOrderMails(id),
+    passDatesOfTypes(
+      db(),
+      lines.map((l) => l.ticketTypeId),
+    ),
+  ]);
   return {
     id: row.id,
     number: row.number,
@@ -238,7 +259,7 @@ export async function getOrderDetail(id: string, options: { withBuyerPage: boole
     expiresAt: row.expiresAt,
     internalNote: row.internalNote,
     buyerPage: token ? ROUTES.order(token) : null,
-    lines: lines.map((l) => ({ ...l, seat: seatOf(l) })),
+    lines: lines.map(({ ticketTypeId, ...l }) => ({ ...l, seat: seatOf(l), passDates: shownPassDates(passes.get(ticketTypeId)) })),
     tickets: tickets.map(({ lineTotalCents, lineQuantity, ...t }) => ({
       ...t,
       seat: seatOf(t),
@@ -297,7 +318,7 @@ export async function cancelOrder(orderId: string, input: CancelInput, actor: Ac
       throw new DomainError("order_not_cancellable");
 
     const valid = await tx
-      .select({ id: ticket.id, performanceId: ticket.performanceId, seatId: ticket.seatId })
+      .select({ id: ticket.id, performanceId: ticket.performanceId, ticketTypeId: ticket.ticketTypeId, seatId: ticket.seatId })
       .from(ticket)
       .innerJoin(orderLine, eq(orderLine.id, ticket.orderLineId))
       .where(and(eq(orderLine.orderId, orderId), eq(ticket.status, "valid")))
@@ -318,8 +339,7 @@ export async function cancelOrder(orderId: string, input: CancelInput, actor: Ac
           ? sql`(${performanceSeat.performanceId}, ${performanceSeat.seatId}) in (${sql.join(seatsOfChosen, sql`, `)})`
           : sql`false`,
     );
-    const freed = await lockSeats(tx, seatFilter);
-    await tx.update(performanceSeat).set({ status: "available", orderId: null, holdExpiresAt: null }).where(seatFilter);
+    const freed = await freeSeats(tx, seatFilter);
     if (chosen.length > 0) {
       await tx
         .update(ticket)
@@ -340,19 +360,14 @@ export async function cancelOrder(orderId: string, input: CancelInput, actor: Ac
     }
 
     // Whoever is looking at the seat map or the order page sees it at once; places have no seat to name.
-    const byPerformance = Map.groupBy(freed, (f) => f.performanceId);
-    for (const [performanceId, seats] of [...byPerformance].sort(([a], [b]) => a.localeCompare(b))) {
-      await announceSeatChanges(tx, performanceId, Object.fromEntries(seats.map((f) => [f.key, "available" as const])), now);
-    }
-    const performances = whole
-      ? (
-          await tx
-            .selectDistinct({ performanceId: orderLine.performanceId })
-            .from(orderLine)
-            .where(and(eq(orderLine.orderId, orderId), eq(orderLine.kind, "ticket")))
-        ).map((p) => p.performanceId!)
-      : [...new Set(chosen.map((t) => t.performanceId))];
-    for (const performanceId of performances.sort()) await announcePlaces(tx, performanceId, now);
+    await announceSeats(tx, freed, now);
+    const lines = whole
+      ? await tx
+          .selectDistinct({ performanceId: orderLine.performanceId, ticketTypeId: orderLine.ticketTypeId })
+          .from(orderLine)
+          .where(and(eq(orderLine.orderId, orderId), eq(orderLine.kind, "ticket")))
+      : chosen;
+    for (const performanceId of await datesOfLines(tx, lines)) await announcePlaces(tx, performanceId, now);
     await announceOrder(tx, orderId, whole ? "cancelled" : row.status);
 
     if (input.refund?.viaProvider) {

@@ -8,7 +8,7 @@ import { performance, season, seatingPlan, venue } from "@/db/schema";
 import { freezePerformances, planOfVenue, siblingPlan, unfreezePerformance } from "./seating";
 import { type EventRow, orgSettings, type Performance, type PerformanceInput, type PerformanceRow, toPerformance, write } from "./events";
 import { lockEvent, lockPerformance, PERFORMANCE_LOCK } from "./locks";
-import { placesTaken, performancesHaveOrders } from "./places";
+import { passesOn, placesTaken, performancesHaveOrders, refuseInSubscription } from "./places";
 
 // Performances of an event (design doc 03 §performance): dates, venue, free places or a seating
 // plan. Once the event is published, a plan is frozen as soon as a performance gets it.
@@ -106,6 +106,7 @@ export async function updatePerformance(id: string, patch: Partial<PerformanceIn
       const venueChanged = patch.venueId !== undefined && patch.venueId !== current.venueId;
       // A plan belongs to its venue: another venue drops it, unless a new one is given.
       const seatingPlanId = patch.seatingPlanId !== undefined ? patch.seatingPlanId : venueChanged ? null : current.seatingPlanId;
+      if (seatingPlanId !== current.seatingPlanId) await refuseInSubscription(tx, [id]);
       // Once frozen (published), another plan or venue lets go of the copy and its seats
       // (blocked ones too): only while no seat is in a basket or sold.
       if (current.seatingPlanVersionId && (seatingPlanId !== current.seatingPlanId || venueChanged)) {
@@ -121,7 +122,11 @@ export async function updatePerformance(id: string, patch: Partial<PerformanceIn
         if (patch.capacity != null) throw new DomainError("capacity_with_plan");
         place.capacity = null;
       }
+      // An empty capacity sells without a limit: never as a side effect of removing the plan or changing the venue.
+      else if (patch.capacity === undefined && place.capacity === null && (current.capacity !== null || current.seatingPlanId !== null))
+        throw new DomainError("capacity_required");
       await checkPlan(tx, seatingPlanId, place.venueId);
+      if (newPlan && (await passesOn(tx, [id])).length > 0) throw new DomainError("performance_in_pass");
       // Free places that are taken have no seat: with a plan every seat would be for sale on top of them.
       if (newPlan && (await withPlacesTaken(tx, [id])).size > 0) throw new DomainError("performance_places_sold");
       else if (!newPlan) await checkCapacityCoversTaken(tx, id, current.capacity, place.capacity);
@@ -164,12 +169,12 @@ export async function updatePerformance(id: string, patch: Partial<PerformanceIn
 /**
  * Fewer free places than are sold or in a running basket would leave a negative number for sale and
  * tickets without a place: refused, with the number taken (the lowest capacity allowed) as the message.
- * Only checked when the capacity goes down; the caller holds the performance's lock, so no places are
+ * Only checked when the capacity goes down (null = unlimited); the caller holds the performance's lock, so no places are
  * taken in between.
  */
 async function checkCapacityCoversTaken(tx: Tx, id: string, before: number | null, after: number | null) {
-  const wanted = after ?? 0;
-  if (wanted >= (before ?? 0)) return;
+  const wanted = after ?? Infinity;
+  if (wanted >= (before ?? Infinity)) return;
   const taken = (await placesTaken(tx, [id], new Date())).get(id);
   const n = (taken?.held ?? 0) + (taken?.sold ?? 0);
   if (n > wanted) throw new DomainError("capacity_below_taken", [{ path: "capacity", message: String(n) }]);
@@ -183,7 +188,7 @@ async function withPlacesTaken(tx: Tx, performanceIds: string[]): Promise<Set<st
 
 /**
  * Gives `from`'s plan to the event's other performances in its venue that have none. Those with free places
- * taken are left as they are.
+ * taken, or in a pass, are left as they are.
  */
 async function adoptPlan(tx: Tx, parent: EventRow, from: PerformanceRow, actor: Actor): Promise<PerformanceRow[]> {
   if (!from.venueId) return [];
@@ -203,6 +208,7 @@ async function adoptPlan(tx: Tx, parent: EventRow, from: PerformanceRow, actor: 
     .for(PERFORMANCE_LOCK);
   const candidateIds = candidates.map((c) => c.id);
   const taken = await withPlacesTaken(tx, candidateIds);
+  for (const p of await passesOn(tx, candidateIds)) taken.add(p.performanceId);
   const ids = candidateIds.filter((id) => !taken.has(id));
   if (ids.length === 0) return [];
   const rows = await tx
@@ -228,6 +234,7 @@ export async function deletePerformance(id: string, actor: Actor): Promise<void>
     const { performance: current, event: parent } = await lockPerformance(tx, id);
     if (parent.status !== "draft") throw new DomainError("event_not_draft");
     if (await performancesHaveOrders(tx, [id])) throw new DomainError("event_has_orders");
+    await refuseInSubscription(tx, [id]);
     await tx.delete(performance).where(eq(performance.id, id));
     await recordChange(tx, actor, {
       action: "event.performance_delete",

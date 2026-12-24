@@ -5,31 +5,32 @@ import { useFormatter, useTranslations } from "next-intl";
 import { useRef, useState } from "react";
 import { ConfirmDialog, DataTable, FormDialog, IconButton, type Fail, type Run, useConfirm } from "@/components/dashboard/crud";
 import { Section } from "@/components/dashboard/page-parts";
+import { readZonePrices, ZonePriceFields } from "@/components/dashboard/zone-prices";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
-import { TICKET_PRICINGS, TICKET_VISIBILITIES, type TicketPricing, type ZonePrices } from "@/core/events";
+import { entryText, PASS_SALES, PASS_SCANS, soldOn, TICKET_PRICINGS, TICKET_VISIBILITIES, type TicketPricing } from "@/core/events";
 import { MAX_TITLE_LENGTH } from "@/core/constants";
 import { resolveText } from "@/core/text";
 import { orderLocales, LOCALE_NAMES, type Locale } from "@/core/locale";
 import { centsToInput, parseEuros } from "@/core/money";
 import { apiRequest } from "@/lib/api-client";
 import { errorId, invalidProps, localizedFields, oneOf, useApiAction } from "@/lib/forms";
-import type { EventZone, TicketType } from "@/modules/events";
+import type { EventZone, Performance, TicketType } from "@/modules/events";
 
-type ZoneMode = "regular" | "other" | "unavailable";
-const ZONE_MODES: readonly ZoneMode[] = ["regular", "other", "unavailable"];
-
-const modesOf = (prices: ZonePrices = {}): Record<string, ZoneMode> =>
-  Object.fromEntries(Object.entries(prices).map(([key, price]) => [key, price === null ? "unavailable" : "other"]));
+/** Sold on all dates, on the chosen ones, or as one ticket for the chosen ones together. */
+type DatesMode = "all" | "chosen" | "pass";
+const DATES_MODES: readonly DatesMode[] = ["all", "chosen", "pass"];
 
 type Context = {
   eventId: string;
   /** The seating zones of the event's plans: per zone another price or not for sale. */
   zones: EventZone[];
+  /** The event's dates, to choose on which ones it is sold. */
+  performances: Pick<Performance, "id" | "startsAt" | "status" | "seatingPlanId">[];
   locales: readonly Locale[];
   defaultLocale: Locale;
 };
@@ -51,21 +52,21 @@ async function save(
     fail(t("priceInvalid"), "price");
     return false;
   }
-  // Exceptions for zones no plan has anymore stay as they were.
-  const zonePrices: ZonePrices = Object.fromEntries(
-    Object.entries(ticketType?.zonePrices ?? {}).filter(([key]) => !context.zones.some((z) => z.key === key)),
-  );
-  for (const z of context.zones) {
-    const mode = oneOf(ZONE_MODES, form.get(`zone-mode-${z.key}`)) ?? "regular";
-    if (mode === "unavailable") zonePrices[z.key] = null;
-    if (mode === "other" && pricing === "fixed") {
-      const zonePrice = parseEuros(text(`zone-${z.key}`));
-      if (zonePrice === null || zonePrice < 1) {
-        fail(t("priceInvalid"), `zone-${z.key}`);
-        return false;
-      }
-      zonePrices[z.key] = zonePrice;
-    }
+  const { zonePrices, invalid } = readZonePrices(form, context.zones, { current: ticketType?.zonePrices, free: pricing === "free" });
+  if (invalid) {
+    fail(t("priceInvalid"), invalid);
+    return false;
+  }
+  const datesMode = oneOf(DATES_MODES, form.get("dates")) ?? "all";
+  const passScan = datesMode === "pass" ? (oneOf(PASS_SCANS, form.get("passScan")) ?? "per_day") : null;
+  const dates = form.getAll("date").map((d) => ({
+    performanceId: String(d),
+    entryFrom: text(`from-${String(d)}`) || null,
+    entryUntil: text(`until-${String(d)}`) || null,
+  }));
+  if (datesMode !== "all" && dates.length < (passScan ? 2 : 1)) {
+    fail(t(passScan ? "passDatesRequired" : "datesRequired"), "dates");
+    return false;
   }
   const ordered = orderLocales(context);
   const body = {
@@ -79,6 +80,11 @@ async function save(
     maxPerOrder: count("maxPerOrder"),
     maxPerPerformance: count("maxPerPerformance"),
     requiresAttendeeName: form.get("requiresAttendeeName") === "on",
+    buyerCanRename: form.get("buyerCanRename") === "on",
+    dates: datesMode === "all" ? null : dates,
+    passScan,
+    passSaleUntil: oneOf(PASS_SALES, form.get("passSaleUntil")) ?? ticketType?.passSaleUntil,
+    reentry: form.get("reentry") === "on",
   };
   return run(() =>
     ticketType
@@ -86,6 +92,8 @@ async function save(
       : apiRequest("POST", "/events/{id}/ticket-types", { params: { id: context.eventId }, body }),
   );
 }
+
+const DATE = { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" } as const;
 
 /** The fields of a ticket type; `ticketType` fills them in when editing. Remounted on every open, so its state starts afresh. */
 function TicketTypeFields({
@@ -98,13 +106,15 @@ function TicketTypeFields({
   errorFor: (field: string) => string | null;
 }) {
   const t = useTranslations("events.ticketTypes");
-  const { zones, defaultLocale } = context;
+  const { zones, performances, defaultLocale } = context;
+  const format = useFormatter();
   const ordered = orderLocales(context);
   const [pricing, setPricing] = useState<TicketPricing>(ticketType?.pricing ?? "fixed");
-  const [zoneModes, setZoneModes] = useState(() => modesOf(ticketType?.zonePrices));
+  const [datesMode, setDatesMode] = useState<DatesMode>(ticketType?.passScan ? "pass" : ticketType?.dates ? "chosen" : "all");
+  const [asksName, setAsksName] = useState(ticketType?.requiresAttendeeName ?? false);
+  const [passScan, setPassScan] = useState(ticketType?.passScan ?? "per_day");
+  const [dates, setDates] = useState(() => new Set(ticketType?.dates?.map((d) => d.performanceId)));
   const id = (field: string) => `tt-${ticketType?.id ?? "new"}-${field}`;
-  const zoneName = (z: EventZone) => resolveText(z.name, defaultLocale, defaultLocale) || z.key;
-  const zoneInError = zones.find((z) => errorFor(`zone-${z.key}`));
 
   return (
     <FieldGroup>
@@ -161,49 +171,118 @@ function TicketTypeFields({
           </Field>
         )}
       </div>
-      {zones.length > 0 && (
+      <ZonePriceFields
+        id={id}
+        zones={zones}
+        value={ticketType?.zonePrices}
+        free={pricing === "free"}
+        defaultLocale={defaultLocale}
+        errorFor={errorFor}
+      />
+      {(performances.length > 0 || ticketType?.dates) && (
         <FieldSet>
-          <FieldLegend variant="label">{t("zones")}</FieldLegend>
-          <FieldDescription>{t("zonesHint")}</FieldDescription>
-          {zones.map((z) => {
-            const mode = zoneModes[z.key] ?? "regular";
-            const current = ticketType?.zonePrices[z.key];
-            return (
-              <Field key={z.key} orientation="horizontal" className="flex-wrap" data-invalid={!!errorFor(`zone-${z.key}`) || undefined}>
-                <FieldLabel htmlFor={id(`zone-mode-${z.key}`)} className="w-36 shrink-0 font-normal">
-                  <span className="size-3 shrink-0 rounded-full" style={{ background: z.color }} aria-hidden />
-                  <span className="truncate">{zoneName(z)}</span>
-                  <span className="text-xs text-muted-foreground tabular-nums">{z.seatCount}</span>
-                </FieldLabel>
-                <NativeSelect
-                  id={id(`zone-mode-${z.key}`)}
-                  name={`zone-mode-${z.key}`}
-                  value={pricing === "free" && mode === "other" ? "regular" : mode}
-                  onChange={(e) => setZoneModes((m) => ({ ...m, [z.key]: oneOf(ZONE_MODES, e.target.value) ?? "regular" }))}
-                >
-                  <option value="regular">{pricing === "free" ? t("zoneFree") : t("zoneRegular")}</option>
-                  {pricing === "fixed" && <option value="other">{t("zoneOther")}</option>}
-                  <option value="unavailable">{t("zoneUnavailable")}</option>
-                </NativeSelect>
-                {pricing === "fixed" && mode === "other" && (
-                  <div className="flex items-center gap-2">
-                    <span className="text-muted-foreground">€</span>
-                    <Input
-                      name={`zone-${z.key}`}
-                      inputMode="decimal"
-                      aria-label={t("zonePrice", { zone: zoneName(z) })}
-                      defaultValue={typeof current === "number" ? centsToInput(current) : ""}
-                      placeholder="10,00"
-                      required
-                      className="w-24"
-                      {...invalidProps(id("zones"), errorFor(`zone-${z.key}`))}
-                    />
-                  </div>
-                )}
-              </Field>
-            );
-          })}
-          {zoneInError && <FieldError id={errorId(id("zones"))}>{errorFor(`zone-${zoneInError.key}`)}</FieldError>}
+          <Field data-invalid={!!errorFor("dates") || undefined}>
+            <FieldLabel htmlFor={id("dates")}>{t("dates")}</FieldLabel>
+            <NativeSelect
+              id={id("dates")}
+              name="dates"
+              value={datesMode}
+              onChange={(e) => setDatesMode(oneOf(DATES_MODES, e.target.value) ?? "all")}
+              {...invalidProps(id("dates"), errorFor("dates"))}
+            >
+              <option value="all">{t("datesAll")}</option>
+              <option value="chosen">{t("datesChosen")}</option>
+              <option value="pass">{t("datesPass")}</option>
+            </NativeSelect>
+            {errorFor("dates") && <FieldError id={errorId(id("dates"))}>{errorFor("dates")}</FieldError>}
+          </Field>
+          {datesMode === "pass" && (
+            <>
+              <FieldDescription>{t("passHint")}</FieldDescription>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field>
+                  <FieldLabel htmlFor={id("passScan")}>{t("passScan")}</FieldLabel>
+                  <NativeSelect
+                    id={id("passScan")}
+                    name="passScan"
+                    value={passScan}
+                    onChange={(e) => setPassScan(oneOf(PASS_SCANS, e.target.value) ?? "per_day")}
+                  >
+                    {PASS_SCANS.map((s) => (
+                      <option key={s} value={s}>
+                        {t(`passScans.${s}`)}
+                      </option>
+                    ))}
+                  </NativeSelect>
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor={id("passSaleUntil")}>{t("passSaleUntil")}</FieldLabel>
+                  <NativeSelect id={id("passSaleUntil")} name="passSaleUntil" defaultValue={ticketType?.passSaleUntil ?? "first_date"}>
+                    {PASS_SALES.map((s) => (
+                      <option key={s} value={s}>
+                        {t(`passSales.${s}`)}
+                      </option>
+                    ))}
+                  </NativeSelect>
+                </Field>
+              </div>
+            </>
+          )}
+          {datesMode !== "all" && (
+            <>
+              <FieldDescription>{t("datesHint")}</FieldDescription>
+              {performances
+                .filter((p) => p.status !== "cancelled" || dates.has(p.id))
+                .map((p) => {
+                  const day = format.dateTime(p.startsAt, DATE);
+                  const current = ticketType?.dates?.find((d) => d.performanceId === p.id);
+                  // A pass has no numbered seats.
+                  const numbered = datesMode === "pass" && p.seatingPlanId !== null;
+                  const chosen = dates.has(p.id) && !numbered;
+                  return (
+                    <div key={p.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+                      <label className="flex min-w-44 items-center gap-2">
+                        <input
+                          type="checkbox"
+                          name="date"
+                          value={p.id}
+                          checked={chosen}
+                          disabled={numbered}
+                          onChange={(e) => {
+                            const next = new Set(dates);
+                            if (e.target.checked) next.add(p.id);
+                            else next.delete(p.id);
+                            setDates(next);
+                          }}
+                          className="size-4"
+                        />
+                        {day}
+                        {numbered && <span className="text-muted-foreground">{t("dateNumbered")}</span>}
+                      </label>
+                      {chosen && (
+                        <span className="flex items-center gap-2">
+                          <Input
+                            type="time"
+                            name={`from-${p.id}`}
+                            aria-label={t("entryFrom", { date: day })}
+                            defaultValue={current?.entryFrom ?? ""}
+                            className="w-28"
+                          />
+                          –
+                          <Input
+                            type="time"
+                            name={`until-${p.id}`}
+                            aria-label={t("entryUntil", { date: day })}
+                            defaultValue={current?.entryUntil ?? ""}
+                            className="w-28"
+                          />
+                        </span>
+                      )}
+                    </div>
+                  );
+                })}
+            </>
+          )}
         </FieldSet>
       )}
       <Field>
@@ -240,9 +319,34 @@ function TicketTypeFields({
       </div>
       <FieldDescription>{t("limitsHint")}</FieldDescription>
       <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" name="requiresAttendeeName" defaultChecked={ticketType?.requiresAttendeeName ?? false} className="size-4" />
+        <input
+          type="checkbox"
+          name="requiresAttendeeName"
+          checked={asksName}
+          onChange={(e) => setAsksName(e.target.checked)}
+          className="size-4"
+        />
         {t("requiresAttendeeName")}
       </label>
+      {asksName && (
+        <label className="flex items-start gap-2 pl-6 text-sm">
+          <input type="checkbox" name="buyerCanRename" defaultChecked={ticketType?.buyerCanRename ?? false} className="mt-0.5 size-4" />
+          <span>
+            {t("buyerCanRename")}
+            <span className="block text-muted-foreground">{t("buyerCanRenameHint")}</span>
+          </span>
+        </label>
+      )}
+      {/* A pass that is scanned once is swapped for a wristband: nothing to scan again. */}
+      {!(datesMode === "pass" && passScan === "once") && (
+        <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" name="reentry" defaultChecked={ticketType?.reentry ?? false} className="mt-0.5 size-4" />
+          <span>
+            {t("reentry")}
+            <span className="block text-muted-foreground">{t("reentryHint")}</span>
+          </span>
+        </label>
+      )}
       <FieldSet>
         <FieldLegend variant="label">{t("description")}</FieldLegend>
         <FieldDescription>{t("descriptionHint")}</FieldDescription>
@@ -269,6 +373,7 @@ export function TicketTypeList({
   eventId,
   isDraft,
   ticketTypes,
+  performances,
   zones,
   locales,
   defaultLocale,
@@ -280,8 +385,9 @@ export function TicketTypeList({
   currency: string;
 } & Omit<Context, "eventId">) {
   const t = useTranslations("events.ticketTypes");
+  const tEntry = useTranslations("public.entry");
   const format = useFormatter();
-  const context: Context = { eventId, zones, locales, defaultLocale };
+  const context: Context = { eventId, performances, zones, locales, defaultLocale };
   const reorder = useApiAction();
   const remove = useConfirm((tt: TicketType) => apiRequest("DELETE", "/ticket-types/{id}", { params: { id: tt.id } }));
   // The ticket type stays set while the dialog closes, so its fields do not empty out on the way.
@@ -300,6 +406,21 @@ export function TicketTypeList({
         return price === null ? t("zoneUnavailableShort", { zone }) : t("zonePriceShort", { zone, price: money(price) });
       })
       .join(" · ");
+
+  /** "za 23 jan. 12:00 (toegang van 18:00 tot 02:00)" per chosen date; null when sold on all. */
+  const dateText = (tt: TicketType) =>
+    tt.dates &&
+    (performances
+      .filter((p) => soldOn(tt, p.id))
+      .map((p) => {
+        const entry = entryText(
+          tt.dates!.find((d) => d.performanceId === p.id)!,
+          tEntry,
+        );
+        return `${format.dateTime(p.startsAt, DATE)}${entry ? ` (${entry})` : ""}`;
+      })
+      .join(", ") ||
+      t("datesNone"));
 
   function move(index: number, by: -1 | 1) {
     const ids = ticketTypes.map((tt) => tt.id);
@@ -349,6 +470,11 @@ export function TicketTypeList({
                       {t("boxOfficeBadge")}
                     </Badge>
                   )}
+                  {tt.passScan && (
+                    <Badge variant="outline" className="ml-2">
+                      {t("passBadge")}
+                    </Badge>
+                  )}
                 </>
               ),
             },
@@ -361,7 +487,16 @@ export function TicketTypeList({
               head: t("details"),
               className: "whitespace-normal text-sm text-muted-foreground",
               cell: (tt) =>
-                [zoneText(tt), limits(tt), tt.requiresAttendeeName ? t("nameRequiredShort") : null].filter(Boolean).join(" · ") || "–",
+                [
+                  dateText(tt),
+                  tt.passScan && t(`passScansShort.${tt.passScan}`),
+                  zoneText(tt),
+                  limits(tt),
+                  tt.requiresAttendeeName ? t("nameRequiredShort") : null,
+                  tt.reentry ? t("reentryShort") : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ") || "–",
             },
             {
               head: <span className="sr-only">{t("actions")}</span>,

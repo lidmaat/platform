@@ -46,6 +46,7 @@ describe("AUDIT_GROUPS", () => {
       "venue",
       "season",
       "event",
+      "subscription",
       "payment_provider",
       "order",
     ]);

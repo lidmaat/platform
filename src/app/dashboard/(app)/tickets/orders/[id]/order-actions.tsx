@@ -11,6 +11,7 @@ import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { centsToInput, CURRENCY, parseEuros } from "@/core/money";
+import { MAX_ATTENDEE_NAME_LENGTH } from "@/core/orders";
 import { apiRequest } from "@/lib/api-client";
 import { useApiAction } from "@/lib/forms";
 
@@ -382,6 +383,33 @@ export function SettleRefund({ id, refundId, amount }: { id: string; refundId: s
         confirmLabel={t("refundSettleFailed")}
       />
     </span>
+  );
+}
+
+/** Changes whose ticket it is. */
+export function RenameTicket({ id, name }: { id: string; name: string }) {
+  const t = useTranslations("orders.detail");
+  return (
+    <FormDialog
+      trigger={
+        <Button type="button" variant="ghost" size="sm" aria-label={t("renameOf", { name })}>
+          {t("rename")}
+        </Button>
+      }
+      title={t("renameTitle")}
+      description={t("renameBody")}
+      submitLabel={t("noteSave")}
+      onSubmit={(form, run) =>
+        run(() => apiRequest("PUT", "/tickets/{id}/name", { params: { id }, body: { name: String(form.get("name") ?? "") } }))
+      }
+    >
+      {() => (
+        <Field>
+          <FieldLabel htmlFor="ticket-name">{t("ticketName")}</FieldLabel>
+          <Input id="ticket-name" name="name" defaultValue={name} required maxLength={MAX_ATTENDEE_NAME_LENGTH} autoComplete="off" />
+        </Field>
+      )}
+    </FormDialog>
   );
 }
 

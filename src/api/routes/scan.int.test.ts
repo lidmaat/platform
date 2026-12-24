@@ -116,6 +116,7 @@ describe("POST /scan", () => {
         attendeeName: "Jan Peeters",
         ticketTypeName: { nl: "Volwassene" },
         seat: { groupKind: "row", groupLabel: "A", label: rows[0]!.seatKey!.slice(1) },
+        passScan: null,
       },
       counts: { valid: 2, checkedIn: 1 },
       checkedInAt: SCANNED_AT,

@@ -58,11 +58,11 @@ describe("choosing a seating plan", () => {
     expect(await addPerformance(eventId, { startsAt: at(16), venueId })).toMatchObject({ seatingPlanId: planId, capacity: null });
     const standing = await call("POST", `/events/${eventId}/performances`, admin, { startsAt: at(17), venueId, capacity: 30 });
     expect((await json<{ code: string }>(standing)).code).toBe("capacity_with_plan");
-    // Another venue drops the plan.
+    // Another venue drops the plan. That leaves no capacity: it has to be said, or the date would sell without a limit.
     const elsewhere = (await json<{ id: string }>(call("POST", "/venues", admin, { name: "Kerk" }))).id;
-    expect(await json<Perf>(call("PATCH", `/performances/${second.id}`, admin, { venueId: elsewhere }))).toMatchObject({
-      seatingPlanId: null,
-    });
+    const move = (body: object) => call("PATCH", `/performances/${second.id}`, admin, { venueId: elsewhere, ...body });
+    expect(await json(move({}))).toMatchObject({ code: "capacity_required" });
+    expect(await json<Perf>(move({ capacity: 40 }))).toMatchObject({ seatingPlanId: null, capacity: 40 });
   });
 
   it("only takes a plan of the performance's venue", async () => {
@@ -434,10 +434,12 @@ describe("a date with free places taken", () => {
     const tooFew = await call("PATCH", `/performances/${first.id}`, admin, { capacity: 1 });
     expect(tooFew.status).toBe(409);
     expect(await json(tooFew)).toMatchObject({ code: "capacity_below_taken", errors: [{ path: "capacity", message: "3" }] });
-    const none = await call("PATCH", `/performances/${first.id}`, admin, { capacity: null });
-    expect((await json<{ code: string }>(none)).code).toBe("capacity_below_taken");
     expect(await planOf(first.id)).toMatchObject({ capacity: 120 });
 
+    // Empty = unlimited: always enough. Back to a number still counts what is taken.
+    expect((await call("PATCH", `/performances/${first.id}`, admin, { capacity: null })).status).toBe(200);
+    const back = await call("PATCH", `/performances/${first.id}`, admin, { capacity: 2 });
+    expect((await json<{ code: string }>(back)).code).toBe("capacity_below_taken");
     expect((await call("PATCH", `/performances/${first.id}`, admin, { capacity: 3 })).status).toBe(200);
     expect(await planOf(first.id)).toMatchObject({ capacity: 3 });
   });

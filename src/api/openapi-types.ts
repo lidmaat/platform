@@ -1754,7 +1754,7 @@ export interface paths {
                     /** @description Only what this account did. */
                     actor?: string;
                     /** @description Only actions of this kind. */
-                    group?: "organization" | "settings" | "staff" | "role" | "account" | "venue" | "season" | "event" | "payment_provider" | "order";
+                    group?: "organization" | "settings" | "staff" | "role" | "account" | "venue" | "season" | "event" | "subscription" | "payment_provider" | "order";
                     /** @description From this day, in the organization's time zone. */
                     from?: string;
                     /** @description Up to and including this day. */
@@ -2305,7 +2305,7 @@ export interface paths {
         put?: never;
         /**
          * Cancel a performance and its orders
-         * @description Sets the performance to `cancelled` and cancels every order's valid tickets for it (the whole order when it has no others); each buyer gets a mail. With `refund` the paid money goes back through the payment provider as far as it can (also needs the permission `orders.refund`); the rest stays due on the order. One order failing does not stop the others: `failed` says how many were left as they were.
+         * @description Sets the performance to `cancelled` and cancels every order's valid tickets for it (the whole order when it has no others); a pass stays valid while another of its dates goes on. Each buyer gets a mail. With `refund` the paid money goes back through the payment provider as far as it can (also needs the permission `orders.refund`); the rest stays due on the order. One order failing does not stop the others: `failed` says how many were left as they were.
          *
          *     Needs the permission `events.manage`.
          */
@@ -2526,12 +2526,16 @@ export interface paths {
                             seatKey: string;
                             /** Format: uuid */
                             ticketTypeId: string;
+                            /** @example An Peeters */
+                            attendeeName?: string;
                         }[];
                         /** @default [] */
                         places?: {
                             /** Format: uuid */
                             ticketTypeId: string;
                             quantity: number;
+                            /** @description A name per ticket, for ticket types that ask for it. Empty or left out: in the buyer's name. */
+                            attendeeNames?: string[];
                         }[];
                         buyer: {
                             /** @default  */
@@ -2659,6 +2663,151 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/box-office/subscriptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sell a subscription at the box office
+         * @description Like `POST /box-office/orders`: every seat is sold on all dates of the subscription. Staff may sell blocked seats and box-office-only rates, also outside the sales period, until the first date starts.
+         *
+         *     Needs the permission `orders.create`.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        subscriptionId: string;
+                        seats: {
+                            seatKey: string;
+                            /** Format: uuid */
+                            ticketTypeId: string;
+                            /** @example An Peeters */
+                            attendeeName?: string;
+                        }[];
+                        buyer: {
+                            /** @default  */
+                            firstName?: string;
+                            /** @default  */
+                            lastName?: string;
+                            /** @default null */
+                            email?: string | null;
+                            /** @default null */
+                            phone?: string | null;
+                        };
+                        /**
+                         * @example nl
+                         * @enum {string}
+                         */
+                        locale: "nl" | "en";
+                        /** @enum {string} */
+                        payment: "cash" | "online";
+                    };
+                };
+            };
+            responses: {
+                /** @description Sold (or waiting for payment) */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: uuid */
+                            id: string;
+                            number: string;
+                            /** @enum {string} */
+                            status: "pending_payment" | "confirmed";
+                            totalCents: number;
+                            /** @description The buyer's page: the tickets, and where they pay online while the order waits. */
+                            orderPage: string;
+                        };
+                    };
+                };
+                /**
+                 * @description `invalid_request`: The request is not valid; see errors.
+                 *     `seat_not_found`: A chosen seat does not exist at this performance.
+                 */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description `not_signed_in`: Sign in first. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /**
+                 * @description `not_staff`: This account has no access to the admin.
+                 *     `missing_permission`: You do not have the permission for this.
+                 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description `subscription_not_found`: No such subscription. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /**
+                 * @description `subscription_not_on_sale`: This subscription cannot be ordered now.
+                 *     `seat_taken`: A chosen seat is in another basket or sold; nothing was held.
+                 *     `ticket_type_not_available`: A chosen ticket type does not exist or is not sold for that seat; `errors[].path` is the seat key.
+                 */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description `payments_unavailable`: Online payment is not set up on this instance. */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orders/{id}/note": {
         parameters: {
             query?: never;
@@ -2729,6 +2878,93 @@ export interface paths {
                 };
                 /** @description `order_not_found`: No such order. */
                 404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tickets/{id}/name": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change the name on a ticket
+         * @description Any valid ticket. Its QR code stays the same.
+         *
+         *     Needs the permission `orders.create`.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @example An Peeters */
+                        name: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Changed */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description `invalid_request`: The request is not valid; see errors. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description `not_signed_in`: Sign in first. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /**
+                 * @description `not_staff`: This account has no access to the admin.
+                 *     `missing_permission`: You do not have the permission for this.
+                 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description `ticket_not_renameable`: The name on this ticket cannot be changed (anymore). */
+                409: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -4369,6 +4605,642 @@ export interface paths {
         };
         trace?: never;
     };
+    "/api/v1/subscriptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Subscriptions
+         * @description Needs the permission `orders.view`.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Newest first */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            subscriptions: {
+                                /** Format: uuid */
+                                id: string;
+                                /**
+                                 * @description Its page is `/s/<slug>`; set once from the name.
+                                 * @example seizoen-2027-2028
+                                 */
+                                slug: string;
+                                /**
+                                 * @example {
+                                 *       "nl": "De Planken",
+                                 *       "en": "De Planken"
+                                 *     }
+                                 */
+                                name: {
+                                    nl?: string;
+                                    en?: string;
+                                };
+                                /** @enum {string} */
+                                status: "draft" | "published" | "closed";
+                                /** @description Seats sold, each once however many dates. */
+                                sold: number;
+                                dates: number;
+                            }[];
+                        };
+                    };
+                };
+                /** @description `not_signed_in`: Sign in first. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /**
+                 * @description `not_staff`: This account has no access to the admin.
+                 *     `missing_permission`: You do not have the permission for this.
+                 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Add a subscription
+         * @description As a draft: buyers see it once its status is `published`.
+         *
+         *     Needs the permission `events.manage`.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreateSubscription"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Subscription"];
+                    };
+                };
+                /**
+                 * @description `invalid_request`: The request is not valid; see errors.
+                 *     `subscription_dates_invalid`: Choose at least two dates, each one once, all with the same seating plan.
+                 *     `subscription_period`: The sales end before they start.
+                 *     `price_required`: A fixed price needs an amount of at least 1 cent.
+                 *     `price_too_high`: The price is too high.
+                 *     `zone_price_invalid`: A zone price is not allowed: free ticket types can only be not for sale in a zone.
+                 */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description `not_signed_in`: Sign in first. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /**
+                 * @description `not_staff`: This account has no access to the admin.
+                 *     `missing_permission`: You do not have the permission for this.
+                 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/subscriptions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One subscription
+         * @description Needs the permission `orders.view`.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The subscription */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Subscription"];
+                    };
+                };
+                /** @description `not_signed_in`: Sign in first. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /**
+                 * @description `not_staff`: This account has no access to the admin.
+                 *     `missing_permission`: You do not have the permission for this.
+                 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description `subscription_not_found`: No such subscription. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        /**
+         * Delete a subscription
+         * @description Only without orders, baskets and renewals.
+         *
+         *     Needs the permission `events.manage`.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Deleted */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description `not_signed_in`: Sign in first. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /**
+                 * @description `not_staff`: This account has no access to the admin.
+                 *     `missing_permission`: You do not have the permission for this.
+                 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description `subscription_not_found`: No such subscription. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description `subscription_has_orders`: There are orders, baskets or renewals: the dates and the rates in use stay, and the subscription cannot be deleted or go back to draft. */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        /**
+         * Change a subscription
+         * @description Needs the permission `events.manage`.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SubscriptionPatch"];
+                };
+            };
+            responses: {
+                /** @description Saved */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Subscription"];
+                    };
+                };
+                /**
+                 * @description `invalid_request`: The request is not valid; see errors.
+                 *     `subscription_dates_invalid`: Choose at least two dates, each one once, all with the same seating plan.
+                 *     `subscription_period`: The sales end before they start.
+                 *     `price_required`: A fixed price needs an amount of at least 1 cent.
+                 *     `price_too_high`: The price is too high.
+                 *     `zone_price_invalid`: A zone price is not allowed: free ticket types can only be not for sale in a zone.
+                 */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description `not_signed_in`: Sign in first. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /**
+                 * @description `not_staff`: This account has no access to the admin.
+                 *     `missing_permission`: You do not have the permission for this.
+                 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /**
+                 * @description `subscription_not_found`: No such subscription.
+                 *     `ticket_type_not_found`: No such ticket type.
+                 */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /**
+                 * @description `subscription_has_orders`: There are orders, baskets or renewals: the dates and the rates in use stay, and the subscription cannot be deleted or go back to draft.
+                 *     `subscription_not_ready`: To publish, it needs a rate, and dates that are still to come of events that are published.
+                 */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/api/v1/subscriptions/{id}/renewals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who may renew
+         * @description Needs the permission `orders.view`.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description By name */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            renewals: components["schemas"]["SubscriptionRenewal"][];
+                        };
+                    };
+                };
+                /** @description `not_signed_in`: Sign in first. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /**
+                 * @description `not_staff`: This account has no access to the admin.
+                 *     `missing_permission`: You do not have the permission for this.
+                 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description `subscription_not_found`: No such subscription. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        /**
+         * Let last season's subscribers keep their seats
+         * @description Blocks the seats of everyone who has the subscription `fromId`, on all dates of this one, until `until`, and mails each of them a personal link. Seats that are not free on every date are in `missed`. Again: changes the last day.
+         *
+         *     Needs the permission `events.manage`.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        fromId: string;
+                        /** Format: date-time */
+                        until: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Started */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            renewals: number;
+                            seats: number;
+                            mailed: number;
+                            missed: {
+                                /** Format: uuid */
+                                orderId: string;
+                                number: string;
+                                buyerName: string;
+                                seats: {
+                                    seatKey: string;
+                                    groupKind: string;
+                                    groupLabel: string;
+                                    label: string;
+                                }[];
+                            }[];
+                        };
+                    };
+                };
+                /**
+                 * @description `invalid_request`: The request is not valid; see errors.
+                 *     `renewal_invalid`: Choose another subscription in the same seating plan, and a last day that is still to come and before the first date. Once started, only the last day can change.
+                 */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description `not_signed_in`: Sign in first. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /**
+                 * @description `not_staff`: This account has no access to the admin.
+                 *     `missing_permission`: You do not have the permission for this.
+                 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description `subscription_not_found`: No such subscription. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description `subscription_not_on_sale`: This subscription cannot be ordered now. */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/subscriptions/{id}/renewals/remind": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send the renewal link again
+         * @description To everyone who has not renewed yet.
+         *
+         *     Needs the permission `events.manage`.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Sent */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            mailed: number;
+                        };
+                    };
+                };
+                /** @description `not_signed_in`: Sign in first. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /**
+                 * @description `not_staff`: This account has no access to the admin.
+                 *     `missing_permission`: You do not have the permission for this.
+                 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description `subscription_not_found`: No such subscription. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description `renewal_closed`: The time to renew is over, or this link was used for an order already. */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/events": {
         parameters: {
             query?: never;
@@ -4465,6 +5337,7 @@ export interface paths {
                  *     `description_invalid`: The description is not a document, or uses an image that is not an event upload.
                  *     `image_invalid`: Not an upload with purpose image.
                  *     `capacity_with_plan`: Free places are not sold next to a seating plan: leave the capacity empty.
+                 *     `capacity_required`: Say how many places there are, or send null for unlimited: this change would leave the capacity empty.
                  */
                 400: {
                     headers: {
@@ -4501,6 +5374,7 @@ export interface paths {
                  *     `performance_exists`: The event already has a performance at this time.
                  *     `seating_plan_frozen`: Seats of this performance are in a basket or sold: its seating plan and venue cannot change.
                  *     `performance_places_sold`: Places of this performance are sold or in a basket: it cannot get a seating plan.
+                 *     `performance_in_pass`: This date is part of a pass, which has no numbered seats: take it out of the pass first.
                  *     `capacity_below_taken`: More free places are sold or in a basket than this capacity: the message holds how many.
                  *     `seating_plan_not_ready`: The seating plan has issues; fix them in the editor first.
                  */
@@ -4691,6 +5565,7 @@ export interface paths {
                  *     `description_invalid`: The description is not a document, or uses an image that is not an event upload.
                  *     `image_invalid`: Not an upload with purpose image.
                  *     `capacity_with_plan`: Free places are not sold next to a seating plan: leave the capacity empty.
+                 *     `capacity_required`: Say how many places there are, or send null for unlimited: this change would leave the capacity empty.
                  */
                 400: {
                     headers: {
@@ -4736,6 +5611,7 @@ export interface paths {
                  *     `performance_exists`: The event already has a performance at this time.
                  *     `seating_plan_frozen`: Seats of this performance are in a basket or sold: its seating plan and venue cannot change.
                  *     `performance_places_sold`: Places of this performance are sold or in a basket: it cannot get a seating plan.
+                 *     `performance_in_pass`: This date is part of a pass, which has no numbered seats: take it out of the pass first.
                  *     `capacity_below_taken`: More free places are sold or in a basket than this capacity: the message holds how many.
                  *     `seating_plan_not_ready`: The seating plan has issues; fix them in the editor first.
                  */
@@ -4871,6 +5747,7 @@ export interface paths {
                  *     `description_invalid`: The description is not a document, or uses an image that is not an event upload.
                  *     `image_invalid`: Not an upload with purpose image.
                  *     `capacity_with_plan`: Free places are not sold next to a seating plan: leave the capacity empty.
+                 *     `capacity_required`: Say how many places there are, or send null for unlimited: this change would leave the capacity empty.
                  */
                 400: {
                     headers: {
@@ -4916,6 +5793,7 @@ export interface paths {
                  *     `performance_exists`: The event already has a performance at this time.
                  *     `seating_plan_frozen`: Seats of this performance are in a basket or sold: its seating plan and venue cannot change.
                  *     `performance_places_sold`: Places of this performance are sold or in a basket: it cannot get a seating plan.
+                 *     `performance_in_pass`: This date is part of a pass, which has no numbered seats: take it out of the pass first.
                  *     `capacity_below_taken`: More free places are sold or in a basket than this capacity: the message holds how many.
                  *     `seating_plan_not_ready`: The seating plan has issues; fix them in the editor first.
                  */
@@ -5053,6 +5931,7 @@ export interface paths {
                  *     `description_invalid`: The description is not a document, or uses an image that is not an event upload.
                  *     `image_invalid`: Not an upload with purpose image.
                  *     `capacity_with_plan`: Free places are not sold next to a seating plan: leave the capacity empty.
+                 *     `capacity_required`: Say how many places there are, or send null for unlimited: this change would leave the capacity empty.
                  */
                 400: {
                     headers: {
@@ -5098,6 +5977,7 @@ export interface paths {
                  *     `performance_exists`: The event already has a performance at this time.
                  *     `seating_plan_frozen`: Seats of this performance are in a basket or sold: its seating plan and venue cannot change.
                  *     `performance_places_sold`: Places of this performance are sold or in a basket: it cannot get a seating plan.
+                 *     `performance_in_pass`: This date is part of a pass, which has no numbered seats: take it out of the pass first.
                  *     `capacity_below_taken`: More free places are sold or in a basket than this capacity: the message holds how many.
                  *     `seating_plan_not_ready`: The seating plan has issues; fix them in the editor first.
                  */
@@ -5465,6 +6345,8 @@ export interface paths {
                  *     `price_too_high`: The price is too high.
                  *     `min_above_max`: The minimum per order is above the maximum.
                  *     `zone_price_invalid`: A zone price is not allowed: free ticket types can only be not for sale in a zone.
+                 *     `ticket_type_dates_invalid`: Choose dates of this event, each one once.
+                 *     `pass_dates_invalid`: A pass needs at least two chosen dates, all without numbered seats.
                  */
                 400: {
                     headers: {
@@ -5627,6 +6509,8 @@ export interface paths {
                  *     `price_too_high`: The price is too high.
                  *     `min_above_max`: The minimum per order is above the maximum.
                  *     `zone_price_invalid`: A zone price is not allowed: free ticket types can only be not for sale in a zone.
+                 *     `ticket_type_dates_invalid`: Choose dates of this event, each one once.
+                 *     `pass_dates_invalid`: A pass needs at least two chosen dates, all without numbered seats.
                  */
                 400: {
                     headers: {
@@ -5659,6 +6543,18 @@ export interface paths {
                 };
                 /** @description `ticket_type_not_found`: No such ticket type. */
                 404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /**
+                 * @description `ticket_type_date_sold`: Tickets of this type are sold or in a basket for a date that would be removed.
+                 *     `pass_sold`: Tickets of this type are sold or in a basket: whether it is a pass, and a pass's dates, can no longer change.
+                 */
+                409: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -6230,7 +7126,7 @@ export interface paths {
         put?: never;
         /**
          * Hold places without a seat
-         * @description Sets how many places of a ticket type the basket holds at a performance with free seating (a capacity, no seating plan). The first one starts the basket (cookie) and its timer, like seats. All or nothing: when fewer are left, `places_not_available` says how many in `errors[0].message` and nothing changes.
+         * @description Sets how many places of a ticket type the basket holds at a performance with free seating (no seating plan). The first one starts the basket (cookie) and its timer, like seats. All or nothing: when fewer are left, `places_not_available` says how many in `errors[0].message` and nothing changes.
          */
         post: {
             parameters: {
@@ -6302,6 +7198,99 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/cart/subscription": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Hold seats of a subscription
+         * @description Sets which seats of a subscription the basket holds, on all its dates at once. The first ones start the basket (cookie) and its timer. All or nothing: a seat that is not free on every date gives `seat_taken` (`errors[].path` = seat key) and nothing changes.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CartSubscriptionSeats"];
+                };
+            };
+            responses: {
+                /** @description The basket as it is now */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Cart"];
+                    };
+                };
+                /** @description `seat_not_found`: A chosen seat does not exist at this performance. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /**
+                 * @description `subscription_not_found`: No such subscription.
+                 *     `renewal_not_found`: This renewal link does not work (anymore).
+                 *     `cart_not_found`: The basket does not exist (anymore): its time may be over.
+                 */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /**
+                 * @description `subscription_not_on_sale`: This subscription cannot be ordered now.
+                 *     `renewal_closed`: The time to renew is over, or this link was used for an order already.
+                 *     `seat_taken`: A chosen seat is in another basket or sold; nothing was held.
+                 *     `seat_not_for_sale`: No ticket type sells a chosen seat.
+                 *     `cart_full`: The basket would hold more tickets than one order may have.
+                 *     `cart_other_event`: A basket holds tickets of one event: finish or empty it first.
+                 */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /**
+                 * @description `too_many_requests`: Too many requests. Wait a moment and try again.
+                 *     `too_many_held`: Too many tickets are held from this network right now. Finish or let go of a basket first.
+                 */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/cart/seats/release": {
         parameters: {
             query?: never;
@@ -6342,6 +7331,15 @@ export interface paths {
                  *     `cart_not_found`: The basket does not exist (anymore): its time may be over.
                  */
                 404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description `cart_other_event`: A basket holds tickets of one event: finish or empty it first. */
+                409: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -6404,6 +7402,7 @@ export interface paths {
                 /**
                  * @description `invalid_request`: The request is not valid; see errors.
                  *     `seat_not_found`: A chosen seat does not exist at this performance.
+                 *     `attendee_names_required`: A ticket type in this order needs a name for every ticket.
                  */
                 400: {
                     headers: {
@@ -6416,6 +7415,7 @@ export interface paths {
                 /**
                  * @description `cart_not_found`: The basket does not exist (anymore): its time may be over.
                  *     `performance_not_found`: No such performance.
+                 *     `subscription_not_found`: No such subscription.
                  */
                 404: {
                     headers: {
@@ -6428,6 +7428,7 @@ export interface paths {
                 /**
                  * @description `cart_empty`: The basket holds nothing to order.
                  *     `performance_not_on_sale`: Tickets for this performance cannot be ordered now.
+                 *     `subscription_not_on_sale`: This subscription cannot be ordered now.
                  *     `ticket_type_not_available`: A chosen ticket type does not exist or is not sold for that seat; `errors[].path` is the seat key.
                  *     `ticket_type_limit`: A ticket type has a minimum or maximum per order or performance; `errors[0].path` is the type, `message` is `min:N` or `max:N`.
                  *     `price_changed`: The prices changed since the buyer saw them: the total is now different. `errors[0].path` is `totalCents`, `message` the new total in cents. Show it and let the buyer confirm again.
@@ -6537,6 +7538,89 @@ export interface paths {
                 };
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orders/{token}/tickets/{code}/name": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change the name on a ticket of this order
+         * @description For ticket types whose names the buyer may change (`buyerCanRename`), until the ticket is scanned or its entry begins. Its QR code stays the same.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    token: string;
+                    code: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @example An Peeters */
+                        name: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Changed */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description `invalid_request`: The request is not valid; see errors. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description `order_not_found`: No such order. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description `ticket_not_renameable`: The name on this ticket cannot be changed (anymore). */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description `too_many_requests`: Too many requests. Wait a moment and try again. */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -6783,7 +7867,7 @@ export interface paths {
         };
         /**
          * The performances to scan for
-         * @description Events that are live around now (until six hours after the start, like the box office), soonest first, with how many valid tickets each has and how many of them are in.
+         * @description Events that are live around now (until six hours after the start or their end when that is later, like the box office), soonest first, with how many valid tickets each has and how many of them are in.
          *
          *     Needs the permission `tickets.scan`.
          */
@@ -6847,7 +7931,7 @@ export interface paths {
         put?: never;
         /**
          * Scan one ticket
-         * @description One scan: the signed QR text (`qr`) or a typed `code`, for the chosen performance, at the device's time (`scannedAt`). The answer is the result: `ok` (first scan), `duplicate`, `wrong_performance`, `cancelled`, or `invalid` (not a signed ticket; not stored). Every result except `invalid` is recorded in `check_in`.
+         * @description One scan: the signed QR text (`qr`) or a typed `code`, for the chosen performance, at the device's time (`scannedAt`). The answer is the result: `ok` (first scan), `duplicate`, `reentry` (in already, and its ticket type may come back in), `wrong_performance`, `outside_hours` (the ticket type gives no entry now), `cancelled`, or `invalid` (not a signed ticket; not stored). Every result except `invalid` is recorded in `check_in`.
          *
          *     Needs the permission `tickets.scan`.
          */
@@ -7556,7 +8640,7 @@ export interface components {
              * @example invalid_request
              * @enum {string}
              */
-            code: "invalid_request" | "invalid_crop" | "unsupported_file_type" | "not_signed_in" | "forbidden" | "not_staff" | "missing_permission" | "origin_not_allowed" | "not_found" | "method_not_allowed" | "payload_too_large" | "unsupported_media_type" | "http_error" | "too_many_requests" | "too_many_streams" | "too_many_held" | "internal_error" | "database_unavailable" | "shutting_down" | "worker_late" | "pdf_busy" | "mail_late" | "already_set_up" | "not_set_up" | "setup_code_unavailable" | "too_many_attempts" | "invalid_setup_code" | "staff_not_found" | "invite_not_found" | "invite_invalid" | "cannot_change_self" | "last_admin" | "owner_protected" | "not_owner" | "owner_must_be_admin" | "not_allowed" | "already_staff" | "email_taken" | "wrong_account" | "role_not_found" | "role_fixed" | "role_own" | "role_in_use" | "permission_not_yours" | "venue_not_found" | "venue_name_taken" | "venue_in_use" | "seating_plan_not_found" | "revision_conflict" | "seating_plan_in_use" | "import_failed" | "season_not_found" | "season_overlap" | "season_dates" | "season_in_use" | "event_not_found" | "performance_not_found" | "ticket_type_not_found" | "slug_taken" | "event_not_draft" | "season_invalid" | "venue_invalid" | "seating_plan_invalid" | "seating_plan_other_venue" | "seating_plan_frozen" | "performance_places_sold" | "capacity_below_taken" | "event_has_orders" | "seating_plan_not_ready" | "seating_not_frozen" | "seats_taken" | "performance_exists" | "performance_times" | "capacity_with_plan" | "description_invalid" | "image_invalid" | "status_transition_invalid" | "publish_blocked" | "ticket_types_mismatch" | "price_required" | "price_not_allowed" | "price_too_high" | "min_above_max" | "zone_price_invalid" | "no_seats_chosen" | "seat_not_found" | "seat_taken" | "single_seat" | "places_not_for_sale" | "places_not_available" | "seat_not_for_sale" | "performance_not_on_sale" | "cart_full" | "cart_other_event" | "cart_not_found" | "cart_empty" | "order_not_found" | "order_not_payable" | "payments_unavailable" | "payment_provider_error" | "webhook_invalid" | "order_not_cancellable" | "ticket_not_cancellable" | "payment_not_found" | "refund_too_high" | "refund_not_found" | "refund_not_stuck" | "order_not_confirmed" | "mail_unavailable" | "mail_not_found" | "name_card_missing" | "payment_provider_not_found" | "payment_provider_incomplete" | "payment_provider_in_use" | "payment_being_checked" | "price_changed" | "ticket_type_not_available" | "ticket_type_limit";
+            code: "invalid_request" | "invalid_crop" | "unsupported_file_type" | "not_signed_in" | "forbidden" | "not_staff" | "missing_permission" | "origin_not_allowed" | "not_found" | "method_not_allowed" | "payload_too_large" | "unsupported_media_type" | "http_error" | "too_many_requests" | "too_many_streams" | "too_many_held" | "internal_error" | "database_unavailable" | "shutting_down" | "worker_late" | "pdf_busy" | "mail_late" | "already_set_up" | "not_set_up" | "setup_code_unavailable" | "too_many_attempts" | "invalid_setup_code" | "staff_not_found" | "invite_not_found" | "invite_invalid" | "cannot_change_self" | "last_admin" | "owner_protected" | "not_owner" | "owner_must_be_admin" | "not_allowed" | "already_staff" | "email_taken" | "wrong_account" | "role_not_found" | "role_fixed" | "role_own" | "role_in_use" | "permission_not_yours" | "venue_not_found" | "venue_name_taken" | "venue_in_use" | "seating_plan_not_found" | "revision_conflict" | "seating_plan_in_use" | "import_failed" | "season_not_found" | "season_overlap" | "season_dates" | "season_in_use" | "event_not_found" | "performance_not_found" | "ticket_type_not_found" | "slug_taken" | "event_not_draft" | "season_invalid" | "venue_invalid" | "seating_plan_invalid" | "seating_plan_other_venue" | "seating_plan_frozen" | "performance_places_sold" | "capacity_below_taken" | "event_has_orders" | "seating_plan_not_ready" | "seating_not_frozen" | "seats_taken" | "performance_exists" | "performance_times" | "capacity_with_plan" | "ticket_type_dates_invalid" | "ticket_type_date_sold" | "pass_dates_invalid" | "pass_sold" | "performance_in_pass" | "capacity_required" | "description_invalid" | "image_invalid" | "status_transition_invalid" | "publish_blocked" | "ticket_types_mismatch" | "price_required" | "price_not_allowed" | "price_too_high" | "min_above_max" | "zone_price_invalid" | "subscription_not_found" | "subscription_dates_invalid" | "subscription_period" | "subscription_has_orders" | "subscription_not_ready" | "subscription_not_on_sale" | "performance_in_subscription" | "renewal_invalid" | "renewal_not_found" | "renewal_closed" | "no_seats_chosen" | "seat_not_found" | "seat_taken" | "single_seat" | "places_not_for_sale" | "places_not_available" | "seat_not_for_sale" | "performance_not_on_sale" | "cart_full" | "cart_other_event" | "cart_not_found" | "cart_empty" | "order_not_found" | "order_not_payable" | "payments_unavailable" | "payment_provider_error" | "webhook_invalid" | "order_not_cancellable" | "attendee_names_required" | "ticket_not_renameable" | "ticket_not_cancellable" | "payment_not_found" | "refund_too_high" | "refund_not_found" | "refund_not_stuck" | "order_not_confirmed" | "mail_unavailable" | "mail_not_found" | "name_card_missing" | "payment_provider_not_found" | "payment_provider_incomplete" | "payment_provider_in_use" | "payment_being_checked" | "price_changed" | "ticket_type_not_available" | "ticket_type_limit";
             /** @example email: Invalid email address */
             detail?: string;
             /** @description Per-field validation errors (only for invalid_request). */
@@ -7918,7 +9002,7 @@ export interface components {
             /** @description Name at the time. */
             actorName: string | null;
             /** @enum {string} */
-            action: "organization.setup" | "settings.update" | "staff.role_change" | "staff.access_remove" | "staff.owner_transfer" | "staff.invite_create" | "staff.invite_resend" | "staff.invite_revoke" | "staff.invite_accept" | "role.create" | "role.update" | "role.delete" | "account.profile_update" | "account.password_change" | "account.password_reset" | "account.2fa_enable" | "account.2fa_disable" | "account.2fa_backup_codes" | "venue.create" | "venue.update" | "venue.archive" | "venue.restore" | "venue.delete" | "venue.seating_plan_create" | "venue.seating_plan_rename" | "venue.seating_plan_delete" | "venue.seating_plan_freeze" | "season.create" | "season.update" | "season.delete" | "event.create" | "event.update" | "event.delete" | "event.duplicate" | "event.performance_create" | "event.performance_update" | "event.performance_seating_renew" | "event.seats_block" | "event.seats_unblock" | "event.performance_delete" | "event.ticket_type_create" | "event.ticket_type_update" | "event.ticket_type_delete" | "event.ticket_type_reorder" | "event.status_change" | "event.name_card_update" | "payment_provider.update" | "order.cancel" | "order.note_update" | "order.attention_resolve" | "order.mail_resend" | "order.refund" | "order.refund_settle" | "order.tickets_cancel" | "order.create";
+            action: "organization.setup" | "settings.update" | "staff.role_change" | "staff.access_remove" | "staff.owner_transfer" | "staff.invite_create" | "staff.invite_resend" | "staff.invite_revoke" | "staff.invite_accept" | "role.create" | "role.update" | "role.delete" | "account.profile_update" | "account.password_change" | "account.password_reset" | "account.2fa_enable" | "account.2fa_disable" | "account.2fa_backup_codes" | "venue.create" | "venue.update" | "venue.archive" | "venue.restore" | "venue.delete" | "venue.seating_plan_create" | "venue.seating_plan_rename" | "venue.seating_plan_delete" | "venue.seating_plan_freeze" | "season.create" | "season.update" | "season.delete" | "event.create" | "event.update" | "event.delete" | "event.duplicate" | "event.performance_create" | "event.performance_update" | "event.performance_seating_renew" | "event.seats_block" | "event.seats_unblock" | "event.performance_delete" | "event.ticket_type_create" | "event.ticket_type_update" | "event.ticket_type_delete" | "event.ticket_type_reorder" | "event.status_change" | "event.name_card_update" | "subscription.create" | "subscription.update" | "subscription.delete" | "subscription.renewal_start" | "subscription.renewal_remind" | "payment_provider.update" | "order.cancel" | "order.note_update" | "order.ticket_rename" | "order.attention_resolve" | "order.mail_resend" | "order.refund" | "order.refund_settle" | "order.tickets_cancel" | "order.create";
             /** @example user */
             entityType: string;
             entityId: string | null;
@@ -8000,6 +9084,13 @@ export interface components {
                 eventSlug: string;
                 /** Format: date-time */
                 startsAt: string;
+                /** @description A pass: every date it gives entry to. Null for a ticket for one date. */
+                passDates: {
+                    /** Format: date-time */
+                    startsAt: string;
+                    entryFrom: string | null;
+                    entryUntil: string | null;
+                }[] | null;
                 /**
                  * @example {
                  *       "nl": "De Planken",
@@ -8034,6 +9125,10 @@ export interface components {
                     nl?: string;
                     en?: string;
                 };
+                /** @description Whose ticket it is; null = in the buyer's name. */
+                attendeeName: string | null;
+                /** @description The ticket type asks for a name per ticket. */
+                asksName: boolean;
                 seat: {
                     groupKind: string;
                     groupLabel: string;
@@ -8110,6 +9205,8 @@ export interface components {
             paidCents: number;
             /** @description Some of that money was paid with a provider that Lidmaat can pay back through. */
             canRefundViaProvider: boolean;
+            /** @description Passes that stay valid, for their other dates. Not in the numbers above. */
+            passes: number;
         };
         CancelPerformanceResult: {
             /** @description Orders cancelled, wholly or for their tickets of this performance. */
@@ -8379,6 +9476,297 @@ export interface components {
             /** Format: date */
             endsOn?: string;
         };
+        Subscription: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * @description Its page is `/s/<slug>`; set once from the name.
+             * @example seizoen-2027-2028
+             */
+            slug: string;
+            /**
+             * @example {
+             *       "nl": "De Planken",
+             *       "en": "De Planken"
+             *     }
+             */
+            name: {
+                nl?: string;
+                en?: string;
+            };
+            /**
+             * @example {
+             *       "nl": "De Planken",
+             *       "en": "De Planken"
+             *     }
+             */
+            description: {
+                nl?: string;
+                en?: string;
+            };
+            /** @enum {string} */
+            status: "draft" | "published" | "closed";
+            /** Format: uuid */
+            seatingPlanId: string;
+            salesStartAt: string | null;
+            salesEndAt: string | null;
+            dates: {
+                /** Format: uuid */
+                performanceId: string;
+                eventSlug: string;
+                performanceSlug: string;
+                /**
+                 * @example {
+                 *       "nl": "De Planken",
+                 *       "en": "De Planken"
+                 *     }
+                 */
+                eventTitle: {
+                    nl?: string;
+                    en?: string;
+                };
+                /** Format: date-time */
+                startsAt: string;
+                /** @enum {string} */
+                status: "scheduled" | "cancelled";
+            }[];
+            rates: {
+                /** Format: uuid */
+                id: string;
+                /**
+                 * @example {
+                 *       "nl": "De Planken",
+                 *       "en": "De Planken"
+                 *     }
+                 */
+                name: {
+                    nl?: string;
+                    en?: string;
+                };
+                /**
+                 * @example {
+                 *       "nl": "De Planken",
+                 *       "en": "De Planken"
+                 *     }
+                 */
+                description: {
+                    nl?: string;
+                    en?: string;
+                };
+                priceCents: number;
+                /**
+                 * @description Per seating zone key (the zones of the performances' seating plans): another price in cents incl. VAT, or null = not for sale in that zone. A zone not listed has the ticket type's own price. Free ticket types only take null. The same for all performances.
+                 * @example {
+                 *       "zone-balkon": 1000,
+                 *       "zone-rolstoel": null
+                 *     }
+                 */
+                zonePrices: {
+                    [key: string]: number | null;
+                };
+                /** @enum {string} */
+                visibility: "public" | "box_office_only";
+                requiresAttendeeName: boolean;
+                buyerCanRename: boolean;
+            }[];
+            /** @description Seats sold, each once however many dates. */
+            sold: number;
+            /** @description There are orders, baskets or renewals: the dates are fixed. */
+            locked: boolean;
+            /** @description The previous subscription, whose buyers may keep their seats. */
+            renewsId: string | null;
+            renewUntil: string | null;
+        };
+        CreateSubscription: {
+            /**
+             * @example {
+             *       "nl": "De Planken",
+             *       "en": "De Planken"
+             *     }
+             */
+            name: {
+                nl?: string;
+                en?: string;
+            };
+            /**
+             * @default {}
+             * @example {
+             *       "nl": "De Planken",
+             *       "en": "De Planken"
+             *     }
+             */
+            description?: {
+                nl?: string;
+                en?: string;
+            };
+            /** @description Its dates, also of different events, all with the same seating plan. Fixed once someone ordered. */
+            performanceIds: string[];
+            /**
+             * Format: date-time
+             * @default null
+             */
+            salesStartAt?: string | null;
+            /**
+             * Format: date-time
+             * @description Null: until the first date starts (never later).
+             * @default null
+             */
+            salesEndAt?: string | null;
+            /**
+             * @description All of them, in the order buyers see them; without an id: a new one.
+             * @default []
+             */
+            rates?: {
+                /** Format: uuid */
+                id?: string;
+                /**
+                 * @example {
+                 *       "nl": "De Planken",
+                 *       "en": "De Planken"
+                 *     }
+                 */
+                name: {
+                    nl?: string;
+                    en?: string;
+                };
+                /**
+                 * @default {}
+                 * @example {
+                 *       "nl": "De Planken",
+                 *       "en": "De Planken"
+                 *     }
+                 */
+                description?: {
+                    nl?: string;
+                    en?: string;
+                };
+                /** @description For one seat on all dates together, in cents. */
+                priceCents: number;
+                /**
+                 * @description Per seating zone key (the zones of the performances' seating plans): another price in cents incl. VAT, or null = not for sale in that zone. A zone not listed has the ticket type's own price. Free ticket types only take null. The same for all performances.
+                 * @default {}
+                 * @example {
+                 *       "zone-balkon": 1000,
+                 *       "zone-rolstoel": null
+                 *     }
+                 */
+                zonePrices?: {
+                    [key: string]: number | null;
+                };
+                /**
+                 * @default public
+                 * @enum {string}
+                 */
+                visibility?: "public" | "box_office_only";
+                /** @default false */
+                requiresAttendeeName?: boolean;
+                /** @default false */
+                buyerCanRename?: boolean;
+            }[];
+        };
+        /** @description Only the fields to change. */
+        SubscriptionPatch: {
+            /**
+             * @example {
+             *       "nl": "De Planken",
+             *       "en": "De Planken"
+             *     }
+             */
+            name?: {
+                nl?: string;
+                en?: string;
+            };
+            /**
+             * @example {
+             *       "nl": "De Planken",
+             *       "en": "De Planken"
+             *     }
+             */
+            description?: {
+                nl?: string;
+                en?: string;
+            };
+            /** @description Its dates, also of different events, all with the same seating plan. Fixed once someone ordered. */
+            performanceIds?: string[];
+            /** Format: date-time */
+            salesStartAt?: string | null;
+            /**
+             * Format: date-time
+             * @description Null: until the first date starts (never later).
+             */
+            salesEndAt?: string | null;
+            /** @description All of them, in the order buyers see them; without an id: a new one. */
+            rates?: {
+                /** Format: uuid */
+                id?: string;
+                /**
+                 * @example {
+                 *       "nl": "De Planken",
+                 *       "en": "De Planken"
+                 *     }
+                 */
+                name: {
+                    nl?: string;
+                    en?: string;
+                };
+                /**
+                 * @default {}
+                 * @example {
+                 *       "nl": "De Planken",
+                 *       "en": "De Planken"
+                 *     }
+                 */
+                description?: {
+                    nl?: string;
+                    en?: string;
+                };
+                /** @description For one seat on all dates together, in cents. */
+                priceCents: number;
+                /**
+                 * @description Per seating zone key (the zones of the performances' seating plans): another price in cents incl. VAT, or null = not for sale in that zone. A zone not listed has the ticket type's own price. Free ticket types only take null. The same for all performances.
+                 * @default {}
+                 * @example {
+                 *       "zone-balkon": 1000,
+                 *       "zone-rolstoel": null
+                 *     }
+                 */
+                zonePrices?: {
+                    [key: string]: number | null;
+                };
+                /**
+                 * @default public
+                 * @enum {string}
+                 */
+                visibility?: "public" | "box_office_only";
+                /** @default false */
+                requiresAttendeeName?: boolean;
+                /** @default false */
+                buyerCanRename?: boolean;
+            }[];
+            /** @enum {string} */
+            status?: "draft" | "published" | "closed";
+        };
+        SubscriptionRenewal: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            status: "open" | "ordering" | "renewed" | "over";
+            buyerName: string;
+            buyerEmail: string | null;
+            previousOrder: {
+                /** Format: uuid */
+                id: string;
+                number: string;
+            };
+            seatKeys: string[];
+            order: {
+                /** Format: uuid */
+                id: string;
+                number: string;
+            } | null;
+            /** @description The personal page of this subscriber; null without `orders.create`. */
+            page: string | null;
+        };
         EventSummary: {
             /** Format: uuid */
             id: string;
@@ -8486,7 +9874,7 @@ export interface components {
             doorsOpenAt: string | null;
             /** Format: uuid */
             venueId: string | null;
-            /** @description Free seating places (with a seating plan: on top of its seats); null = none. */
+            /** @description Free seating places; null = unlimited, or none next to a seating plan. */
             capacity: number | null;
             /**
              * Format: uuid
@@ -8559,7 +9947,38 @@ export interface components {
             maxPerOrder: number | null;
             /** @description E.g. at most 20 free tickets per performance. */
             maxPerPerformance: number | null;
+            /** @description Online every ticket needs a name; at the box office it is optional. */
             requiresAttendeeName: boolean;
+            /** @description The buyer may change those names on the order page, until the ticket is scanned or its entry begins. Staff always may. */
+            buyerCanRename: boolean;
+            /**
+             * @description The dates it is sold on; null = all of them, also those added later. With when it gives entry there, on the organization's clocks (null = no limit); an `entryUntil` that is not after `entryFrom` is after midnight.
+             * @example [
+             *       {
+             *         "performanceId": "019e0000-0000-7000-8000-000000000000",
+             *         "entryFrom": "18:00",
+             *         "entryUntil": "02:00"
+             *       }
+             *     ]
+             */
+            dates: {
+                /** Format: uuid */
+                performanceId: string;
+                entryFrom: string | null;
+                entryUntil: string | null;
+            }[] | null;
+            /**
+             * @description Set = a pass: one ticket for all its `dates` (at least two, without numbered seats), which takes a place on each. How often it goes in: `once` for all dates together, once `per_day`, or once `per_date`. Null = a ticket for one date.
+             * @enum {string|null}
+             */
+            passScan: "once" | "per_day" | "per_date" | null;
+            /**
+             * @description A pass is sold online until this date of it starts.
+             * @enum {string}
+             */
+            passSaleUntil: "first_date" | "last_date";
+            /** @description A ticket that is in already may leave and come back in (scan result `reentry`). */
+            reentry: boolean;
         };
         EventZone: {
             /** @description The zone key in the seating plans; ticket types' `zonePrices` use it. */
@@ -8650,7 +10069,7 @@ export interface components {
             doorsOpenAt?: string | null;
             /** Format: uuid */
             venueId?: string | null;
-            /** @description Omit to take the venue's default capacity (none when the performance gets a seating plan). */
+            /** @description `null` = unlimited places. Omit to take the venue's default capacity (unlimited when it has none; no free places with a seating plan). */
             capacity?: number | null;
             /**
              * Format: uuid
@@ -8686,7 +10105,7 @@ export interface components {
             doorsOpenAt?: string | null;
             /** Format: uuid */
             venueId?: string | null;
-            /** @description Omit to take the venue's default capacity (none when the performance gets a seating plan). */
+            /** @description `null` = unlimited places. Omit to take the venue's default capacity (unlimited when it has none; no free places with a seating plan). */
             capacity?: number | null;
             /**
              * Format: uuid
@@ -8713,14 +10132,14 @@ export interface components {
             /** @description Publishing is refused while there are any. */
             problems: {
                 /** @enum {string} */
-                code: "no_performances" | "performance_without_places" | "seating_plan_not_ready" | "no_ticket_types" | "no_payment_method";
+                code: "no_performances" | "seating_plan_not_ready" | "no_ticket_types" | "no_payment_method";
                 /** Format: uuid */
                 performanceId?: string;
             }[];
             /** @description Worth a look; publishing is allowed. */
             warnings: {
                 /** @enum {string} */
-                code: "no_public_ticket_type" | "zone_not_for_sale" | "performance_in_past" | "seating_plan_outdated" | "no_description" | "no_image" | "no_season";
+                code: "no_public_ticket_type" | "zone_not_for_sale" | "performance_not_for_sale" | "performance_in_past" | "performance_unlimited" | "seating_plan_outdated" | "no_description" | "no_image" | "no_season";
                 /** Format: uuid */
                 performanceId?: string;
                 /** @description For `zone_not_for_sale`: the zone (see the event's `zones`). */
@@ -8823,6 +10242,37 @@ export interface components {
             maxPerPerformance?: number | null;
             /** @default false */
             requiresAttendeeName?: boolean;
+            /** @default false */
+            buyerCanRename?: boolean;
+            /**
+             * @description The dates it is sold on; null = all of them, also those added later. With when it gives entry there, on the organization's clocks (null = no limit); an `entryUntil` that is not after `entryFrom` is after midnight.
+             * @default null
+             * @example [
+             *       {
+             *         "performanceId": "019e0000-0000-7000-8000-000000000000",
+             *         "entryFrom": "18:00",
+             *         "entryUntil": "02:00"
+             *       }
+             *     ]
+             */
+            dates?: {
+                /** Format: uuid */
+                performanceId: string;
+                entryFrom: string | null;
+                entryUntil: string | null;
+            }[] | null;
+            /**
+             * @default null
+             * @enum {string|null}
+             */
+            passScan?: "once" | "per_day" | "per_date" | null;
+            /**
+             * @default first_date
+             * @enum {string}
+             */
+            passSaleUntil?: "first_date" | "last_date";
+            /** @default false */
+            reentry?: boolean;
         };
         /** @description Only the fields to change. */
         TicketTypePatch: {
@@ -8865,6 +10315,28 @@ export interface components {
             maxPerOrder?: number | null;
             maxPerPerformance?: number | null;
             requiresAttendeeName?: boolean;
+            buyerCanRename?: boolean;
+            /**
+             * @description The dates it is sold on; null = all of them, also those added later. With when it gives entry there, on the organization's clocks (null = no limit); an `entryUntil` that is not after `entryFrom` is after midnight.
+             * @example [
+             *       {
+             *         "performanceId": "019e0000-0000-7000-8000-000000000000",
+             *         "entryFrom": "18:00",
+             *         "entryUntil": "02:00"
+             *       }
+             *     ]
+             */
+            dates?: {
+                /** Format: uuid */
+                performanceId: string;
+                entryFrom: string | null;
+                entryUntil: string | null;
+            }[] | null;
+            /** @enum {string|null} */
+            passScan?: "once" | "per_day" | "per_date" | null;
+            /** @enum {string} */
+            passSaleUntil?: "first_date" | "last_date";
+            reentry?: boolean;
         };
         TicketTypeOrder: {
             ids: string[];
@@ -8920,6 +10392,8 @@ export interface components {
             seats: components["schemas"]["CartSeat"][];
             /** @description Places without a seat (free seating), one entry per ticket type and performance. */
             places: components["schemas"]["CartPlace"][];
+            /** @description Set: the basket holds seats on all dates of this subscription, and nothing else. */
+            subscription: components["schemas"]["CartSubscription"] | null;
         };
         CartSeat: {
             eventSlug: string;
@@ -8963,8 +10437,44 @@ export interface components {
                 nl?: string;
                 en?: string;
             };
+            /** @description A pass: every date it gives entry to. Null for a ticket for one date. */
+            passDates: {
+                /** Format: date-time */
+                startsAt: string;
+                entryFrom: string | null;
+                entryUntil: string | null;
+            }[] | null;
             quantity: number;
             unitPriceCents: number;
+        };
+        CartSubscription: {
+            slug: string;
+            /**
+             * @example {
+             *       "nl": "De Planken",
+             *       "en": "De Planken"
+             *     }
+             */
+            name: {
+                nl?: string;
+                en?: string;
+            };
+            dates: {
+                /**
+                 * @example {
+                 *       "nl": "De Planken",
+                 *       "en": "De Planken"
+                 *     }
+                 */
+                eventTitle: {
+                    nl?: string;
+                    en?: string;
+                };
+                /** Format: date-time */
+                startsAt: string;
+            }[];
+            /** @description Each seat once, with the address of its first date; `unitPriceCents` is for all dates together. */
+            seats: components["schemas"]["CartSeat"][];
         };
         CartSeats: {
             /** @example peter-pan */
@@ -8984,6 +10494,14 @@ export interface components {
             ticketTypeId: string;
             /** @description How many the basket should hold of this ticket type; 0 removes them. */
             quantity: number;
+        };
+        CartSubscriptionSeats: {
+            /** @example seizoen-2027-2028 */
+            slug: string;
+            /** @description All the seats the basket should hold, on every date; seats left out are given back. */
+            seatKeys: string[];
+            /** @description The secret of a personal renewal link (`/s/<slug>/renew/<token>`): sells the seats kept for that subscriber. */
+            renewalToken?: string;
         };
         PlacedOrder: {
             /** @description The order's secret: `/t/<token>`. */
@@ -9010,13 +10528,40 @@ export interface components {
              * @enum {boolean}
              */
             termsAccepted: true;
-            /** @description The ticket type per seat; a seat that is not named keeps the one it has. */
-            choices: {
+            /**
+             * @description The ticket type per seat; a seat that is not named keeps the one it has.
+             * @default []
+             */
+            choices?: {
                 eventSlug: string;
                 performanceSlug: string;
                 seatKey: string;
                 /** Format: uuid */
                 ticketTypeId: string;
+                /** @example An Peeters */
+                attendeeName?: string;
+            }[];
+            /**
+             * @description For places without a seat: a name per ticket. Needed (here, or `attendeeName` for a seat) for ticket types with `requiresAttendeeName`, else `attendee_names_required`; names for other ticket types are not kept.
+             * @default []
+             */
+            placeNames?: {
+                eventSlug: string;
+                performanceSlug: string;
+                /** Format: uuid */
+                ticketTypeId: string;
+                names: string[];
+            }[];
+            /**
+             * @description For a basket with a subscription, instead of `choices`: the rate (and name) per seat, for all its dates.
+             * @default []
+             */
+            subscriptionSeats?: {
+                seatKey: string;
+                /** Format: uuid */
+                ticketTypeId: string;
+                /** @example An Peeters */
+                attendeeName?: string;
             }[];
             /** @description The total the buyer saw. When today's prices add up to another total, the order is not placed: `price_changed`. */
             expectedTotalCents?: number;
@@ -9145,6 +10690,11 @@ export interface components {
                     groupLabel: string;
                     label: string;
                 } | null;
+                /**
+                 * @description A pass, and how often it goes in; null for a ticket for one performance.
+                 * @enum {string|null}
+                 */
+                passScan: "once" | "per_day" | "per_date" | null;
             };
             counts: {
                 /** @description Valid tickets of the performance. */
@@ -9177,6 +10727,11 @@ export interface components {
                     groupLabel: string;
                     label: string;
                 } | null;
+                /**
+                 * @description A pass, and how often it goes in; null for a ticket for one performance.
+                 * @enum {string|null}
+                 */
+                passScan: "once" | "per_day" | "per_date" | null;
             };
             counts: {
                 /** @description Valid tickets of the performance. */
@@ -9188,6 +10743,46 @@ export interface components {
                 /** Format: date-time */
                 at: string;
                 /** @description The staff member of the first scan; null once their account is gone. */
+                by: string | null;
+            };
+        } | {
+            /** @enum {string} */
+            result: "reentry";
+            ticket: {
+                /** Format: uuid */
+                ticketId: string;
+                orderNumber: string;
+                attendeeName: string;
+                /**
+                 * @example {
+                 *       "nl": "De Planken",
+                 *       "en": "De Planken"
+                 *     }
+                 */
+                ticketTypeName: {
+                    nl?: string;
+                    en?: string;
+                };
+                seat: {
+                    groupKind: string;
+                    groupLabel: string;
+                    label: string;
+                } | null;
+                /**
+                 * @description A pass, and how often it goes in; null for a ticket for one performance.
+                 * @enum {string|null}
+                 */
+                passScan: "once" | "per_day" | "per_date" | null;
+            };
+            counts: {
+                /** @description Valid tickets of the performance. */
+                valid: number;
+                /** @description How many of them are in already. */
+                checkedIn: number;
+            };
+            firstCheckedIn: {
+                /** Format: date-time */
+                at: string;
                 by: string | null;
             };
         } | {
@@ -9213,6 +10808,11 @@ export interface components {
                     groupLabel: string;
                     label: string;
                 } | null;
+                /**
+                 * @description A pass, and how often it goes in; null for a ticket for one performance.
+                 * @enum {string|null}
+                 */
+                passScan: "once" | "per_day" | "per_date" | null;
             };
             counts: {
                 /** @description Valid tickets of the performance. */
@@ -9239,6 +10839,48 @@ export interface components {
             };
         } | {
             /** @enum {string} */
+            result: "outside_hours";
+            ticket: {
+                /** Format: uuid */
+                ticketId: string;
+                orderNumber: string;
+                attendeeName: string;
+                /**
+                 * @example {
+                 *       "nl": "De Planken",
+                 *       "en": "De Planken"
+                 *     }
+                 */
+                ticketTypeName: {
+                    nl?: string;
+                    en?: string;
+                };
+                seat: {
+                    groupKind: string;
+                    groupLabel: string;
+                    label: string;
+                } | null;
+                /**
+                 * @description A pass, and how often it goes in; null for a ticket for one performance.
+                 * @enum {string|null}
+                 */
+                passScan: "once" | "per_day" | "per_date" | null;
+            };
+            counts: {
+                /** @description Valid tickets of the performance. */
+                valid: number;
+                /** @description How many of them are in already. */
+                checkedIn: number;
+            };
+            /** @description When this ticket type gives entry on this date; null = no limit on that side. */
+            entry: {
+                /** Format: date-time */
+                from: string | null;
+                /** Format: date-time */
+                until: string | null;
+            };
+        } | {
+            /** @enum {string} */
             result: "cancelled";
             ticket: {
                 /** Format: uuid */
@@ -9260,6 +10902,11 @@ export interface components {
                     groupLabel: string;
                     label: string;
                 } | null;
+                /**
+                 * @description A pass, and how often it goes in; null for a ticket for one performance.
+                 * @enum {string|null}
+                 */
+                passScan: "once" | "per_day" | "per_date" | null;
             };
             counts: {
                 /** @description Valid tickets of the performance. */
@@ -9302,7 +10949,7 @@ export interface components {
             };
             /** @enum {string} */
             availability: "available" | "few_left" | "all_held" | "sold_out";
-            /** @description Places without a seat still to be had; `null` at a performance with a seating plan. */
+            /** @description Places without a seat still to be had; `null` when unlimited, or at a performance with a seating plan. */
             freePlaces: number | null;
         };
         Usage: {

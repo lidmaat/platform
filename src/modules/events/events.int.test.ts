@@ -223,6 +223,15 @@ describe("events", () => {
       });
     });
 
+    it("never become unlimited without being asked", async () => {
+      const bare = await json<{ id: string }>(await call("POST", "/venues", admin, { name: "Zonder capaciteit" }));
+      const ev = await createEvent();
+      const perf = await json<Perf>(await addPerformance(ev.id, { startsAt: "2027-03-14T20:00:00+01:00", capacity: 80 }));
+      const moved = await call("PATCH", `/performances/${perf.id}`, admin, { venueId: bare.id });
+      expect([moved.status, (await json<{ code: string }>(moved)).code]).toEqual([400, "capacity_required"]);
+      expect((await call("PATCH", `/performances/${perf.id}`, admin, { venueId: bare.id, capacity: null })).status).toBe(200);
+    });
+
     it("go in the audit trail, with the event", async () => {
       const ev = await createEvent();
       const perf = await json<Perf>(await addPerformance(ev.id, { startsAt: "2027-03-14T20:00:00+01:00" }));

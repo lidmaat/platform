@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { check, index, integer, jsonb, numeric, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { check, index, integer, jsonb, numeric, pgEnum, pgTable, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { CHECK_IN_DIRECTIONS, CHECK_IN_RESULTS, ORDER_CHANNELS, ORDER_LINE_KINDS, ORDER_STATUSES, TICKET_STATUSES } from "@/core/orders";
 import { type LocalizedText } from "@/core/text";
 import type { Locale } from "@/core/locale";
@@ -7,6 +7,7 @@ import { user } from "./auth";
 import { id, timestamps } from "./columns";
 import { performance } from "./event";
 import { seat } from "./seating-plan";
+import { subscription } from "./subscription";
 import { ticketType } from "./ticket-type";
 
 export const orderStatus = pgEnum("order_status", ORDER_STATUSES);
@@ -83,6 +84,8 @@ export const orderLine = pgTable(
     discountCents: integer("discount_cents").notNull().default(0),
     vatRate: numeric("vat_rate", { precision: 5, scale: 2 }),
     totalCents: integer("total_cents").notNull(),
+    // Who its tickets are for, one per ticket, until they are made (`ticket.attendee_name`); empty when nobody was asked.
+    attendeeNames: jsonb("attendee_names").$type<string[]>().notNull().default([]),
     answers: jsonb("answers").$type<Record<string, unknown>>().notNull().default({}),
     ...timestamps,
   },
@@ -90,9 +93,39 @@ export const orderLine = pgTable(
     index("order_line_order_idx").on(t.orderId),
     // With the seat: a hold finds a seat's old line by both, and free places are the lines without a seat.
     index("order_line_performance_seat_idx").on(t.performanceId, t.seatId),
+    // The places of a pass are found by its ticket type.
+    index("order_line_ticket_type_idx").on(t.ticketTypeId),
     check("order_line_quantity", sql`${t.quantity} > 0 and (${t.seatId} is null or ${t.quantity} = 1)`),
     check("order_line_amounts", sql`${t.unitPriceCents} >= 0 and ${t.discountCents} >= 0 and ${t.totalCents} >= 0`),
     check("order_line_ticket_needs_performance", sql`${t.kind} <> 'ticket' or ${t.performanceId} is not null`),
+  ],
+);
+
+// Who may keep their seats in the next subscription, and with which link (src/modules/subscriptions/renewals.ts). While they
+// have not ordered, the seats are blocked for them (`renewalBlock`).
+export const subscriptionRenewal = pgTable(
+  "subscription_renewal",
+  {
+    id: id(),
+    // The new subscription, and the order of the one it renews.
+    subscriptionId: uuid("subscription_id")
+      .notNull()
+      .references(() => subscription.id, { onDelete: "cascade" }),
+    previousOrderId: uuid("previous_order_id")
+      .notNull()
+      .references(() => order.id),
+    seatKeys: text("seat_keys").array().notNull(),
+    // The secret of its link: a hash to find it by, and sealed so staff can send it again.
+    tokenHash: text("token_hash").notNull().unique(),
+    tokenSealed: text("token_sealed").notNull(),
+    // The last basket or order made with the link.
+    orderId: uuid("order_id").references(() => order.id, { onDelete: "set null" }),
+    ...timestamps,
+  },
+  (t) => [
+    unique("subscription_renewal_order_unique").on(t.subscriptionId, t.previousOrderId),
+    index("subscription_renewal_previous_idx").on(t.previousOrderId),
+    index("subscription_renewal_order_idx").on(t.orderId),
   ],
 );
 
@@ -130,6 +163,7 @@ export const ticket = pgTable(
     uniqueIndex("ticket_code_unique").on(t.code),
     index("ticket_order_line_idx").on(t.orderLineId),
     index("ticket_performance_idx").on(t.performanceId),
+    index("ticket_ticket_type_idx").on(t.ticketTypeId),
     // The safety net against a seat sold twice (design doc 03 §10, invariant 1).
     uniqueIndex("ticket_seat_valid_unique")
       .on(t.performanceId, t.seatId)

@@ -16,6 +16,7 @@ import { type Problem } from "@/core/errors";
 import { priceInZone, type SeatStatus } from "@/core/events";
 import { type Locale } from "@/core/locale";
 import { CURRENCY } from "@/core/money";
+import { MAX_ATTENDEE_NAME_LENGTH } from "@/core/orders";
 import { apiRequest } from "@/lib/api-client";
 import { useProblemText } from "@/lib/forms";
 import { type Layout, listSeats } from "@/seating/layout";
@@ -23,14 +24,25 @@ import { type Layout, listSeats } from "@/seating/layout";
 // The box office's sale form (design doc 05 §7). The server decides again: a seat someone else took in the meantime
 // answers seat_taken (the plan is read again), a single seat is a warning staff can go past.
 
-type SaleType = { id: string; label: string; boxOfficeOnly: boolean; priceCents: number | null; zonePrices: Record<string, number | null> };
+type SaleType = {
+  id: string;
+  label: string;
+  boxOfficeOnly: boolean;
+  requiresAttendeeName: boolean;
+  priceCents: number | null;
+  zonePrices: Record<string, number | null>;
+};
 type Sold = { id: string; number: string; status: "pending_payment" | "confirmed"; totalCents: number; orderPage: string };
+
+/** As many tickets as one sale can have (see the API): someone typing 5000 does not get 5000 fields. */
+const MAX_NAME_FIELDS = 200;
 
 /** Free and blocked seats can be sold; blocking keeps seats back for exactly this. */
 const pickable = (state: SeatStatus) => state === "available" || state === "blocked";
 
 export function BoxOfficeSale({
   performanceId,
+  subscriptionId,
   seats,
   placesLeft,
   types,
@@ -38,7 +50,9 @@ export function BoxOfficeSale({
   locale,
   fallback,
 }: {
-  performanceId: string;
+  performanceId?: string;
+  /** Instead of a performance: seats on all dates of this subscription. */
+  subscriptionId?: string;
   /** The plan and its seats; null for free places. */
   seats: { layout: Layout; planName: string; states: Record<string, SeatStatus> } | null;
   placesLeft: number | null;
@@ -84,6 +98,17 @@ export function BoxOfficeSale({
   const needsName = email.trim() !== "" || (payment === "online" && total > 0);
   const count = picked.size + Object.values(places).reduce((sum, n) => sum + n, 0);
 
+  /** A name per ticket, for the ticket types that ask for it. */
+  const nameFields = [
+    ...[...picked].map(([key, typeId]) => ({ field: `name-${key}`, typeId, label: seatName(key), count: 1 })),
+    ...Object.entries(places).map(([typeId, n]) => ({
+      field: `name-${typeId}`,
+      typeId,
+      label: types.find((ty) => ty.id === typeId)?.label ?? "",
+      count: n,
+    })),
+  ].filter((f) => f.count > 0 && types.find((ty) => ty.id === f.typeId)?.requiresAttendeeName);
+
   function toggle(key: string) {
     setError(null);
     setSingles(false);
@@ -104,19 +129,27 @@ export function BoxOfficeSale({
     setPending(true);
     setError(null);
     const text = (name: string) => String(form.get(name) ?? "").trim();
-    const result = await apiRequest("POST", "/box-office/orders", {
-      body: {
-        performanceId,
-        seats: [...picked].map(([seatKey, ticketTypeId]) => ({ seatKey, ticketTypeId })),
-        places: Object.entries(places)
-          .filter(([, quantity]) => quantity > 0)
-          .map(([ticketTypeId, quantity]) => ({ ticketTypeId, quantity })),
-        buyer: { firstName: text("firstName"), lastName: text("lastName"), email: text("email") || null, phone: text("phone") || null },
-        locale: (text("locale") || locale) as Locale,
-        payment: total > 0 ? payment : "cash",
-        allowSingles,
-      },
+    const sale = {
+      seats: [...picked].map(([seatKey, ticketTypeId]) => ({ seatKey, ticketTypeId, attendeeName: text(`name-${seatKey}`) })),
+      buyer: { firstName: text("firstName"), lastName: text("lastName"), email: text("email") || null, phone: text("phone") || null },
+      locale: (text("locale") || locale) as Locale,
+      payment: total > 0 ? payment : ("cash" as const),
+    };
+    const forPerformance = () => ({
+      ...sale,
+      performanceId: performanceId!,
+      places: Object.entries(places)
+        .filter(([, quantity]) => quantity > 0)
+        .map(([ticketTypeId, quantity]) => ({
+          ticketTypeId,
+          quantity,
+          attendeeNames: form.getAll(`name-${ticketTypeId}`).map((n) => String(n).trim()),
+        })),
+      allowSingles,
     });
+    const result = subscriptionId
+      ? await apiRequest("POST", "/box-office/subscriptions", { body: { ...sale, subscriptionId } })
+      : await apiRequest("POST", "/box-office/orders", { body: forPerformance() });
     setPending(false);
     if (!result.ok) {
       const problem: Problem = result.problem;
@@ -194,7 +227,9 @@ export function BoxOfficeSale({
           />
         ) : (
           <fieldset className="space-y-3 rounded-xl border p-4">
-            <legend className="px-1 text-sm font-medium">{t("places", { count: placesLeft ?? 0 })}</legend>
+            <legend className="px-1 text-sm font-medium">
+              {placesLeft === null ? t("placesUnlimited") : t("places", { count: placesLeft })}
+            </legend>
             {typesFor(null).map((ty) => (
               <div key={ty.id} className="flex items-center justify-between gap-3">
                 <label htmlFor={`places-${ty.id}`} className="text-sm">
@@ -285,6 +320,28 @@ export function BoxOfficeSale({
             </Field>
           )}
         </FieldGroup>
+
+        {nameFields.length > 0 && (
+          <fieldset className="space-y-2">
+            <legend className="mb-2 text-sm font-medium">{t("ticketNames")}</legend>
+            <p className="text-sm text-muted-foreground">{t("ticketNamesHint")}</p>
+            {nameFields.flatMap((f) =>
+              Array.from({ length: Math.min(f.count, MAX_NAME_FIELDS) }, (_, i) => {
+                const label = f.count > 1 ? `${f.label} ${i + 1}` : f.label;
+                return (
+                  <Input
+                    key={`${f.field}-${i}`}
+                    name={f.field}
+                    aria-label={t("ticketNameOf", { ticket: label })}
+                    placeholder={label}
+                    maxLength={MAX_ATTENDEE_NAME_LENGTH}
+                    autoComplete="off"
+                  />
+                );
+              }),
+            )}
+          </fieldset>
+        )}
 
         {total > 0 && (
           <fieldset className="space-y-2">

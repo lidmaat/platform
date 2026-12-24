@@ -1,15 +1,19 @@
 import { randomUUID } from "node:crypto";
 import { containsPattern, type LocalizedText } from "@/core/text";
-import { and, asc, count, eq, ilike, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, asc, eq, ilike, or, sql } from "drizzle-orm";
 import { DomainError } from "@/core/errors";
+import { entryWindow, type PassScan } from "@/core/events";
+import { zonedParts } from "@/core/time";
 import { type CheckInResult, type TicketStatus } from "@/core/orders";
 import { type CheckInMessage } from "@/core/live-seats";
 import { performanceRoom } from "@/core/security/realtime-rooms";
-import { db, type Reader, type Tx } from "@/db";
-import { checkIn, event, order, orderLine, performance, seat, ticket, ticketType, user, venue } from "@/db/schema";
+import { db, type Tx } from "@/db";
+import { checkIn, event, order, orderLine, performance, seat, ticket, ticketType, ticketTypePerformance, user, venue } from "@/db/schema";
+import { getRegional } from "@/modules/organization";
+import { passDatesOfTypes } from "@/modules/events/places";
 import { publish } from "@/modules/realtime/hub";
 import { logger } from "@/server/logger";
-import { fullName, liveAround, seatColumns, type SeatLabel, seatOf } from "./shared";
+import { checkedInAt, fullName, liveAround, seatColumns, type SeatLabel, seatOf, ticketCounts, ticketsFor } from "./shared";
 import { codeFromQr } from "./ticket-code";
 
 // Scanning a ticket at the door (design doc 05 §8, design doc 12 M5.1): one transaction per scan. Every result
@@ -39,6 +43,8 @@ type ScannedTicket = {
   attendeeName: string;
   ticketTypeName: LocalizedText;
   seat: SeatLabel;
+  /** A pass, and how often it goes in; null for a ticket for one performance. */
+  passScan: PassScan | null;
 };
 
 /** "Binnen: X / Y" for the chosen performance: valid tickets, and how many of them are in. */
@@ -48,33 +54,44 @@ export type ScanOutcome =
   | { result: "invalid" }
   | { result: "ok"; ticket: ScannedTicket; counts: ScanCounts; checkedInAt: Date }
   | { result: "duplicate"; ticket: ScannedTicket; counts: ScanCounts; firstCheckedIn: { at: Date; by: string | null } }
+  /** In already, and its ticket type may come back in. */
+  | { result: "reentry"; ticket: ScannedTicket; counts: ScanCounts; firstCheckedIn: { at: Date; by: string | null } }
   | {
       result: "wrong_performance";
       ticket: ScannedTicket;
       counts: ScanCounts;
-      /** The performance the ticket is actually for. */
+      /** The performance the ticket is actually for (of a pass: the first one still to come). */
       performance: { id: string; startsAt: Date; eventTitle: LocalizedText };
     }
-  | { result: "cancelled"; ticket: ScannedTicket; counts: ScanCounts; ticketStatus: TicketStatus };
+  | { result: "cancelled"; ticket: ScannedTicket; counts: ScanCounts; ticketStatus: TicketStatus }
+  /** Too early or too late for this ticket type (null = no limit on that side). */
+  | { result: "outside_hours"; ticket: ScannedTicket; counts: ScanCounts; entry: { from: Date | null; until: Date | null } };
 
 /**
  * The result of a scan from what is known before the ticket row is locked, in the order of
- * design doc 12 M5.1: first the code and the ticket, then the status, the performance, the first scan.
+ * design doc 12 M5.1: first the code and the ticket, then the status, the performance, the first scan, the entry times.
  * Pure, so the unit tests cover the mapping.
  */
 export function decideScan(args: {
   code: string | null;
+  /** For a pass: `performanceId` is the chosen one when it is valid there, `firstCheckedInAt` the first time that counts here. */
   ticket: { status: TicketStatus; performanceId: string; firstCheckedInAt: Date | null } | null;
   performanceId: string;
   /** The chosen performance was cancelled: its tickets no longer go in, though they stay valid for refunds. */
   performanceCancelled?: boolean;
+  /** The ticket type gives no entry at the time of the scan. */
+  outsideHours?: boolean;
+  /** The ticket type lets a ticket that went in come back. */
+  reentry?: boolean;
 }): ScanResult {
   if (!args.code || !args.ticket) return "invalid";
   if (args.ticket.status !== "valid") return "cancelled";
   if (args.ticket.performanceId !== args.performanceId) return "wrong_performance";
   if (args.performanceCancelled) return "cancelled";
-  if (args.ticket.firstCheckedInAt !== null) return "duplicate";
-  return "ok";
+  const wasIn = args.ticket.firstCheckedInAt !== null;
+  if (wasIn && !args.reentry) return "duplicate";
+  if (args.outsideHours) return "outside_hours";
+  return wasIn ? "reentry" : "ok";
 }
 
 /** A device clock this far ahead of the server's is wrong: a scan cannot have happened after it reached us. */
@@ -97,6 +114,11 @@ type TicketRow = {
   ticketId: string;
   status: TicketStatus;
   ticketPerformanceId: string;
+  ticketTypeId: string;
+  passScan: PassScan | null;
+  reentry: boolean;
+  /** Set when the ticket type has chosen dates and the scanned performance is one of them. */
+  onChosenDate: string | null;
   seatId: string | null;
   firstCheckedInAt: Date | null;
   orderNumber: string | null;
@@ -108,15 +130,21 @@ type TicketRow = {
   groupLabel: string | null;
   label: string | null;
   performanceStartsAt: Date;
+  entryFrom: string | null;
+  entryUntil: string | null;
   eventTitle: LocalizedText;
 };
 
-async function loadTicket(tx: Tx, code: string): Promise<TicketRow | null> {
+async function loadTicket(tx: Tx, code: string, performanceId: string): Promise<TicketRow | null> {
   const [found] = await tx
     .select({
       ticketId: ticket.id,
       status: ticket.status,
       ticketPerformanceId: ticket.performanceId,
+      ticketTypeId: ticket.ticketTypeId,
+      passScan: ticketType.passScan,
+      reentry: ticketType.reentry,
+      onChosenDate: ticketTypePerformance.performanceId,
       seatId: ticket.seatId,
       firstCheckedInAt: ticket.firstCheckedInAt,
       orderNumber: order.number,
@@ -126,6 +154,8 @@ async function loadTicket(tx: Tx, code: string): Promise<TicketRow | null> {
       ticketTypeName: ticketType.name,
       ...seatColumns,
       performanceStartsAt: performance.startsAt,
+      entryFrom: ticketTypePerformance.entryFrom,
+      entryUntil: ticketTypePerformance.entryUntil,
       eventTitle: event.title,
     })
     .from(ticket)
@@ -134,6 +164,10 @@ async function loadTicket(tx: Tx, code: string): Promise<TicketRow | null> {
     .innerJoin(ticketType, eq(ticketType.id, ticket.ticketTypeId))
     .innerJoin(performance, eq(performance.id, ticket.performanceId))
     .innerJoin(event, eq(event.id, performance.eventId))
+    .leftJoin(
+      ticketTypePerformance,
+      and(eq(ticketTypePerformance.ticketTypeId, ticket.ticketTypeId), eq(ticketTypePerformance.performanceId, performanceId)),
+    )
     .leftJoin(seat, eq(seat.id, ticket.seatId))
     .where(eq(ticket.code, code))
     // Decided under the lock: a cancel or refund that commits meanwhile is seen, not overwritten by an `ok`.
@@ -141,39 +175,47 @@ async function loadTicket(tx: Tx, code: string): Promise<TicketRow | null> {
   return found ?? null;
 }
 
-/** The valid and checked-in ticket counts of each given performance, in one query. */
-async function countsByPerformance(reader: Reader, performanceIds: readonly string[]): Promise<Map<string, ScanCounts>> {
-  if (performanceIds.length === 0) return new Map();
-  const rows = await reader
-    .select({ performanceId: ticket.performanceId, valid: count(), checkedIn: count(ticket.firstCheckedInAt) })
-    .from(ticket)
-    .where(and(inArray(ticket.performanceId, [...performanceIds]), eq(ticket.status, "valid")))
-    .groupBy(ticket.performanceId);
-  return new Map(rows.map((r) => [r.performanceId, { valid: r.valid, checkedIn: r.checkedIn }]));
-}
-
 async function scanCounts(tx: Tx, performanceId: string): Promise<ScanCounts> {
-  return (await countsByPerformance(tx, [performanceId])).get(performanceId) ?? { valid: 0, checkedIn: 0 };
-}
-
-/** When and by whom the ticket first went in: the first `ok` row (the one that set `first_checked_in_at`). */
-async function firstCheckIn(tx: Tx, found: { ticketId: string; firstCheckedInAt: Date | null }): Promise<{ at: Date; by: string | null }> {
-  const [row] = await tx
-    .select({ at: checkIn.scannedAt, by: user.name })
-    .from(checkIn)
-    .leftJoin(user, eq(user.id, checkIn.userId))
-    .where(and(eq(checkIn.ticketId, found.ticketId), eq(checkIn.result, "ok")))
-    .orderBy(asc(checkIn.scannedAt), asc(checkIn.id))
-    .limit(1);
-  // `first_checked_in_at` is only ever set together with an `ok` row, so that row is here; the
-  // fallback is for a ticket checked in before this table existed.
-  return row ?? { at: found.firstCheckedInAt ?? new Date(0), by: null };
+  return (await ticketCounts(tx, [performanceId])).get(performanceId) ?? { valid: 0, checkedIn: 0 };
 }
 
 /**
- * Scans one ticket for the chosen performance, in one transaction (design doc 12 M5.1). The `UPDATE ...
- * WHERE first_checked_in_at IS NULL` inside the locked row decides `ok` vs `duplicate`, so two
- * scanners at once get exactly one of each.
+ * When and by whom the ticket first went in, as far as it counts for this performance: null when it may still go in. A
+ * pass goes in again every day or date (`passScan`); any other ticket once.
+ */
+async function firstCheckIn(
+  tx: Tx,
+  found: Pick<TicketRow, "ticketId" | "firstCheckedInAt" | "passScan">,
+  chosen: { id: string; startsAt: Date },
+  timeZone: string,
+): Promise<{ at: Date; by: string | null } | null> {
+  if (found.firstCheckedInAt === null) return null;
+  const rows = await tx
+    .select({ at: checkIn.scannedAt, by: user.name, performanceId: performance.id, startsAt: performance.startsAt })
+    .from(checkIn)
+    .innerJoin(performance, eq(performance.id, checkIn.performanceId))
+    .leftJoin(user, eq(user.id, checkIn.userId))
+    .where(and(eq(checkIn.ticketId, found.ticketId), eq(checkIn.result, "ok")))
+    .orderBy(asc(checkIn.scannedAt), asc(checkIn.id));
+  // The day of the date, not of the clock: a scan after midnight still belongs to the evening before.
+  const dayOf = (d: Date) => zonedParts(d, timeZone).day;
+  const counts = (r: (typeof rows)[number]) =>
+    found.passScan === "per_date"
+      ? r.performanceId === chosen.id
+      : found.passScan === "per_day"
+        ? dayOf(r.startsAt) === dayOf(chosen.startsAt)
+        : true;
+  const row = rows.find(counts);
+  if (row) return { at: row.at, by: row.by };
+  if (found.passScan === "per_date" || found.passScan === "per_day") return null;
+  // `first_checked_in_at` is only ever set together with an `ok` row, so that row is here; the
+  // fallback is for a ticket checked in before this table existed.
+  return { at: found.firstCheckedInAt, by: null };
+}
+
+/**
+ * Scans one ticket for the chosen performance, in one transaction (design doc 12 M5.1). The ticket row is
+ * locked while it is decided, so two scanners at once get exactly one `ok` and one `duplicate`.
  */
 export async function scanQr(input: ScanInput, now = new Date()): Promise<ScanOutcome> {
   const { at: scannedAt, trusted } = scanTime(input.scannedAt, now);
@@ -195,11 +237,11 @@ export async function scanQr(input: ScanInput, now = new Date()): Promise<ScanOu
     // The performance before the ticket, both locked: cancelling either waits for this scan, or this scan
     // sees the cancel. Shared, so scanners at the same performance do not wait on each other.
     const [chosen] = await tx
-      .select({ id: performance.id, status: performance.status })
+      .select({ id: performance.id, status: performance.status, startsAt: performance.startsAt })
       .from(performance)
       .where(eq(performance.id, input.performanceId))
       .for("share");
-    const found = await loadTicket(tx, code);
+    const found = await loadTicket(tx, code, input.performanceId);
     if (!found) {
       logger.warn({ userId: input.userId, performanceId: input.performanceId }, "scan refused: unknown ticket code");
       return { result: "invalid" };
@@ -212,6 +254,7 @@ export async function scanQr(input: ScanInput, now = new Date()): Promise<ScanOu
       attendeeName: found.attendeeName ?? fullName(found.buyerFirstName, found.buyerLastName),
       ticketTypeName: found.ticketTypeName,
       seat: seatOf(found),
+      passScan: found.passScan,
     };
     // Read per answer, after the change: an `ok` scan counts itself ("binnen: X / Y").
     const countsNow = () => scanCounts(tx, input.performanceId);
@@ -226,42 +269,50 @@ export async function scanQr(input: ScanInput, now = new Date()): Promise<ScanOu
         result,
       });
 
+    const { timezone } = await getRegional(tx);
+    const entry = entryWindow(chosen.startsAt, found, timezone);
+    const first = await firstCheckIn(tx, found, chosen, timezone);
+    const ticketFor = found.passScan && found.onChosenDate ? chosen.id : found.ticketPerformanceId;
     const result = decideScan({
       code,
-      ticket: { status: found.status, performanceId: found.ticketPerformanceId, firstCheckedInAt: found.firstCheckedInAt },
+      ticket: { status: found.status, performanceId: ticketFor, firstCheckedInAt: first?.at ?? null },
       performanceId: input.performanceId,
       performanceCancelled: chosen.status === "cancelled",
+      outsideHours: (entry.from !== null && scannedAt < entry.from) || (entry.until !== null && scannedAt >= entry.until),
+      reentry: found.reentry,
     });
     if (result === "cancelled") {
-      await store("cancelled", found.ticketPerformanceId);
+      await store("cancelled", ticketFor);
       return { result, ticket: display, counts: await countsNow(), ticketStatus: found.status };
     }
     if (result === "wrong_performance") {
       // Stored against the ticket's own performance; the answer carries that performance's date.
       await store("wrong_performance", found.ticketPerformanceId);
+      const dates = (await passDatesOfTypes(tx, [found.ticketTypeId])).get(found.ticketTypeId)?.filter((d) => d.status === "scheduled");
+      const next = dates?.find((d) => d.startsAt >= scannedAt) ?? dates?.at(-1);
       return {
         result,
         ticket: display,
         counts: await countsNow(),
-        performance: { id: found.ticketPerformanceId, startsAt: found.performanceStartsAt, eventTitle: found.eventTitle },
+        performance: {
+          id: next?.performanceId ?? found.ticketPerformanceId,
+          startsAt: next?.startsAt ?? found.performanceStartsAt,
+          eventTitle: found.eventTitle,
+        },
       };
     }
-    if (result === "duplicate") {
-      await store("duplicate", input.performanceId);
-      return { result, ticket: display, counts: await countsNow(), firstCheckedIn: await firstCheckIn(tx, found) };
+    if (first && (result === "duplicate" || result === "reentry")) {
+      await store(result, input.performanceId);
+      return { result, ticket: display, counts: await countsNow(), firstCheckedIn: first };
     }
 
-    // `ok`: the row is locked since loadTicket; the conditional update (only when first_checked_in_at is
-    // still null) keeps two scans at once to exactly one `ok`.
-    const won = await tx
-      .update(ticket)
-      .set({ firstCheckedInAt: scannedAt })
-      .where(and(eq(ticket.id, found.ticketId), isNull(ticket.firstCheckedInAt)))
-      .returning({ at: ticket.firstCheckedInAt });
-    if (won.length === 0) {
-      await store("duplicate", input.performanceId);
-      return { result: "duplicate", ticket: display, counts: await countsNow(), firstCheckedIn: await firstCheckIn(tx, found) };
+    if (result === "outside_hours") {
+      await store("outside_hours", input.performanceId);
+      return { result, ticket: display, counts: await countsNow(), entry };
     }
+
+    // `ok`: the row is locked since loadTicket, so no other scan came in between.
+    if (found.firstCheckedInAt === null) await tx.update(ticket).set({ firstCheckedInAt: scannedAt }).where(eq(ticket.id, found.ticketId));
     await store("ok", input.performanceId);
     // The performance room is followed by buyers too: ids and a time only, never personal data (design doc 12 M5.4).
     const message: CheckInMessage = { seatId: found.seatId, ticketId: found.ticketId, checkedInAt: scannedAt.toISOString() };
@@ -283,7 +334,7 @@ export type ScanPerformance = {
 
 /**
  * The performances to scan for (design doc 12 M5.2): events that are live around now — the box office
- * window, until six hours after the start — soonest first, each with its counts.
+ * window, until six hours after the start or their later end — soonest first, each with its counts.
  */
 export async function listScannablePerformances(now = new Date()): Promise<ScanPerformance[]> {
   const rows = await db()
@@ -301,7 +352,7 @@ export async function listScannablePerformances(now = new Date()): Promise<ScanP
     .leftJoin(venue, eq(venue.id, performance.venueId))
     .where(liveAround(now))
     .orderBy(asc(performance.startsAt), asc(performance.id));
-  const counts = await countsByPerformance(
+  const counts = await ticketCounts(
     db(),
     rows.map((r) => r.id),
   );
@@ -336,7 +387,7 @@ export async function searchScanTickets(performanceId: string, q: string): Promi
       ticketId: ticket.id,
       code: ticket.code,
       status: ticket.status,
-      checkedInAt: ticket.firstCheckedInAt,
+      checkedInAt: checkedInAt(performanceId),
       orderNumber: order.number,
       attendeeName: ticket.attendeeName,
       buyerFirstName: order.buyerFirstName,
@@ -351,7 +402,7 @@ export async function searchScanTickets(performanceId: string, q: string): Promi
     .leftJoin(seat, eq(seat.id, ticket.seatId))
     .where(
       and(
-        eq(ticket.performanceId, performanceId),
+        await ticketsFor(db(), performanceId),
         or(
           ilike(order.number, pattern),
           ilike(ticket.code, pattern),

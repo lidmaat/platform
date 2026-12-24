@@ -1,18 +1,30 @@
 import { and, asc, eq, inArray, isNull, lte, ne, sql } from "drizzle-orm";
 import { performanceSale } from "@/core/availability";
 import { DomainError } from "@/core/errors";
-import { priceInZone, type SeatStatus } from "@/core/events";
-import { holdExpired, ticketLimit } from "@/core/orders";
+import { priceInZone, type SeatStatus, soldOn, soldUntil } from "@/core/events";
+import { seatFree, ticketLimit } from "@/core/orders";
 import { db, type Reader, type Tx } from "@/db";
-import { event, order, orderLine, payment, performance, performanceSeat, seat, ticketType } from "@/db/schema";
-import { announcePlaces, announceSeatChanges } from "@/modules/events/live-seats";
+import { event, order, orderLine, payment, performance, performanceSeat, seat, subscription, ticketType } from "@/db/schema";
+import { announcePlaces, announceSeatChanges, announceSeats, freeSeats } from "@/modules/events/live-seats";
 import { lockSeats } from "@/modules/events/locks";
 import { frozenLayout } from "@/modules/events/frozen-layout";
-import { placesOfLine } from "@/modules/events/places";
+import { datesOfLines, placesOfLine, salesEnds } from "@/modules/events/places";
+import { listTicketTypes } from "@/modules/events/ticket-types";
 import { singleSeatRule } from "@/seating/singles";
 import { queueEmail } from "@/modules/mail/send";
+import { getRegional } from "@/modules/organization";
 import { announceOrder } from "./shared";
-import { type Cart, openCart, startCart, restartIfEmpty, refuseOtherEvent, ticketsInCart, recalculate, toCart } from "./cart";
+import {
+  type Cart,
+  cartSubscriptionId,
+  openCart,
+  startCart,
+  restartIfEmpty,
+  refuseOtherEvent,
+  ticketsInCart,
+  recalculate,
+  toCart,
+} from "./cart";
 
 // Holding seats in a basket (design doc 02 §2.9, design doc 05 §3). The first seat a buyer picks starts a
 // basket with a timer; every further seat joins it and ends with it. Seats are claimed inside
@@ -47,6 +59,7 @@ export async function refuseSingleSeats(
         status: performanceSeat.status,
         holdExpiresAt: performanceSeat.holdExpiresAt,
         orderId: performanceSeat.orderId,
+        blockReason: performanceSeat.blockReason,
       })
       .from(performanceSeat)
       .innerJoin(seat, eq(seat.id, performanceSeat.seatId))
@@ -65,8 +78,7 @@ export async function refuseSingleSeats(
             : undefined,
         ),
       );
-  const freeIn = (rows: Awaited<ReturnType<typeof states>>) =>
-    new Set(rows.filter((r) => r.status === "available" || (r.status === "held" && holdExpired(r.holdExpiresAt, now))).map((r) => r.key));
+  const freeIn = (rows: Awaited<ReturnType<typeof states>>) => new Set(rows.filter((r) => seatFree(r, now)).map((r) => r.key));
   // Whether a seat is left alone depends on the seats up to two places from the choice: read only
   // those first. Most choices leave nobody alone, and then the rest of the hall does not matter.
   const near = rule.near(keys);
@@ -95,7 +107,8 @@ export async function sellablePerformance(tx: Tx, performanceId: string, now: Da
   if (!found || (found.event.status !== "published" && found.event.status !== "closed") || found.event.visibility === "private") {
     throw new DomainError("performance_not_found");
   }
-  if (performanceSale(found.performance, { ...found.event, status: found.event.status }, now) !== "open") {
+  const salesUntil = (await salesEnds(tx, [found.performance], now)).get(performanceId);
+  if (performanceSale({ ...found.performance, salesUntil }, { ...found.event, status: found.event.status }, now) !== "open") {
     throw new DomainError("performance_not_on_sale");
   }
   return found;
@@ -157,6 +170,7 @@ export async function holdSeats(input: HoldInput, now = new Date()): Promise<Car
         status: performanceSeat.status,
         holdExpiresAt: performanceSeat.holdExpiresAt,
         orderId: performanceSeat.orderId,
+        blockReason: performanceSeat.blockReason,
       })
       .from(performanceSeat)
       .innerJoin(seat, eq(seat.id, performanceSeat.seatId))
@@ -176,8 +190,7 @@ export async function holdSeats(input: HoldInput, now = new Date()): Promise<Car
     // A seat this basket already holds is free to it: re-holding it (a click after a page refresh,
     // before the basket was read back) replaces its line instead of failing with `seat_taken`.
     const mine = (s: (typeof seats)[number]) => cart !== null && s.orderId === cart.id;
-    const free = (s: (typeof seats)[number]) =>
-      s.status === "available" || (s.status === "held" && (mine(s) || holdExpired(s.holdExpiresAt, now)));
+    const free = (s: (typeof seats)[number]) => seatFree(s, now) || (s.status === "held" && mine(s));
     const taken = seats.filter((s) => !free(s));
     if (taken.length > 0)
       throw new DomainError(
@@ -185,12 +198,11 @@ export async function holdSeats(input: HoldInput, now = new Date()): Promise<Car
         taken.map((s) => ({ path: s.key, message: "taken" })),
       );
 
-    // A ticket type to start from: the first public one that sells in the seat's zone.
-    const types = await tx
-      .select()
-      .from(ticketType)
-      .where(and(eq(ticketType.eventId, found.event.id), eq(ticketType.visibility, "public")))
-      .orderBy(asc(ticketType.sortOrder), asc(ticketType.createdAt));
+    // A ticket type to start from: the first public one that sells now on this date in the seat's zone.
+    const { timezone } = await getRegional(tx);
+    const types = (await listTicketTypes(found.event.id, tx)).filter(
+      (t) => t.visibility === "public" && soldOn(t, found.performance.id) && soldUntil(t, found.performance, timezone) > now,
+    );
     const lines = seats.map((s) => {
       for (const t of types) {
         const price = priceInZone(t, s.zoneKey);
@@ -257,6 +269,8 @@ export async function releaseSeats(token: string, performanceId: string, seatKey
   return db().transaction(async (tx) => {
     const cart = await openCart(tx, token, now);
     if (!cart) throw new DomainError("cart_not_found");
+    // A seat of a subscription goes on all its dates at once (./subscriptions.ts).
+    if (await cartSubscriptionId(tx, cart.id)) throw new DomainError("cart_other_event");
     const mine = await lockSeats(
       tx,
       and(
@@ -271,12 +285,9 @@ export async function releaseSeats(token: string, performanceId: string, seatKey
       await tx
         .delete(orderLine)
         .where(and(eq(orderLine.orderId, cart.id), eq(orderLine.performanceId, performanceId), inArray(orderLine.seatId, ids)));
-      await tx
-        .update(performanceSeat)
-        .set({ status: "available", orderId: null, holdExpiresAt: null })
-        .where(and(eq(performanceSeat.performanceId, performanceId), inArray(performanceSeat.seatId, ids)));
+      const freed = await freeSeats(tx, and(eq(performanceSeat.performanceId, performanceId), inArray(performanceSeat.seatId, ids)));
       await recalculate(tx, cart.id);
-      await announceSeatChanges(tx, performanceId, Object.fromEntries(mine.map((s) => [s.key, "available" as const])), now);
+      await announceSeats(tx, freed, now);
     }
     const [fresh] = await tx.select().from(order).where(eq(order.id, cart.id));
     return toCart(tx, fresh!);
@@ -307,14 +318,10 @@ export async function expireCarts(now = new Date()): Promise<number> {
     const ids = over.map((o) => o.id);
     if (ids.length === 0) return 0;
     const placeLines = await tx
-      .select({ performanceId: orderLine.performanceId })
+      .select({ performanceId: orderLine.performanceId, ticketTypeId: orderLine.ticketTypeId })
       .from(orderLine)
       .where(and(inArray(orderLine.orderId, ids), isNull(orderLine.seatId), eq(orderLine.kind, "ticket")));
-    const freed = await lockSeats(tx, and(inArray(performanceSeat.orderId, ids), eq(performanceSeat.status, "held")));
-    await tx
-      .update(performanceSeat)
-      .set({ status: "available", orderId: null, holdExpiresAt: null })
-      .where(and(inArray(performanceSeat.orderId, ids), eq(performanceSeat.status, "held")));
+    const freed = await freeSeats(tx, and(inArray(performanceSeat.orderId, ids), eq(performanceSeat.status, "held")));
     // What the buyer who did not pay is told, read before the lines go.
     const unpaid = over.filter((o) => o.status === "pending_payment").map((o) => o.id);
     const toTell =
@@ -328,11 +335,14 @@ export async function expireCarts(now = new Date()): Promise<number> {
               firstName: order.buyerFirstName,
               number: order.number,
               eventSlug: event.slug,
+              subscriptionSlug: subscription.slug,
             })
             .from(order)
             .innerJoin(orderLine, eq(orderLine.orderId, order.id))
             .innerJoin(performance, eq(performance.id, orderLine.performanceId))
             .innerJoin(event, eq(event.id, performance.eventId))
+            .leftJoin(ticketType, eq(ticketType.id, orderLine.ticketTypeId))
+            .leftJoin(subscription, eq(subscription.id, ticketType.subscriptionId))
             .where(inArray(order.id, unpaid))
             .orderBy(order.id);
     await tx.delete(orderLine).where(inArray(orderLine.orderId, ids));
@@ -353,30 +363,27 @@ export async function expireCarts(now = new Date()): Promise<number> {
           to: t.email,
           template: "orderExpired",
           locale: t.locale,
-          data: { firstName: t.firstName, number: t.number, eventSlug: t.eventSlug },
+          data: { firstName: t.firstName, number: t.number, eventSlug: t.eventSlug, subscriptionSlug: t.subscriptionSlug ?? undefined },
           orderId: t.id,
         },
         tx,
       );
     }
-    const byPerformance = Map.groupBy(freed, (f) => f.performanceId);
-    for (const [performanceId, seats] of [...byPerformance].sort(([a], [b]) => a.localeCompare(b))) {
-      await announceSeatChanges(tx, performanceId, Object.fromEntries(seats.map((f) => [f.key, "available" as const])), now);
-    }
+    await announceSeats(tx, freed, now);
     // After the lines are gone: the count of free places follows.
-    const placed = [...new Set(placeLines.map((l) => l.performanceId!))].sort();
-    for (const performanceId of placed) await announcePlaces(tx, performanceId, now);
+    for (const performanceId of await datesOfLines(tx, placeLines)) await announcePlaces(tx, performanceId, now);
     return ids.length;
   });
 }
 
 /**
  * How many tickets of a type are in other baskets (still running) and orders at a performance: what a
- * type's own cap for the performance (`maxPerPerformance`) counts. The caller holds the performance's lock.
+ * type's own cap for the performance (`maxPerPerformance`) counts. Without a performance: on all of them (a pass, which
+ * is one ticket whatever date it was bought on). The caller holds the performance's lock.
  */
 export async function ticketsOfTypeAtPerformance(
   q: Reader,
-  performanceId: string,
+  performanceId: string | null,
   ticketTypeId: string,
   now: Date,
   exceptOrderId: string,
@@ -387,7 +394,7 @@ export async function ticketsOfTypeAtPerformance(
     .innerJoin(order, eq(order.id, orderLine.orderId))
     .where(
       and(
-        eq(orderLine.performanceId, performanceId),
+        performanceId ? eq(orderLine.performanceId, performanceId) : undefined,
         eq(orderLine.ticketTypeId, ticketTypeId),
         eq(orderLine.kind, "ticket"),
         sql`(${order.status} in ('pending_payment', 'confirmed') or (${order.status} = 'cart' and ${order.expiresAt} > ${now}))`,

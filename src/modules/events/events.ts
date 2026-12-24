@@ -8,7 +8,7 @@ import { ADVISORY_LOCKS, advisoryLock, db, one, type Reader, type Tx, withPgErro
 import { event, eventSlug, file, performance } from "@/db/schema";
 import { toFileView, type FileView } from "@/modules/files/view";
 import { type EventZone, zonesOf } from "./seating";
-import { performancesHaveOrders } from "./places";
+import { performancesHaveOrders, refuseInSubscription } from "./places";
 import { copyTicketTypes, listTicketTypes, type TicketType } from "./ticket-types";
 import { DomainError } from "@/core/errors";
 import { recordAudit, recordChange } from "@/modules/audit";
@@ -341,6 +341,7 @@ export async function refuseWithOrders(tx: Tx, eventId: string): Promise<void> {
   const rows = await tx.select({ id: performance.id }).from(performance).where(eq(performance.eventId, eventId));
   const ids = rows.map((r) => r.id);
   if (await performancesHaveOrders(tx, ids)) throw new DomainError("event_has_orders");
+  await refuseInSubscription(tx, ids);
 }
 
 /** Only a draft can be deleted (with its performances). */

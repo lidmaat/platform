@@ -44,6 +44,7 @@ import { publicRoutes } from "./routes/public";
 import { realtimeRoutes } from "./routes/realtime";
 import { usageRoutes } from "./routes/usage";
 import { seasonsRoutes } from "./routes/seasons";
+import { subscriptionsRoutes } from "./routes/subscriptions";
 import { seatingPlansRoutes, venuesRoutes } from "./routes/venues";
 
 // The public HTTP API (design doc 02 §2.20). Mounted by
@@ -208,6 +209,7 @@ export function createApi(options: { docs?: () => ApiDocsMode } = {}) {
   api.route("/", venuesRoutes);
   api.route("/", seatingPlansRoutes);
   api.route("/", seasonsRoutes);
+  api.route("/", subscriptionsRoutes);
   api.route("/", eventsRoutes);
   api.route("/", nameCardRoutes);
   api.route("/", ticketTypesRoutes);

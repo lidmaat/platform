@@ -1,4 +1,5 @@
-import { zonedParts } from "./time";
+import type { createFormatter } from "use-intl/core";
+import { nextDay, zonedParts, zonedTime } from "./time";
 import { MAX_PRICE_CENTS } from "./money";
 
 // Events and performances (design doc 03 §event, §performance, design doc 05 §2).
@@ -20,6 +21,12 @@ export type PerformanceStatus = (typeof PERFORMANCE_STATUSES)[number];
  * dashboard still offer it (late arrivals, a long show). One value, so they never disagree.
  */
 export const LIVE_WINDOW_MS = 6 * 3600_000;
+
+/** Whether a date no longer counts as running: past that window, or its end when that is later. */
+export const isOver = (p: { startsAt: Date; endsAt: Date | null }, now: Date): boolean => overAt(p) < now.getTime();
+
+const overAt = (p: { startsAt: Date; endsAt: Date | null }): number =>
+  Math.max(p.startsAt.getTime() + LIVE_WINDOW_MS, p.endsAt?.getTime() ?? 0);
 
 /**
  * The performance the scanner and the box office open on: the one that starts, or started, closest to now. Not simply the
@@ -73,6 +80,114 @@ export type TicketVisibility = (typeof TICKET_VISIBILITIES)[number];
  */
 export type ZonePrices = Record<string, number | null>;
 
+/** Entry times on the clocks of the date's own day ("18:00"); null = no limit on that side. */
+export type EntryTimes = { entryFrom: string | null; entryUntil: string | null };
+
+/** A date a ticket type is sold on, and when it gives entry there. */
+export type TicketTypeDate = { performanceId: string } & EntryTimes;
+
+// A pass: a ticket type that is one ticket for all its dates (a day ticket, a weekend). It takes a place on each of them.
+
+/** How often a pass goes in: once for all its dates (then a wristband), once a day, or once per date. */
+export const PASS_SCANS = ["once", "per_day", "per_date"] as const;
+export type PassScan = (typeof PASS_SCANS)[number];
+
+/** Until when a pass is sold online: until its first or its last date starts. */
+export const PASS_SALES = ["first_date", "last_date"] as const;
+export type PassSale = (typeof PASS_SALES)[number];
+
+/** A date of a pass, for who holds it. */
+export type PassDate = { startsAt: Date } & EntryTimes;
+
+/** Whether a pass with these dates is still sold online; cancelled dates do not count. Always true for other ticket types. */
+export function passOnSale(
+  t: { passScan: PassScan | null; passSaleUntil: PassSale },
+  dates: readonly { startsAt: Date; status: PerformanceStatus }[],
+  now: Date,
+): boolean {
+  if (t.passScan === null) return true;
+  const starts = dates.filter((d) => d.status === "scheduled").map((d) => d.startsAt.getTime());
+  if (starts.length === 0) return false;
+  return (t.passSaleUntil === "first_date" ? Math.min(...starts) : Math.max(...starts)) > now.getTime();
+}
+
+/** The dates a pass gives entry to (of `performances`, in their order), null for other ticket types. */
+export function passDatesOf(
+  t: { passScan: PassScan | null; dates: readonly TicketTypeDate[] | null },
+  performances: readonly { id: string; startsAt: Date; status: PerformanceStatus }[],
+): PassDate[] | null {
+  if (t.passScan === null) return null;
+  return performances
+    .filter((p) => p.status === "scheduled" && soldOn(t, p.id))
+    .map((p) => ({ startsAt: p.startsAt, ...entryTimesOf(t, p.id) }));
+}
+
+/** Whether a ticket type is sold on this date. `dates` null = on all of them, also those added later. */
+export const soldOn = (t: { dates: readonly TicketTypeDate[] | null }, performanceId: string): boolean =>
+  t.dates === null || t.dates.some((d) => d.performanceId === performanceId);
+
+/** The entry times of a ticket type on this date. */
+export function entryTimesOf(t: { dates: readonly TicketTypeDate[] | null }, performanceId: string): EntryTimes {
+  const date = t.dates?.find((d) => d.performanceId === performanceId);
+  return { entryFrom: date?.entryFrom ?? null, entryUntil: date?.entryUntil ?? null };
+}
+
+/**
+ * The instants between which a ticket gives entry. An end that is not after the start of the entry (or, without
+ * one, of the date) means after midnight.
+ */
+export function entryWindow(startsAt: Date, entry: EntryTimes, timeZone: string): { from: Date | null; until: Date | null } {
+  const { day } = zonedParts(startsAt, timeZone);
+  const from = entry.entryFrom ? zonedTime(day, entry.entryFrom, timeZone) : null;
+  let until = entry.entryUntil ? zonedTime(day, entry.entryUntil, timeZone) : null;
+  if (until && until <= (from ?? startsAt)) until = zonedTime(nextDay(day), entry.entryUntil!, timeZone);
+  return { from, until };
+}
+
+/**
+ * Until when a ticket type (no pass, see `passOnSale`) is sold online for a date: until its entry ends, or without an
+ * end until the date starts. Never after the date is over: the scanner does not show it anymore.
+ */
+export function soldUntil(
+  t: { dates: readonly TicketTypeDate[] | null },
+  p: { id: string; startsAt: Date; endsAt: Date | null },
+  timeZone: string,
+): Date {
+  const { until } = entryWindow(p.startsAt, entryTimesOf(t, p.id), timeZone);
+  return until ? new Date(Math.min(until.getTime(), overAt(p))) : p.startsAt;
+}
+
+/** Until when a buyer may change the name on a ticket: until the entry of its (first) date begins. */
+export const renameUntil = (dates: readonly PassDate[], timeZone: string): Date =>
+  new Date(Math.min(...dates.map((d) => (entryWindow(d.startsAt, d, timeZone).from ?? d.startsAt).getTime())));
+
+/** "Toegang van 18:00 tot 02:00" for buyers and staff, null without entry times. `t`: the texts of `public.entry`. */
+export function entryText(
+  { entryFrom: from, entryUntil: until }: EntryTimes,
+  t: (key: "between" | "from" | "until", values: { from: string; until: string }) => string,
+): string | null {
+  if (!from && !until) return null;
+  return t(from && until ? "between" : from ? "from" : "until", { from: from ?? "", until: until ?? "" });
+}
+
+/**
+ * "Geldig op vr 25 dec. en za 26 dec. (toegang van 18:00 tot 02:00)": the dates of a pass. `format`: next-intl's formatter,
+ * `t`: the texts of `public.entry`.
+ */
+export function passText(
+  dates: readonly ({ startsAt: Date | string } & EntryTimes)[],
+  format: Pick<ReturnType<typeof createFormatter>, "dateTime" | "list">,
+  t: Parameters<typeof entryText>[1] & ((key: "validOn", values: { dates: string }) => string),
+  timeZone?: string,
+): string {
+  const text = dates.map((d) => {
+    const day = format.dateTime(new Date(d.startsAt), { weekday: "short", day: "numeric", month: "short", timeZone });
+    const entry = entryText(d, t);
+    return entry ? `${day} (${entry.charAt(0).toLowerCase()}${entry.slice(1)})` : day;
+  });
+  return t("validOn", { dates: format.list(text) });
+}
+
 /** At most this many zone exceptions per ticket type (a plan has at most 50 zones). */
 export const MAX_ZONE_PRICES = 100;
 
@@ -83,9 +198,12 @@ export type TicketTypeRules = {
   maxPerOrder: number | null;
   maxPerPerformance: number | null;
   zonePrices?: ZonePrices;
+  passScan?: PassScan | null;
+  dates?: readonly TicketTypeDate[] | null;
 };
 
-export type TicketTypeProblem = "price_required" | "price_not_allowed" | "price_too_high" | "min_above_max" | "zone_price_invalid";
+export type TicketTypeProblem =
+  "pass_dates_invalid" | "price_required" | "price_not_allowed" | "price_too_high" | "min_above_max" | "zone_price_invalid";
 
 /** What is wrong with a ticket type, or null. */
 export function ticketTypeProblem(t: TicketTypeRules): TicketTypeProblem | null {
@@ -93,6 +211,7 @@ export function ticketTypeProblem(t: TicketTypeRules): TicketTypeProblem | null 
   if (t.pricing === "free" && t.priceCents !== null) return "price_not_allowed";
   if (t.priceCents !== null && t.priceCents > MAX_PRICE_CENTS) return "price_too_high";
   if (t.minPerOrder !== null && t.maxPerOrder !== null && t.minPerOrder > t.maxPerOrder) return "min_above_max";
+  if (t.passScan && (t.dates?.length ?? 0) < 2) return "pass_dates_invalid";
   const zones = Object.values(t.zonePrices ?? {});
   if (zones.length > MAX_ZONE_PRICES) return "zone_price_invalid";
   for (const price of zones) {
@@ -126,7 +245,12 @@ export type PublishInput = {
     /** Frozen, and the plan was saved since: it still sells the older copy. */
     seatingPlanOutdated?: boolean;
   }[];
-  ticketTypes: { visibility: "public" | "box_office_only"; priceCents?: number | null; zonePrices?: ZonePrices }[];
+  ticketTypes: {
+    visibility: "public" | "box_office_only";
+    priceCents?: number | null;
+    zonePrices?: ZonePrices;
+    dates?: readonly TicketTypeDate[] | null;
+  }[];
   /** The seating zones with seats in the performances' plans. */
   zones?: { key: string }[];
   hasDescription: boolean;
@@ -137,19 +261,15 @@ export type PublishInput = {
 };
 
 /** Blocking: publishing is refused. */
-export const PUBLISH_PROBLEMS = [
-  "no_performances",
-  "performance_without_places",
-  "seating_plan_not_ready",
-  "no_ticket_types",
-  "no_payment_method",
-] as const;
+export const PUBLISH_PROBLEMS = ["no_performances", "seating_plan_not_ready", "no_ticket_types", "no_payment_method"] as const;
 type PublishProblem = (typeof PUBLISH_PROBLEMS)[number];
 /** Worth a look, but the organization may have its reasons. */
 export const PUBLISH_WARNINGS = [
   "no_public_ticket_type",
   "zone_not_for_sale",
+  "performance_not_for_sale",
   "performance_in_past",
+  "performance_unlimited",
   "seating_plan_outdated",
   "no_description",
   "no_image",
@@ -172,12 +292,12 @@ export function checkPublish(input: PublishInput, now: Date): PublishCheck {
   const scheduled = input.performances.filter((p) => p.status === "scheduled");
 
   if (scheduled.length === 0) problems.push({ code: "no_performances" });
-  // Places: free seating, a seating plan, or both.
-  for (const p of scheduled)
-    if (!p.capacity && !p.seatingPlanId) problems.push({ code: "performance_without_places", performanceId: p.id });
   for (const p of scheduled)
     if (p.seatingPlanId && p.seatingPlanReady === false) problems.push({ code: "seating_plan_not_ready", performanceId: p.id });
   for (const p of scheduled) if (p.startsAt < now) warnings.push({ code: "performance_in_past", performanceId: p.id });
+  // No capacity and no plan sells without a limit: intended, or forgotten.
+  for (const p of scheduled)
+    if (p.capacity === null && !p.seatingPlanId) warnings.push({ code: "performance_unlimited", performanceId: p.id });
   // E.g. published again after editing the plan: the copy stays until the seats are renewed.
   for (const p of scheduled) if (p.seatingPlanOutdated) warnings.push({ code: "seating_plan_outdated", performanceId: p.id });
 
@@ -188,6 +308,9 @@ export function checkPublish(input: PublishInput, now: Date): PublishCheck {
   else {
     // Seats in a zone where every public ticket type is "not for sale" cannot be bought online.
     const publicTypes = input.ticketTypes.filter((t) => t.visibility === "public");
+    for (const p of scheduled)
+      if (!publicTypes.some((t) => soldOn({ dates: t.dates ?? null }, p.id)))
+        warnings.push({ code: "performance_not_for_sale", performanceId: p.id });
     for (const zone of input.zones ?? []) {
       const unavailable = (t: (typeof publicTypes)[number]) =>
         priceInZone({ priceCents: t.priceCents ?? null, zonePrices: t.zonePrices }, zone.key) === "unavailable";

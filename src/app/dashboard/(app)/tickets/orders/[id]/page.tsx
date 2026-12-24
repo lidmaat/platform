@@ -8,6 +8,7 @@ import { ExternalLinkIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { ROUTES } from "@/core/constants";
+import { passText } from "@/core/events";
 import { isUuid, resolveText } from "@/core/text";
 import { DEFAULT_LOCALE, isLocale } from "@/core/locale";
 import { can } from "@/core/security/permissions";
@@ -15,7 +16,16 @@ import { requireStaffPage } from "@/modules/auth/session";
 import { getOrderDetail } from "@/modules/orders";
 import { getLocaleSettings } from "@/modules/organization/request";
 import { StatusBadge } from "../order-list";
-import { CancelOrder, MailPreview, OrderNote, RecordRefund, ResendTickets, ResolveAttention, SettleRefund } from "./order-actions";
+import {
+  CancelOrder,
+  MailPreview,
+  OrderNote,
+  RecordRefund,
+  RenameTicket,
+  ResendTickets,
+  ResolveAttention,
+  SettleRefund,
+} from "./order-actions";
 
 // One order for the staff (design doc 05 §5): what was ordered, who by, how it was paid and what can be done with it.
 
@@ -29,9 +39,10 @@ export default async function OrderPage({ params }: PageProps<"/dashboard/ticket
   const { id } = await params;
   const order = isUuid(id) ? await getOrderDetail(id, { withBuyerPage: can(role, "orders.create") }) : null;
   if (!order) notFound();
-  const [t, tMap, format, localeName, { fallback, timeZone }] = await Promise.all([
+  const [t, tMap, tEntry, format, localeName, { fallback, timeZone }] = await Promise.all([
     getTranslations("orders.detail"),
     getTranslations("seatMap"),
+    getTranslations("public.entry"),
     getFormatter(),
     getLocale(),
     getLocaleSettings(),
@@ -56,7 +67,7 @@ export default async function OrderPage({ params }: PageProps<"/dashboard/ticket
     .map((tk) => ({
       id: tk.id,
       label: tk.seat ? seatName(tk.seat) : name(tk.ticketTypeName),
-      detail: tk.seat ? name(tk.ticketTypeName) : "",
+      detail: [tk.seat && name(tk.ticketTypeName), tk.attendeeName].filter(Boolean).join(" · "),
       priceCents: tk.priceCents,
     }));
   const paidLeftCents = order.payments.reduce((sum, p) => sum + (p.status === "paid" ? p.amountCents - p.refundedCents : 0), 0);
@@ -152,7 +163,9 @@ export default async function OrderPage({ params }: PageProps<"/dashboard/ticket
               <li key={l.id} className="flex justify-between gap-3 p-3">
                 <span>
                   {name(l.eventTitle)}
-                  <span className="block text-muted-foreground">{when(l.startsAt)}</span>
+                  <span className="block text-muted-foreground">
+                    {l.passDates ? passText(l.passDates, format, tEntry, timeZone) : when(l.startsAt)}
+                  </span>
                   <span className="block text-muted-foreground">
                     {l.seat ? seatName(l.seat) : `${l.quantity} ×`} · {name(l.ticketTypeName)}
                   </span>
@@ -178,9 +191,15 @@ export default async function OrderPage({ params }: PageProps<"/dashboard/ticket
                 <span>
                   {tk.seat ? seatName(tk.seat) : name(tk.ticketTypeName)}
                   {tk.seat && <span className="text-muted-foreground"> · {name(tk.ticketTypeName)}</span>}
+                  {tk.attendeeName && <span className="block">{tk.attendeeName}</span>}
                   {tk.checkedInAt && <span className="block text-muted-foreground">{t("checkedIn", { time: when(tk.checkedInAt) })}</span>}
                 </span>
-                <Badge variant={tk.status === "valid" ? "default" : "outline"}>{t(`ticketStatus.${tk.status}`)}</Badge>
+                <span className="flex items-center gap-2">
+                  {canEdit && tk.status === "valid" && (tk.asksName || tk.attendeeName) && (
+                    <RenameTicket id={tk.id} name={tk.attendeeName ?? `${order.buyer.firstName} ${order.buyer.lastName}`.trim()} />
+                  )}
+                  <Badge variant={tk.status === "valid" ? "default" : "outline"}>{t(`ticketStatus.${tk.status}`)}</Badge>
+                </span>
               </li>
             ))}
           </ul>
@@ -294,6 +313,6 @@ export default async function OrderPage({ params }: PageProps<"/dashboard/ticket
 }
 
 // The mails that can be about an order; another one shows by its own name.
-const ORDER_MAILS = ["orderConfirmed", "orderCancelled", "ticketsCancelled", "orderExpired"] as const;
+const ORDER_MAILS = ["orderConfirmed", "orderCancelled", "ticketsCancelled", "orderExpired", "subscriptionRenewal"] as const;
 type MailTemplate = (typeof ORDER_MAILS)[number];
 const MAIL_TEMPLATES: ReadonlySet<string> = new Set(ORDER_MAILS);

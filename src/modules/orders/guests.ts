@@ -10,7 +10,7 @@ import { event, order, orderLine, performance, seat, ticket, ticketType } from "
 import en from "@/i18n/messages/en.json";
 import nl from "@/i18n/messages/nl.json";
 import { getRegional } from "@/modules/organization";
-import { seatColumns, type SeatLabel, seatOf } from "./shared";
+import { checkedInAt, seatColumns, type SeatLabel, seatOf, ticketsFor } from "./shared";
 
 // Who comes to one date, a row per ticket (design doc 05 §7): for the CSV export and the name cards. Only the valid
 // tickets of confirmed orders, by the buyer's name and then by seat, as the list at the door.
@@ -23,6 +23,8 @@ export type Guest = {
   orderNumber: string;
   firstName: string;
   lastName: string;
+  /** The name on the ticket, when it is not in the buyer's name. */
+  attendeeName: string | null;
   email: string | null;
   phone: string | null;
   channel: OrderChannel;
@@ -54,6 +56,7 @@ export async function listGuests(performanceId: string): Promise<GuestList | nul
       orderNumber: order.number,
       firstName: order.buyerFirstName,
       lastName: order.buyerLastName,
+      attendeeName: ticket.attendeeName,
       email: order.buyerEmail,
       phone: order.buyerPhone,
       channel: order.channel,
@@ -61,14 +64,14 @@ export async function listGuests(performanceId: string): Promise<GuestList | nul
       ...seatColumns,
       lineCents: orderLine.totalCents,
       quantity: orderLine.quantity,
-      checkedInAt: ticket.firstCheckedInAt,
+      checkedInAt: checkedInAt(performanceId),
     })
     .from(ticket)
     .innerJoin(orderLine, eq(orderLine.id, ticket.orderLineId))
     .innerJoin(order, eq(order.id, orderLine.orderId))
     .innerJoin(ticketType, eq(ticketType.id, ticket.ticketTypeId))
     .leftJoin(seat, eq(seat.id, ticket.seatId))
-    .where(and(eq(ticket.performanceId, performanceId), eq(ticket.status, "valid"), eq(order.status, "confirmed")))
+    .where(and(await ticketsFor(db(), performanceId), eq(ticket.status, "valid"), eq(order.status, "confirmed")))
     .orderBy(asc(order.buyerLastName), asc(order.buyerFirstName), asc(order.number), asc(seat.sortOrder), asc(ticket.id));
   return {
     ...found,
@@ -78,6 +81,7 @@ export async function listGuests(performanceId: string): Promise<GuestList | nul
       orderNumber: r.orderNumber ?? "",
       firstName: r.firstName ?? "",
       lastName: r.lastName ?? "",
+      attendeeName: r.attendeeName,
       email: r.email,
       phone: r.phone,
       channel: r.channel,
@@ -104,6 +108,7 @@ export async function guestsCsv(performanceId: string, locale?: Locale): Promise
     t("order"),
     t("lastName"),
     t("firstName"),
+    t("attendeeName"),
     t("email"),
     t("phone"),
     t("ticketType"),
@@ -117,6 +122,7 @@ export async function guestsCsv(performanceId: string, locale?: Locale): Promise
     g.orderNumber,
     g.lastName,
     g.firstName,
+    g.attendeeName,
     g.email,
     g.phone,
     resolveText(g.ticketTypeName, lang, regional.defaultLocale),

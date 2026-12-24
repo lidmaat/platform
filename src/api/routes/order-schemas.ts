@@ -1,7 +1,7 @@
 import { z } from "@hono/zod-openapi";
 import { ORDER_CHANNELS, ORDER_STATUSES, TICKET_STATUSES } from "@/core/orders";
 import { PAYMENT_PROVIDERS, PAYMENT_STATUSES, REFUND_MODES, REFUND_STATUSES } from "@/core/payments";
-import { LocalizedTextSchema, orNull } from "../kit";
+import { LocalizedTextSchema, orNull, PassDatesSchema } from "../kit";
 
 export const SeatSchema = orNull(z.object({ groupKind: z.string(), groupLabel: z.string(), label: z.string() }));
 
@@ -47,6 +47,7 @@ export const OrderDetailSchema = z
         eventTitle: LocalizedTextSchema,
         eventSlug: z.string(),
         startsAt: z.iso.datetime(),
+        passDates: PassDatesSchema,
         ticketTypeName: LocalizedTextSchema,
         quantity: z.number().int(),
         seat: SeatSchema,
@@ -59,6 +60,8 @@ export const OrderDetailSchema = z
         id: z.uuid(),
         status: z.enum(TICKET_STATUSES),
         ticketTypeName: LocalizedTextSchema,
+        attendeeName: orNull(z.string()).openapi({ description: "Whose ticket it is; null = in the buyer's name." }),
+        asksName: z.boolean().openapi({ description: "The ticket type asks for a name per ticket." }),
         seat: SeatSchema,
         checkedInAt: orNull(z.iso.datetime()),
         priceCents: z.number().int().openapi({ description: "What the ticket cost: its share of its order line." }),

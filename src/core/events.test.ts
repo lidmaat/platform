@@ -2,10 +2,15 @@ import { describe, expect, it } from "vitest";
 import {
   canTransition,
   checkPublish,
+  entryWindow,
+  soldUntil,
+  isOver,
+  passOnSale,
   nearestPerformance,
   performanceSlug,
   performanceTimesError,
   priceInZone,
+  soldOn,
   ticketTypeProblem,
   type PublishInput,
 } from "./events";
@@ -119,15 +124,20 @@ describe("checkPublish", () => {
     expect(checkPublish({ ...paid, hasPaymentMethod: true }, now).problems).toEqual([]);
   });
 
-  it("blocks without performances, places or ticket types", () => {
+  it("blocks without performances or ticket types", () => {
     expect(checkPublish({ ...ready, performances: [], ticketTypes: [] }, now).problems).toEqual([
       { code: "no_performances" },
       { code: "no_ticket_types" },
     ]);
     const cancelledOnly = { ...ready, performances: [{ ...ready.performances[0]!, status: "cancelled" as const }] };
     expect(checkPublish(cancelledOnly, now).problems).toEqual([{ code: "no_performances" }]);
-    const noPlaces = { ...ready, performances: [{ ...ready.performances[0]!, capacity: null }] };
-    expect(checkPublish(noPlaces, now).problems).toEqual([{ code: "performance_without_places", performanceId: "p1" }]);
+  });
+
+  it("warns about unlimited places, but does not block", () => {
+    const unlimited = { ...ready, performances: [{ ...ready.performances[0]!, capacity: null }] };
+    const check = checkPublish(unlimited, now);
+    expect(check.problems).toEqual([]);
+    expect(check.warnings).toContainEqual({ code: "performance_unlimited", performanceId: "p1" });
   });
 
   it("counts a seating plan as places, once it has no errors", () => {
@@ -208,5 +218,83 @@ describe("canTransition", () => {
     expect(canTransition("draft", "closed")).toBe(false);
     expect(canTransition("archived", "published")).toBe(false);
     expect(canTransition("published", "published")).toBe(false);
+  });
+});
+
+describe("ticket types per date", () => {
+  const at = (iso: string) => new Date(iso);
+  const window = (startsAt: string, entryFrom: string | null, entryUntil: string | null) =>
+    entryWindow(at(startsAt), { entryFrom, entryUntil }, "Europe/Brussels");
+
+  it("sells on every date without a list, else only on the listed ones", () => {
+    const only = [{ performanceId: "p1", entryFrom: null, entryUntil: null }];
+    expect(soldOn({ dates: null }, "p2")).toBe(true);
+    expect(soldOn({ dates: only }, "p1")).toBe(true);
+    expect(soldOn({ dates: only }, "p2")).toBe(false);
+    expect(soldOn({ dates: [] }, "p1")).toBe(false);
+  });
+
+  it("sells online until the entry ends, or else until the start; never after the date is over", () => {
+    const sold = (entryUntil: string | null, endsAt: string | null) =>
+      soldUntil(
+        { dates: [{ performanceId: "p1", entryFrom: null, entryUntil }] },
+        { id: "p1", startsAt: at("2027-07-03T10:00:00Z"), endsAt: endsAt ? at(endsAt) : null },
+        "Europe/Brussels",
+      ).toISOString();
+    expect(sold(null, null)).toBe("2027-07-03T10:00:00.000Z");
+    expect(sold("17:00", null)).toBe("2027-07-03T15:00:00.000Z");
+    expect(sold("02:00", "2027-07-04T00:00:00Z")).toBe("2027-07-04T00:00:00.000Z");
+    expect(sold("02:00", null)).toBe("2027-07-03T16:00:00.000Z");
+  });
+
+  it("reads entry times on the clocks of the date's own day", () => {
+    expect(window("2027-07-03T10:00:00Z", "12:30", "18:00")).toEqual({
+      from: at("2027-07-03T10:30:00Z"),
+      until: at("2027-07-03T16:00:00Z"),
+    });
+    expect(window("2027-07-03T10:00:00Z", null, null)).toEqual({ from: null, until: null });
+  });
+
+  it("takes an end that is not after the start of the entry as after midnight", () => {
+    expect(window("2027-07-03T10:00:00Z", "18:00", "02:00").until).toEqual(at("2027-07-04T00:00:00Z"));
+    // Without a start of the entry: compared with the start of the date.
+    expect(window("2027-07-03T18:00:00Z", null, "01:00").until).toEqual(at("2027-07-03T23:00:00Z"));
+  });
+
+  it("warns about a date no public ticket type is sold on", () => {
+    const input: PublishInput = {
+      performances: ["p1", "p2"].map((id) => ({ id, status: "scheduled" as const, capacity: 10, startsAt: at("2027-07-03T10:00:00Z") })),
+      ticketTypes: [{ visibility: "public", dates: [{ performanceId: "p1", entryFrom: null, entryUntil: null }] }],
+      hasDescription: true,
+      hasImage: true,
+      hasSeason: true,
+      hasPaymentMethod: true,
+    };
+    expect(checkPublish(input, at("2027-01-01T00:00:00Z")).warnings).toEqual([{ code: "performance_not_for_sale", performanceId: "p2" }]);
+  });
+});
+
+describe("passes", () => {
+  const at = (day: number, time = "12:00") => new Date(`2027-07-0${day}T${time}:00Z`);
+  const date = (day: number, status: "scheduled" | "cancelled" = "scheduled") => ({ startsAt: at(day), endsAt: null, status });
+
+  it("are sold online until their first or their last date starts; a cancelled date does not count", () => {
+    const first = { passScan: "once", passSaleUntil: "first_date" } as const;
+    const last = { passScan: "once", passSaleUntil: "last_date" } as const;
+    const dates = [date(2), date(3), date(4)];
+    expect(passOnSale(first, dates, at(2, "11:59"))).toBe(true);
+    expect(passOnSale(first, dates, at(2))).toBe(false);
+    expect(passOnSale(first, [date(2, "cancelled"), date(3)], at(2))).toBe(true);
+    expect(passOnSale(last, dates, at(4, "11:59"))).toBe(true);
+    expect(passOnSale(last, dates, at(4))).toBe(false);
+    expect(passOnSale(first, [date(2, "cancelled")], at(1))).toBe(false);
+    // Any other ticket type follows its date.
+    expect(passOnSale({ passScan: null, passSaleUntil: "first_date" }, [], at(1))).toBe(true);
+  });
+
+  it("a date is over six hours after its start, or at its later end", () => {
+    expect(isOver(date(2), at(2, "18:00"))).toBe(false);
+    expect(isOver(date(2), at(2, "18:01"))).toBe(true);
+    expect(isOver({ ...date(2), endsAt: at(3, "01:00") }, at(3, "00:30"))).toBe(false);
   });
 });

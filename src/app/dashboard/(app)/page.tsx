@@ -125,7 +125,7 @@ async function TicketsOverview({ data, showMoney }: { data: TicketsDashboard; sh
                     </span>
                   </span>
                   <span className="text-sm text-muted-foreground tabular-nums">
-                    {t("dateCounts", { tickets: d.tickets, free: d.free })}
+                    {t("dateCounts", { tickets: d.tickets, free: d.free ?? t("unlimited") })}
                   </span>
                   <ChevronRightIcon className="size-4 text-muted-foreground" aria-hidden />
                 </Link>

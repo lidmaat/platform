@@ -66,12 +66,12 @@ describe("GET /performances/{id}/guests.csv", () => {
     expect(res.headers.get("content-type")).toBe("text/csv; charset=utf-8");
     expect(res.headers.get("content-disposition")).toMatch(/^attachment; filename=".+\.csv"$/);
     const lines = (await res.text()).replace(/^﻿/, "").trimEnd().split("\r\n");
-    expect(lines[0]).toBe("Bestelling;Achternaam;Voornaam;E-mail;Telefoon;Tarief;Rij/tafel;Plaats;Prijs;Kanaal;Binnen om");
-    expect(lines.slice(1).map((l) => l.split(";").slice(1, 9))).toEqual([
+    expect(lines[0]).toBe("Bestelling;Achternaam;Voornaam;Naam op ticket;E-mail;Telefoon;Tarief;Rij/tafel;Plaats;Prijs;Kanaal;Binnen om");
+    expect(lines.slice(1).map((l) => l.split(";").slice(1, 10))).toEqual([
       // A name that would be a formula starts with a quote; so does the phone number. A comma (the price) is quoted.
-      ["'=Janssens", "Jan", "", "'+32 470 00 00 00", "Volwassene", "A", "1", '"12,50"'],
-      ["'=Janssens", "Jan", "", "'+32 470 00 00 00", "Volwassene", "A", "2", '"12,50"'],
-      ["Willems", "Mia", "mia@example.com", "", "Volwassene", "A", "3", '"12,50"'],
+      ["'=Janssens", "Jan", "", "", "'+32 470 00 00 00", "Volwassene", "A", "1", '"12,50"'],
+      ["'=Janssens", "Jan", "", "", "'+32 470 00 00 00", "Volwassene", "A", "2", '"12,50"'],
+      ["Willems", "Mia", "", "mia@example.com", "", "Volwassene", "A", "3", '"12,50"'],
     ]);
   });
 

@@ -88,6 +88,12 @@ export const ERRORS = {
   performance_exists: [409, "The event already has a performance at this time."],
   performance_times: [400, "The end is before the start, or the doors open after it."],
   capacity_with_plan: [400, "Free places are not sold next to a seating plan: leave the capacity empty."],
+  ticket_type_dates_invalid: [400, "Choose dates of this event, each one once."],
+  ticket_type_date_sold: [409, "Tickets of this type are sold or in a basket for a date that would be removed."],
+  pass_dates_invalid: [400, "A pass needs at least two chosen dates, all without numbered seats."],
+  pass_sold: [409, "Tickets of this type are sold or in a basket: whether it is a pass, and a pass's dates, can no longer change."],
+  performance_in_pass: [409, "This date is part of a pass, which has no numbered seats: take it out of the pass first."],
+  capacity_required: [400, "Say how many places there are, or send null for unlimited: this change would leave the capacity empty."],
   description_invalid: [400, "The description is not a document, or uses an image that is not an event upload."],
   image_invalid: [400, "Not an upload with purpose image."],
   status_transition_invalid: [409, "This status change is not possible from the current status."],
@@ -98,6 +104,24 @@ export const ERRORS = {
   price_too_high: [400, "The price is too high."],
   min_above_max: [400, "The minimum per order is above the maximum."],
   zone_price_invalid: [400, "A zone price is not allowed: free ticket types can only be not for sale in a zone."],
+
+  // Subscriptions: one seat on a list of dates.
+  subscription_not_found: [404, "No such subscription."],
+  subscription_dates_invalid: [400, "Choose at least two dates, each one once, all with the same seating plan."],
+  subscription_period: [400, "The sales end before they start."],
+  subscription_has_orders: [
+    409,
+    "There are orders, baskets or renewals: the dates and the rates in use stay, and the subscription cannot be deleted or go back to draft.",
+  ],
+  subscription_not_ready: [409, "To publish, it needs a rate, and dates that are still to come of events that are published."],
+  subscription_not_on_sale: [409, "This subscription cannot be ordered now."],
+  performance_in_subscription: [409, "This date is part of a subscription: take it out of the subscription first."],
+  renewal_invalid: [
+    400,
+    "Choose another subscription in the same seating plan, and a last day that is still to come and before the first date. Once started, only the last day can change.",
+  ],
+  renewal_not_found: [404, "This renewal link does not work (anymore)."],
+  renewal_closed: [409, "The time to renew is over, or this link was used for an order already."],
 
   // Baskets and holding seats (design doc 02 §2.9). The seats a refusal is about are in `errors`, by seat key.
   no_seats_chosen: [400, "Choose at least one seat."],
@@ -123,6 +147,8 @@ export const ERRORS = {
   payment_provider_error: [502, "The payment provider did not accept the payment; try again in a moment."],
   webhook_invalid: [400, "The callback is not genuine or cannot be read."],
   order_not_cancellable: [409, "Only an order that waits for payment or is confirmed can be cancelled."],
+  attendee_names_required: [400, "A ticket type in this order needs a name for every ticket."],
+  ticket_not_renameable: [409, "The name on this ticket cannot be changed (anymore)."],
   ticket_not_cancellable: [409, "A chosen ticket is not a valid ticket of this order (or the order has no tickets yet)."],
   payment_not_found: [404, "No such payment on this order."],
   refund_too_high: [

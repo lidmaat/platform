@@ -9,6 +9,7 @@ import { closeMailTransport, registerEmailWorker } from "@/modules/mail/worker";
 import { logger } from "@/server/logger";
 import { heartbeat, watchWorker, WORKER_STALL_MS } from "@/server/worker-watch";
 import { EXPIRE_BATCH, expireCarts, pruneOldOrders, reconcileRefunds } from "@/modules/orders";
+import { releaseRenewals } from "@/modules/subscriptions";
 import { pruneWebhookEvents, reconcilePayments } from "@/modules/payments";
 import {
   AUDIT_CLEANUP_QUEUE,
@@ -68,6 +69,8 @@ export async function startWorker(): Promise<void> {
       if (batch < EXPIRE_BATCH) break;
     }
     if (ended > 0) logger.info({ ended }, "ended baskets whose time was over");
+    const released = await releaseRenewals();
+    if (released > 0) logger.info({ released }, "freed seats of subscriptions that were not renewed in time");
     // A finished run is the worker's heartbeat (src/server/worker-watch.ts).
     await heartbeat();
   });

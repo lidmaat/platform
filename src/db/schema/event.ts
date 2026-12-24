@@ -89,8 +89,7 @@ export const performance = pgTable(
     endsAt: timestamp("ends_at", { withTimezone: true }),
     doorsOpenAt: timestamp("doors_open_at", { withTimezone: true }),
     venueId: uuid("venue_id").references(() => venue.id),
-    // Free seating: how many places can be sold. NULL = none. With a seating plan: places on
-    // top of the seats (e.g. standing room).
+    // Free seating: how many places can be sold. NULL = unlimited, or none next to a seating plan.
     capacity: integer("capacity"),
     // Numbered seats: the plan chosen, and its frozen copy once the event is
     // published. The copy is what is sold; editing the plan afterwards does not change it.
@@ -146,6 +145,10 @@ export const performanceSeat = pgTable(
     // With the hold's end, so counting a date's seats by live status (every hold of a sale) reads only the index.
     index("performance_seat_status_idx").on(t.performanceId, t.status, t.holdExpiresAt),
     index("performance_seat_order_idx").on(t.orderId),
+    // Seats kept for a renewal (src/core/subscriptions.ts): the job that frees them looks every minute.
+    index("performance_seat_renewal_idx")
+      .on(t.blockReason)
+      .where(sql`${t.blockReason} like 'renewal:%'`),
     // Held or sold = someone's; a basket's hold ends at a time; nothing else has either.
     check("performance_seat_order", sql`(${t.status} in ('held', 'sold')) = (${t.orderId} is not null)`),
     check("performance_seat_hold", sql`(${t.status} = 'held') = (${t.holdExpiresAt} is not null)`),

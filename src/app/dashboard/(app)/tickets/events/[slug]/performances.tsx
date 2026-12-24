@@ -49,6 +49,7 @@ const errorFields = (ordered: Locale[]) => ({
   performance_places_sold: "plan",
   capacity_below_taken: "capacity",
   capacity_with_plan: "plan",
+  capacity_required: "capacity",
   startsAt: "time",
   doorsOpenAt: "doorsTime",
   endsAt: "endTime",
@@ -128,6 +129,7 @@ function PerformanceFields({
   const [venueId, setVenueId] = useState(() => initialChoice().venueId);
   const [planId, setPlanId] = useState(() => initialChoice().planId);
   const [capacity, setCapacity] = useState(() => initialChoice().capacity);
+  const [unlimited, setUnlimited] = useState(!!performance && performance.capacity === null && !performance.seatingPlanId);
   // Frozen when the event was published: the seats being sold come from that copy.
   const frozen = !!performance?.seatingPlanVersionId;
   const plans = venues.find((v) => v.id === venueId)?.plans ?? [];
@@ -241,13 +243,19 @@ function PerformanceFields({
                 type="number"
                 min={1}
                 max={100000}
-                value={capacity}
+                value={unlimited ? "" : capacity}
+                disabled={unlimited}
+                required
                 onChange={(e) => setCapacity(e.target.value)}
                 {...invalid("capacity")}
               />
             </Field>
-            <FieldDescription>{t("capacityHint")}</FieldDescription>
+            <label className="flex items-center gap-2 text-sm sm:pb-2">
+              <input type="checkbox" className="size-4" checked={unlimited} onChange={(e) => setUnlimited(e.target.checked)} />
+              {t("unlimitedPlaces")}
+            </label>
           </div>
+          <FieldDescription>{t("capacityHint")}</FieldDescription>
           {fieldError("capacity")}
         </>
       )}
@@ -304,7 +312,7 @@ export function PerformanceList({
   const seatCount = new Map(venues.flatMap((v) => v.plans.map((plan) => [plan.id, plan.seatCount] as const)));
   /** Seats of the plan (as it is now; once published the frozen copy is sold), or the free places without a plan. */
   const places = (p: Performance) =>
-    p.seatingPlanId ? t("planSeats", { count: seatCount.get(p.seatingPlanId) ?? 0 }) : (p.capacity ?? "–");
+    p.seatingPlanId ? t("planSeats", { count: seatCount.get(p.seatingPlanId) ?? 0 }) : (p.capacity ?? t("unlimited"));
   const fields = errorFields(orderLocales(fullContext));
 
   return (

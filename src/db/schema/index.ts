@@ -9,6 +9,7 @@ export * from "./payment";
 export * from "./season";
 export * from "./seating-plan";
 export * from "./staff";
+export * from "./subscription";
 export * from "./ticket-type";
 export * from "./venue";
 export * from "./sso";

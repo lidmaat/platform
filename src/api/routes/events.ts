@@ -62,7 +62,7 @@ const PerformanceSchema = z
       .number()
       .int()
       .nullable()
-      .openapi({ description: "Free seating places (with a seating plan: on top of its seats); null = none." }),
+      .openapi({ description: "Free seating places; null = unlimited, or none next to a seating plan." }),
     seatingPlanId: z.uuid().nullable().openapi({ description: "Seating plan of the venue (numbered seats); null = none." }),
     seatingPlanVersionId: z.uuid().nullable().openapi({
       description:
@@ -158,13 +158,10 @@ const performanceFields = {
   endsAt: instant.nullable(),
   doorsOpenAt: instant.nullable(),
   venueId: z.uuid().nullable(),
-  capacity: z
-    .number()
-    .int()
-    .min(1)
-    .max(100_000)
-    .nullable()
-    .openapi({ description: "Omit to take the venue's default capacity (none when the performance gets a seating plan)." }),
+  capacity: z.number().int().min(1).max(100_000).nullable().openapi({
+    description:
+      "`null` = unlimited places. Omit to take the venue's default capacity (unlimited when it has none; no free places with a seating plan).",
+  }),
   seatingPlanId: z
     .uuid()
     .nullable()
@@ -213,8 +210,10 @@ const WRITE_ERRORS = [
   "performance_exists",
   "seating_plan_frozen",
   "performance_places_sold",
+  "performance_in_pass",
   "capacity_below_taken",
   "capacity_with_plan",
+  "capacity_required",
   "seating_plan_not_ready",
 ] as const;
 

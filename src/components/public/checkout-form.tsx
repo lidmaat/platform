@@ -4,7 +4,16 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { type Cart, type CartSeat, CartTimer, useCountdown } from "@/components/public/cart-summary";
+import {
+  type Cart,
+  type CartPlace,
+  type CartSeat,
+  CartTimer,
+  checkoutOf,
+  seatsIn,
+  ticketCount,
+  useCountdown,
+} from "@/components/public/cart-summary";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldSet, FieldLegend } from "@/components/ui/field";
@@ -12,8 +21,9 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ROUTES } from "@/core/constants";
-import { priceInZone } from "@/core/events";
+import { entryText, passText, priceInZone } from "@/core/events";
 import { DEFAULT_LOCALE, isLocale, type Locale } from "@/core/locale";
+import { MAX_ATTENDEE_NAME_LENGTH } from "@/core/orders";
 import { resolveText } from "@/core/text";
 import { errorField, errorId, type ErrorFields, invalidProps, LEAVING, submitHandler, useProblemText, useSubmit } from "@/lib/forms";
 import { apiRequest } from "@/lib/api-client";
@@ -67,13 +77,16 @@ function clearDraft() {
 }
 
 export function CheckoutForm({
-  eventSlug,
+  slug,
+  subscription = false,
   ticketTypes,
   fallback,
   timeZone,
   links,
 }: {
-  eventSlug: string;
+  /** Of the event, or of the subscription. */
+  slug: string;
+  subscription?: boolean;
   ticketTypes: CheckoutTicketType[];
   fallback: Locale;
   timeZone: string;
@@ -84,6 +97,7 @@ export function CheckoutForm({
   const tCart = useTranslations("public.cart");
   const tMap = useTranslations("seatMap");
   const tCommon = useTranslations("common");
+  const tEntry = useTranslations("public.entry");
   const format = useFormatter();
   const localeName = useLocale();
   const locale = isLocale(localeName) ? localeName : DEFAULT_LOCALE;
@@ -129,34 +143,52 @@ export function CheckoutForm({
 
   // Time is up: the seats are gone, but the form stays as it is (it is kept in the tab, too).
   const over = useCallback(() => setExpired(true), []);
-  const mine = cart && [...cart.seats, ...cart.places].every((l) => l.eventSlug === eventSlug) ? cart : null;
-  // A basket holds one event: the buyer chose seats for another one (in another tab, or earlier).
-  const otherEvent = !mine ? (cart?.seats[0]?.eventSlug ?? cart?.places[0]?.eventSlug ?? null) : null;
-  const hasTickets = !!mine && mine.seats.length + mine.places.length > 0;
-  const left = useCountdown(hasTickets ? mine.expiresAt : null, over);
+  const isMine = subscription
+    ? cart?.subscription?.slug === slug
+    : !cart?.subscription && [...(cart?.seats ?? []), ...(cart?.places ?? [])].every((l) => l.eventSlug === slug);
+  const mine = cart && isMine ? cart : null;
+  const seats = seatsIn(mine);
+  // A basket holds one event or subscription: the buyer chose seats for another one (in another tab, or earlier).
+  const otherCheckout = mine ? null : checkoutOf(cart ?? null);
+  const page = subscription ? ROUTES.publicSubscription(slug) : ROUTES.publicEvent(slug);
+  const back = t(subscription ? "subscriptionBack" : "emptyBack");
+  const left = useCountdown(mine && ticketCount(mine) > 0 ? mine.expiresAt : null, over);
 
   const euros = (cents: number) => format.number(cents / 100, { style: "currency", currency: "EUR" });
-  const typeName = (id: string) => resolveText(ticketTypes.find((x) => x.id === id)?.name, locale, fallback);
+  /** Its name, with when it gives entry on the date of this seat. */
+  const typeName = (s: CartSeat, id: string) => {
+    const type = ticketTypes.find((x) => x.id === id);
+    const date = type?.dates?.find((d) => d.performanceSlug === s.performanceSlug);
+    return [resolveText(type?.name, locale, fallback), date && entryText(date, tEntry)].filter(Boolean).join(" · ");
+  };
   const seatKey = (s: CartSeat) => `${s.performanceSlug}/${s.seatKey}`;
   const seatName = (s: CartSeat) =>
     s.groupKind === "table" ? tMap("tableSeat", { seat: s.label }) : tMap("rowSeat", { row: s.groupLabel, seat: s.label });
+  const placeKey = (p: CartPlace) => `${p.performanceSlug}/${p.ticketTypeId}`;
+  const asksName = (typeId: string) => ticketTypes.some((x) => x.id === typeId && x.requiresAttendeeName);
   const typeOf = (s: CartSeat) => chosen[seatKey(s)] ?? s.ticketTypeId ?? ticketTypes[0]?.id ?? "";
-  /** The price of this seat with the chosen type; null when that type does not sell there. */
+  /** The price of this seat with the chosen type; null when that type does not sell there or on that date. */
   const priceOf = (s: CartSeat, typeId: string): number | null => {
     const type = ticketTypes.find((x) => x.id === typeId);
-    const price = type ? priceInZone(type, s.zoneKey) : "unavailable";
+    const sold = type && (!type.dates || type.dates.some((d) => d.performanceSlug === s.performanceSlug));
+    const price = sold ? priceInZone(type, s.zoneKey) : "unavailable";
     return price === "unavailable" ? null : (price ?? 0);
   };
   const total = useMemo(() => {
     if (!mine) return 0;
-    const seats = mine.seats.reduce((sum, s) => sum + (priceOf(s, typeOf(s)) ?? s.unitPriceCents), 0);
-    return seats + mine.places.reduce((sum, p) => sum + p.unitPriceCents * p.quantity, 0);
+    const seatTotal = seats.reduce((sum, s) => sum + (priceOf(s, typeOf(s)) ?? s.unitPriceCents), 0);
+    return seatTotal + mine.places.reduce((sum, p) => sum + p.unitPriceCents * p.quantity, 0);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the helpers only read `chosen`, `ticketTypes` and `mine`
   }, [mine, chosen, ticketTypes]);
 
   function onSubmit(form: FormData) {
     const text = (key: string) => String(form.get(key) ?? "").trim();
     if (!mine || expired) return;
+    const choiceOf = (s: CartSeat) => ({
+      seatKey: s.seatKey,
+      ticketTypeId: typeOf(s),
+      attendeeName: text(`name-${seatKey(s)}`) || undefined,
+    });
     setInvalid(null);
     if (text("email").toLowerCase() !== text("emailRepeat").toLowerCase()) {
       showAt("emailRepeat", t("emailMismatch"));
@@ -168,12 +200,17 @@ export function CheckoutForm({
           buyer: { firstName: text("firstName"), lastName: text("lastName"), email: text("email"), phone: text("phone") || null },
           locale,
           termsAccepted: true,
-          choices: mine.seats.map((s) => ({
-            eventSlug: s.eventSlug,
-            performanceSlug: s.performanceSlug,
-            seatKey: s.seatKey,
-            ticketTypeId: typeOf(s),
-          })),
+          ...(subscription
+            ? { subscriptionSeats: seats.map(choiceOf) }
+            : { choices: seats.map((s) => ({ eventSlug: s.eventSlug, performanceSlug: s.performanceSlug, ...choiceOf(s) })) }),
+          placeNames: mine.places
+            .filter((p) => asksName(p.ticketTypeId))
+            .map((p) => ({
+              eventSlug: p.eventSlug,
+              performanceSlug: p.performanceSlug,
+              ticketTypeId: p.ticketTypeId,
+              names: form.getAll(`name-${placeKey(p)}`).map((n) => String(n).trim()),
+            })),
           expectedTotalCents: total,
         },
       });
@@ -229,29 +266,29 @@ export function CheckoutForm({
       </div>
     );
   }
-  if (otherEvent) {
+  if (otherCheckout) {
     return (
       <div className="space-y-3">
         <h2 className="text-xl font-semibold">{t("otherEventTitle")}</h2>
         <p className="text-muted-foreground">{t("otherEventText")}</p>
         <div className="flex flex-wrap gap-2">
-          <Link href={ROUTES.publicCheckout(otherEvent)} className={buttonVariants()}>
+          <Link href={otherCheckout} className={buttonVariants()}>
             {t("otherEventGo")}
           </Link>
-          <Link href={ROUTES.publicEvent(eventSlug)} className={buttonVariants({ variant: "outline" })}>
-            {t("emptyBack")}
+          <Link href={page} className={buttonVariants({ variant: "outline" })}>
+            {back}
           </Link>
         </div>
       </div>
     );
   }
-  if (!mine || !hasTickets) {
+  if (!mine || ticketCount(mine) === 0) {
     return (
       <div className="space-y-3">
         <h2 className="text-xl font-semibold">{t("emptyTitle")}</h2>
         <p className="text-muted-foreground">{t("emptyText")}</p>
-        <Link href={ROUTES.publicEvent(eventSlug)} className={buttonVariants({ variant: "outline" })}>
-          {t("emptyBack")}
+        <Link href={page} className={buttonVariants({ variant: "outline" })}>
+          {back}
         </Link>
       </div>
     );
@@ -274,6 +311,35 @@ export function CheckoutForm({
     </a>
   );
   const when = (startsAt: string) => format.dateTime(new Date(startsAt), { dateStyle: "medium", timeStyle: "short", timeZone });
+  /** When a seat is for: its date, or all those of the subscription. */
+  const seatWhen = (s: CartSeat) =>
+    mine.subscription
+      ? tCart("subscriptionOf", { name: resolveText(mine.subscription.name, locale, fallback), count: mine.subscription.dates.length })
+      : when(s.startsAt);
+  // A field per ticket whose ticket type asks for a name.
+  const named = [
+    ...seats
+      .filter((s) => asksName(typeOf(s)))
+      .map((s) => ({ field: `name-${seatKey(s)}`, id: `name-${seatKey(s)}`, label: `${seatName(s)} · ${seatWhen(s)}` })),
+    ...mine.places
+      .filter((p) => asksName(p.ticketTypeId))
+      .flatMap((p) =>
+        Array.from({ length: p.quantity }, (_, i) => ({
+          field: `name-${placeKey(p)}`,
+          id: `name-${placeKey(p)}-${i}`,
+          label: [
+            `${resolveText(p.ticketTypeName, locale, fallback)}${p.quantity > 1 ? ` ${i + 1}` : ""}`,
+            p.passDates ? null : when(p.startsAt),
+          ]
+            .filter(Boolean)
+            .join(" · "),
+        })),
+      ),
+  ];
+  const fillMyName = (id: string) => {
+    const value = (field: string) => (document.getElementById(field) as HTMLInputElement).value.trim();
+    (document.getElementById(id) as HTMLInputElement).value = `${value("firstName")} ${value("lastName")}`.trim();
+  };
   return (
     <form
       onSubmit={submitHandler(onSubmit)}
@@ -293,6 +359,26 @@ export function CheckoutForm({
             {field("phone", { type: "tel", autoComplete: "tel", maxLength: 30 })}
           </FieldGroup>
         </FieldSet>
+
+        {named.length > 0 && (
+          <FieldSet>
+            <FieldLegend>{t("names")}</FieldLegend>
+            <FieldDescription>{t("namesHint")}</FieldDescription>
+            <FieldGroup>
+              {named.map((n, i) => (
+                <Field key={n.id}>
+                  <FieldLabel htmlFor={n.id}>{n.label}</FieldLabel>
+                  <Input id={n.id} name={n.field} required maxLength={MAX_ATTENDEE_NAME_LENGTH} autoComplete="off" />
+                  {i === 0 && (
+                    <Button type="button" variant="outline" size="sm" className="self-start" onClick={() => fillMyName(n.id)}>
+                      {t("myName")}
+                    </Button>
+                  )}
+                </Field>
+              ))}
+            </FieldGroup>
+          </FieldSet>
+        )}
 
         <div className="space-y-2 text-sm">
           <label className="flex items-start gap-2">
@@ -319,7 +405,7 @@ export function CheckoutForm({
           <Alert variant="destructive">
             <AlertDescription>
               {t("expiredText")}{" "}
-              <Link href={ROUTES.publicEvent(eventSlug)} className="font-medium underline">
+              <Link href={page} className="font-medium underline">
                 {t("chooseAgain")}
               </Link>
             </AlertDescription>
@@ -328,7 +414,7 @@ export function CheckoutForm({
           <CartTimer left={left} />
         )}
         <ul className="divide-y text-sm">
-          {mine.seats.map((s) => {
+          {seats.map((s) => {
             const options = ticketTypes.filter((x) => priceOf(s, x.id) !== null);
             const price = priceOf(s, typeOf(s)) ?? s.unitPriceCents;
             return (
@@ -336,7 +422,7 @@ export function CheckoutForm({
                 <div className="flex justify-between gap-2">
                   <span>
                     {seatName(s)}
-                    <span className="block text-sm text-muted-foreground">{when(s.startsAt)}</span>
+                    <span className="block text-sm text-muted-foreground">{seatWhen(s)}</span>
                   </span>
                   <span>{price === 0 ? t("free") : euros(price)}</span>
                 </div>
@@ -351,13 +437,13 @@ export function CheckoutForm({
                       const p = priceOf(s, x.id)!;
                       return (
                         <option key={x.id} value={x.id}>
-                          {typeName(x.id)} — {p === 0 ? t("free") : euros(p)}
+                          {typeName(s, x.id)} — {p === 0 ? t("free") : euros(p)}
                         </option>
                       );
                     })}
                   </NativeSelect>
                 ) : (
-                  <span className="block text-sm text-muted-foreground">{typeName(typeOf(s))}</span>
+                  <span className="block text-sm text-muted-foreground">{typeName(s, typeOf(s))}</span>
                 )}
               </li>
             );
@@ -366,7 +452,9 @@ export function CheckoutForm({
             <li key={`${p.performanceSlug}/${p.ticketTypeId}`} className="flex justify-between gap-2 py-2.5">
               <span>
                 {p.quantity} × {resolveText(p.ticketTypeName, locale, fallback)}
-                <span className="block text-sm text-muted-foreground">{when(p.startsAt)}</span>
+                <span className="block text-sm text-muted-foreground">
+                  {p.passDates ? passText(p.passDates, format, tEntry, timeZone) : when(p.startsAt)}
+                </span>
               </span>
               <span>{p.unitPriceCents === 0 ? t("free") : euros(p.unitPriceCents * p.quantity)}</span>
             </li>
@@ -390,8 +478,8 @@ export function CheckoutForm({
           <p role="status" className="sr-only">
             {pending ? t("submitting") : ""}
           </p>
-          <Link href={ROUTES.publicEvent(eventSlug)} className="block text-center text-sm underline">
-            {t("emptyBack")}
+          <Link href={page} className="block text-center text-sm underline">
+            {back}
           </Link>
         </div>
       </aside>
