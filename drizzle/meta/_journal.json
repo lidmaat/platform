@@ -330,6 +330,13 @@
       "when": 1798138247522,
       "tag": "0046_subscriptions",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1798141501255,
+      "tag": "0047_discounts",
+      "breakpoints": true
     }
   ]
 }

@@ -99,6 +99,8 @@ export const PUBLIC_LIMITS = {
   cartRead: { limit: 120, windowMs: MINUTE },
   cartWrite: { limit: 60, windowMs: MINUTE },
   checkout: { limit: 10, windowMs: MINUTE },
+  // Discount codes that do not exist, so nobody finds one by trying.
+  wrongDiscountCode: { limit: 20, windowMs: 10 * MINUTE },
   paymentStart: { limit: 20, windowMs: MINUTE },
   // Asking the provider again about an open payment (a missed webhook): once per page view is the norm.
   paymentRefresh: { limit: 20, windowMs: MINUTE },

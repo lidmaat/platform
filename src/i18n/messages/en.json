@@ -152,7 +152,8 @@
       "names": "Names on the tickets",
       "namesHint": "This organisation asks for a name per ticket. Fill in who comes with each ticket.",
       "myName": "Use my name",
-      "subscriptionBack": "Back to the subscription"
+      "subscriptionBack": "Back to the subscription",
+      "codeApplied": "We checked your discount code. Check the total and confirm again."
     },
     "order": {
       "metaTitle": "Your order",
@@ -215,6 +216,22 @@
         "ordering": "You already ordered with this link; that order is waiting for payment.",
         "renewed": "Your subscription is renewed. Your tickets are in your mailbox.",
         "over": "The time to renew is over. If your seats are still free, you can simply buy them."
+      }
+    },
+    "discount": {
+      "code": "Discount code",
+      "apply": "Apply",
+      "remove": "Clear",
+      "results": {
+        "applied": "The code is applied.",
+        "not_better": "This code counts, but you already get at least as much off.",
+        "not_found": "We do not know this code. Check that it is typed correctly.",
+        "not_yet": "This code does not count yet.",
+        "over": "This code has expired.",
+        "used_up": "This code has been used as often as it may.",
+        "other_tickets": "This code is not for these tickets.",
+        "min_tickets": "This code counts from {count, plural, one {# ticket} other {# tickets}} it is meant for.",
+        "min_dates": "This code counts when you come on at least {count, plural, one {# date} other {# different dates}}."
       }
     }
   },
@@ -337,7 +354,8 @@
     "tickets": "Tickets",
     "scan": "Scan",
     "kassa": "Box office",
-    "subscriptions": "Subscriptions"
+    "subscriptions": "Subscriptions",
+    "discounts": "Discounts"
   },
   "userMenu": {
     "account": "Account settings"
@@ -873,7 +891,8 @@
       "payment_provider": "Payments",
       "order": "Orders",
       "role": "Roles",
-      "subscription": "Subscriptions"
+      "subscription": "Subscriptions",
+      "discount": "Discounts"
     },
     "when": "When",
     "who": "Who",
@@ -968,6 +987,11 @@
         "delete": "deleted subscription {entity}",
         "renewal_start": "started or changed the renewal of subscription {entity}",
         "renewal_remind": "sent the renewal links of subscription {entity} again"
+      },
+      "discount": {
+        "create": "added discount {entity}",
+        "update": "changed discount {entity}",
+        "delete": "deleted discount {entity}"
       }
     },
     "fields": {
@@ -1031,7 +1055,19 @@
       "from": "Previous subscription",
       "until": "Renew until",
       "renewals": "Subscribers",
-      "mails": "Mails"
+      "mails": "Mails",
+      "code": "Code",
+      "active": "Active",
+      "percentage": "Percentage",
+      "amountPerTicketCents": "Amount per ticket",
+      "combinable": "Together with other discounts",
+      "onlyFor": "Only for",
+      "minTickets": "From number of tickets",
+      "minDates": "From number of dates",
+      "maxTicketsPerOrder": "Tickets per order at most",
+      "maxUses": "Orders at most",
+      "validFrom": "Valid from",
+      "validUntil": "Valid until"
     },
     "values": {
       "empty": "empty",
@@ -2027,7 +2063,11 @@
     "performance_in_subscription": "This date is part of a subscription. Take it out of the subscription first.",
     "renewal_invalid": "Choose another subscription with the same seating plan, and an end that is still to come and before the first date. Once started, only the end can change.",
     "renewal_not_found": "This renewal link does not work (anymore).",
-    "renewal_closed": "The time to renew is over, or this link was already used for an order."
+    "renewal_closed": "The time to renew is over, or this link was already used for an order.",
+    "discount_not_found": "This discount no longer exists. Reload the page.",
+    "discount_code_taken": "Another discount already has this code.",
+    "discount_target_not_found": "An event, subscription or ticket type the discount is for no longer exists. Reload the page.",
+    "discount_code_rejected": "This discount code does not count for your order (any more). Check the total and try again."
   },
   "ticketPdf": {
     "document": "Tickets for order {number}",
@@ -2210,7 +2250,8 @@
       "renameOf": "Change name: {name}",
       "renameTitle": "Change the name on the ticket",
       "renameBody": "The QR code stays the same. The buyer gets no mail; the order page and the PDF show the new name at once.",
-      "ticketName": "Name"
+      "ticketName": "Name",
+      "discount": "Discount: {name}"
     }
   },
   "failedMails": {
@@ -2260,7 +2301,8 @@
     "newSale": "New sale",
     "ticketNames": "Names on the tickets",
     "ticketNamesHint": "Not required. A name left empty means the ticket is in the buyer's name.",
-    "ticketNameOf": "Name for {ticket}"
+    "ticketNameOf": "Name for {ticket}",
+    "codeApplied": "The discount code was checked. Check the total and sell again."
   },
   "hall": {
     "pickHint": "Click a seat to see who sits there.",
@@ -2624,6 +2666,89 @@
       "previous": "{number} (previous)",
       "link": "Personal link",
       "openLink": "Open"
+    }
+  },
+  "discounts": {
+    "title": "Discounts",
+    "description": "Discounts that count by themselves or with a code, online and at the box office.",
+    "add": "Add discount",
+    "addDescription": "Choose how much, for which tickets and when it counts.",
+    "empty": "There are no discounts yet.",
+    "back": "All discounts",
+    "name": "Name",
+    "value": "Discount",
+    "conditions": "Conditions",
+    "uses": "Used",
+    "usesCount": "{count, plural, one {# order} other {# orders}} with this discount",
+    "statusLabel": "Status",
+    "status": {
+      "on": "Active",
+      "off": "Off",
+      "planned": "Planned",
+      "over": "Over",
+      "usedUp": "Used up"
+    },
+    "automatic": "By itself",
+    "perTicket": "{amount} per ticket",
+    "fromTickets": "from {count, plural, one {# ticket} other {# tickets}}",
+    "fromDates": "from {count, plural, one {# date} other {# dates}}",
+    "perOrder": "at most {count, plural, one {# ticket} other {# tickets}} per order",
+    "someTickets": "only chosen tickets",
+    "from": "from {date}",
+    "until": "until {date}",
+    "noConditions": "None",
+    "delete": "Delete",
+    "deleteTitle": "Delete {name}?",
+    "deleteDescription": "Placed orders keep their discount. To use it again later, switch it off instead.",
+    "form": {
+      "general": "Discount",
+      "name": "Name ({language})",
+      "optional": "optional",
+      "namePlaceholder": "e.g. Group discount",
+      "how": "How does the buyer get the discount?",
+      "automatic": "By itself, once the conditions are met",
+      "withCode": "With a code",
+      "code": "Code",
+      "codeHint": "3 to 30 letters, digits, - or _. Capitals do not matter.",
+      "codeInvalid": "Use 3 to 30 letters, digits, - or _.",
+      "value": "How much",
+      "kind": "Kind of discount",
+      "kinds": {
+        "percentage": "% of the price",
+        "amount": "euro per ticket"
+      },
+      "percentageInvalid": "Fill in a whole number from 1 to 100.",
+      "amountInvalid": "Fill in an amount, e.g. 3.00.",
+      "combinable": "May go together with other discounts",
+      "combinableHint": "On: adds up with the other discounts that have this on. Off: the buyer gets only this one or the others, whichever saves most.",
+      "active": "Active",
+      "activeHint": "Switch off to stop the discount. Placed orders do not change.",
+      "targets": "Counts for",
+      "targetsHint": "The conditions below count only these tickets.",
+      "scope": "Which tickets?",
+      "allTickets": "All tickets and subscriptions",
+      "onlySome": "Only what I tick",
+      "wholeEvent": "{name}: all tickets",
+      "wholeSubscription": "Subscription {name}: all rates",
+      "targetsRequired": "Tick at least one event, subscription or ticket type.",
+      "noChoices": "There are no events or subscriptions yet.",
+      "conditions": "Conditions",
+      "conditionsHint": "Empty = no condition.",
+      "noLimit": "None",
+      "minTickets": "From number of tickets",
+      "minTicketsHint": "Tickets in one order.",
+      "minDates": "From number of dates",
+      "minDatesHint": "Different performances in one order. A pass or subscription counts all of its dates.",
+      "validFrom": "Valid from",
+      "validUntil": "Valid until",
+      "periodInvalid": "The end is before the start.",
+      "limits": "How often",
+      "maxTicketsPerOrder": "Tickets per order at most",
+      "maxTicketsPerOrderHint": "This many tickets get the discount, the dearest first. The others cost the normal price.",
+      "maxUses": "Orders at most",
+      "maxUsesHint": "An order counts once. When one runs out or is cancelled, its use comes back.",
+      "create": "Add discount",
+      "saved": "Saved."
     }
   }
 }

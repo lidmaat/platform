@@ -247,8 +247,8 @@ describe("an order for a subscription", () => {
     expect(placed).toMatchObject({ status: "pending_payment", totalCents: 15000 });
     const view = (await findOrder(token))!;
     expect(view.lines).toMatchObject([
-      { eventTitle: { nl: "Seizoen" }, totalCents: 10000, passDates: [{}, {}, {}], subscriptionSlug: sub.slug },
-      { totalCents: 5000, seat: { label: "2" } },
+      { eventTitle: { nl: "Seizoen" }, priceCents: 10000, passDates: [{}, {}, {}], subscriptionSlug: sub.slug },
+      { priceCents: 5000, seat: { label: "2" } },
     ]);
 
     // Not paid in time: everything is free again, and the mail leads back to the subscription.

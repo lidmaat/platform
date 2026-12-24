@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  BadgePercentIcon,
   ChevronsUpDownIcon,
   DramaIcon,
   LanguagesIcon,
@@ -78,6 +79,7 @@ const SECTIONS: { label?: keyof Messages["dashboardNav"]; items: NavItem[] }[] =
     items: [
       { href: ROUTES.events, label: "events", icon: DramaIcon, permission: "orders.view" },
       { href: ROUTES.subscriptions, label: "subscriptions", icon: ArmchairIcon, permission: "orders.view" },
+      { href: ROUTES.discounts, label: "discounts", icon: BadgePercentIcon, permission: "events.manage" },
       { href: ROUTES.orders, label: "orders", icon: TicketIcon, permission: "orders.view" },
       { href: ROUTES.kassa, label: "kassa", icon: BanknoteIcon, permission: "orders.create" },
       { href: ROUTES.scan, label: "scan", icon: QrCodeIcon, permission: "tickets.scan" },

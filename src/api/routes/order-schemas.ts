@@ -1,9 +1,31 @@
 import { z } from "@hono/zod-openapi";
 import { ORDER_CHANNELS, ORDER_STATUSES, TICKET_STATUSES } from "@/core/orders";
 import { PAYMENT_PROVIDERS, PAYMENT_STATUSES, REFUND_MODES, REFUND_STATUSES } from "@/core/payments";
-import { LocalizedTextSchema, orNull, PassDatesSchema } from "../kit";
+import { type OrderPrice } from "@/modules/orders";
+import { GivenDiscountsSchema, LocalizedTextSchema, orNull, PassDatesSchema } from "../kit";
 
 export const SeatSchema = orNull(z.object({ groupKind: z.string(), groupLabel: z.string(), label: z.string() }));
+
+/** What tickets cost before they are ordered or sold. */
+export const OrderPriceSchema = z
+  .object({
+    subtotalCents: z.number().int(),
+    discounts: GivenDiscountsSchema,
+    totalCents: z.number().int(),
+    code: orNull(z.string()).openapi({
+      description:
+        "What became of the code: `applied`, `not_better` (other discounts take off as much or more), or why it does not count: " +
+        "`not_found`, `not_yet`, `over`, `used_up`, `other_tickets`, `min_tickets:N`, `min_dates:N`. Null without a code.",
+    }),
+  })
+  .openapi("OrderPrice");
+
+export const priceView = (p: OrderPrice): z.infer<typeof OrderPriceSchema> => ({
+  subtotalCents: p.subtotalCents,
+  discounts: p.discounts.map(({ name, code, amountCents }) => ({ name, code, amountCents })),
+  totalCents: p.totalCents,
+  code: p.code,
+});
 
 export const OrderRowSchema = z
   .object({
@@ -31,6 +53,7 @@ export const OrderDetailSchema = z
     channel: z.enum(ORDER_CHANNELS),
     locale: z.string(),
     buyer: z.object({ firstName: z.string(), lastName: z.string(), email: z.string(), phone: orNull(z.string()) }),
+    discounts: GivenDiscountsSchema,
     totalCents: z.number().int(),
     createdAt: z.iso.datetime(),
     confirmedAt: orNull(z.iso.datetime()),
@@ -52,6 +75,7 @@ export const OrderDetailSchema = z
         quantity: z.number().int(),
         seat: SeatSchema,
         unitPriceCents: z.number().int(),
+        discountCents: z.number().int().openapi({ description: "Its part of `discounts`; already off `totalCents`." }),
         totalCents: z.number().int(),
       }),
     ),

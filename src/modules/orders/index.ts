@@ -4,7 +4,8 @@ export { getCart, hasOpenCart, type Cart } from "./cart";
 export { holdSubscription } from "./subscriptions";
 export { setPlaces } from "./places";
 export { TOKEN_PATTERN } from "@/core/orders";
-export { checkout, type CheckoutInput } from "./checkout";
+export { checkout, type CheckoutInput, quoteCheckout } from "./checkout";
+export { type OrderPrice } from "./discounts";
 export { findOrder } from "./view";
 export { renameOwnTicket, renameTicket } from "./ticket-names";
 export { pruneOldOrders } from "./retention";
@@ -20,6 +21,7 @@ export {
   BOX_OFFICE_PAYMENTS,
   boxOfficeTicketTypes,
   findBoxOfficePerformance,
+  quoteBoxOffice,
   sellAtBoxOffice,
   sellSubscription,
   type BoxOfficeInput,

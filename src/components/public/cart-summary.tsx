@@ -4,6 +4,7 @@ import { XIcon } from "lucide-react";
 import Link from "next/link";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { type MouseEvent, type RefObject, useCallback, useEffect, useRef, useState } from "react";
+import { DiscountLines } from "@/components/common/order-price";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { ROUTES } from "@/core/constants";
@@ -260,6 +261,7 @@ export function CartSummary({
       </ul>
       {/* At the bottom of the panel when the panel is taller than the basket. */}
       <div className="mt-auto space-y-3">
+        <DiscountLines discounts={cart?.discounts ?? []} fallback={fallback} />
         <p className="flex justify-between border-t pt-3 font-semibold">
           <span>{t("total")}</span>
           <span>{euros(cart?.totalCents ?? 0)}</span>

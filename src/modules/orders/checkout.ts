@@ -2,17 +2,19 @@ import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { DomainError } from "@/core/errors";
 import { passOnSale, priceInZone, soldOn, soldUntil } from "@/core/events";
 import { LOCALES, type Locale } from "@/core/locale";
-import { orderNumber } from "@/core/orders";
+import { holdExpired, orderNumber } from "@/core/orders";
+import { splitOverDates } from "@/core/subscriptions";
 import { resolveText, type LocalizedText } from "@/core/text";
-import { db, one, type Tx } from "@/db";
+import { db, one, type Reader, type Tx } from "@/db";
 import { order, orderLine, organization, performance, sequenceCounter, seat } from "@/db/schema";
 import { PERFORMANCE_LOCK } from "@/modules/events/locks";
 import { datesOfLines, passDatesOfTypes } from "@/modules/events/places";
-import { listTicketTypes } from "@/modules/events/ticket-types";
-import { seal } from "@/server/seal";
+import { listTicketTypes, subscriptionRates } from "@/modules/events/ticket-types";
+import { hashToken, seal } from "@/server/seal";
 import { ticketsOfTypeAtPerformance, sellablePerformance } from "./holds";
 import { cartSubscriptionId, openCart } from "./cart";
 import { confirmOrder } from "./confirm";
+import { type OrderPrice, priceOrder, refuseBadCode, refuseOtherTotal, saveDiscounts } from "./discounts";
 import { ORDER_TOKEN_PURPOSE } from "./shared";
 import { priceSubscription, type SubscriptionChoice } from "./subscriptions";
 
@@ -33,7 +35,9 @@ export type CheckoutInput = {
   placeNames?: readonly { performanceId: string; ticketTypeId: string; names: readonly string[] }[];
   /** A subscription in the basket: the rate and the name per seat, for all its dates. */
   subscriptionSeats?: readonly SubscriptionChoice[];
-  /** The total the buyer saw. When today's prices add up to something else: `price_changed`, nothing placed. */
+  /** The discount code the buyer typed. One that does not count: `discount_code_rejected`, nothing placed. */
+  discountCode?: string | null;
+  /** The total the buyer saw, discounts included. When today's prices add up to something else: `price_changed`, nothing placed. */
   expectedTotalCents?: number;
 };
 
@@ -69,8 +73,8 @@ async function sellableOnOne(tx: Tx, ids: readonly string[], now: Date) {
 
 type Lines = Awaited<ReturnType<typeof linesOf>>;
 
-const linesOf = (tx: Tx, orderId: string) =>
-  tx
+const linesOf = (q: Reader, orderId: string) =>
+  q
     .select({
       line: orderLine,
       seatKey: seat.seatKey,
@@ -84,13 +88,6 @@ const linesOf = (tx: Tx, orderId: string) =>
     .leftJoin(seat, eq(seat.id, orderLine.seatId))
     .where(and(eq(orderLine.orderId, orderId), eq(orderLine.kind, "ticket")))
     .orderBy(asc(orderLine.createdAt), asc(orderLine.id));
-
-/** A price may have changed since the buyer looked: they confirm the new total, it is never charged silently. */
-function refuseOtherTotal(input: CheckoutInput, priced: readonly { unit: number; line: { quantity: number } }[]) {
-  const total = priced.reduce((sum, p) => sum + p.unit * p.line.quantity, 0);
-  if (input.expectedTotalCents !== undefined && input.expectedTotalCents !== total)
-    throw new DomainError("price_changed", [{ path: "totalCents", message: String(total) }]);
-}
 
 /** The lines of a basket with tickets of one event: each with its ticket type, names and today's price. */
 async function priceTickets(tx: Tx, cartId: string, lines: Lines, input: CheckoutInput, timeZone: string, now: Date) {
@@ -143,8 +140,6 @@ async function priceTickets(tx: Tx, cartId: string, lines: Lines, input: Checkou
     return { ...l, type, names, unit: price ?? 0 };
   });
 
-  refuseOtherTotal(input, priced);
-
   // Limits of a ticket type: per order (here) and per performance (over everyone's baskets and orders).
   const perType = Map.groupBy(priced, (p) => p.type.id);
   for (const [typeId, group] of perType) {
@@ -183,6 +178,40 @@ async function priceTickets(tx: Tx, cartId: string, lines: Lines, input: Checkou
   return { title: theEvent.title, priced };
 }
 
+/**
+ * What the basket costs with these ticket types and this code, before it is ordered. Only shows the price: nothing is
+ * checked but that the types sell there, and nothing is kept for the buyer.
+ */
+export async function quoteCheckout(
+  input: Pick<CheckoutInput, "token" | "choices" | "subscriptionSeats" | "discountCode">,
+  now = new Date(),
+): Promise<OrderPrice> {
+  const q = db();
+  const [cart] = await q
+    .select()
+    .from(order)
+    .where(and(eq(order.accessTokenHash, hashToken(input.token)), eq(order.status, "cart")));
+  if (!cart || holdExpired(cart.expiresAt, now)) throw new DomainError("cart_not_found");
+  const lines = await linesOf(q, cart.id);
+  if (lines.length === 0) throw new DomainError("cart_empty");
+  const subscriptionId = await cartSubscriptionId(q, cart.id);
+  const types = subscriptionId ? await subscriptionRates(subscriptionId, q) : await listTicketTypes(lines[0]!.eventId, q);
+  const dates = subscriptionId ? Map.groupBy(lines, (l) => l.seatKey) : null;
+  const priced = lines.map((l) => {
+    const choice = dates
+      ? input.subscriptionSeats?.find((c) => c.seatKey === l.seatKey)
+      : input.choices.find((c) => c.performanceId === l.line.performanceId && c.seatKey === l.seatKey);
+    const type = types.find((t) => t.id === (choice?.ticketTypeId ?? l.line.ticketTypeId));
+    const price = type?.visibility === "public" ? priceInZone(type, l.zoneKey) : "unavailable";
+    if (!type || price === "unavailable")
+      throw new DomainError("ticket_type_not_available", [{ path: l.seatKey ?? type?.id ?? "", message: "not_for_sale" }]);
+    const own = dates?.get(l.seatKey);
+    const unit = own ? splitOverDates(price ?? 0, own.length)[own.indexOf(l)]! : (price ?? 0);
+    return { performanceId: l.line.performanceId!, ticketTypeId: type.id, seatKey: l.seatKey, unit, quantity: l.line.quantity };
+  });
+  return priceOrder(q, priced, input.discountCode, now);
+}
+
 export async function checkout(input: CheckoutInput, now = new Date()): Promise<PlacedOrder> {
   return db().transaction(async (tx) => {
     const cart = await openCart(tx, input.token, now);
@@ -198,20 +227,35 @@ export async function checkout(input: CheckoutInput, now = new Date()): Promise<
     const { title, priced } = subscriptionId
       ? await priceSubscription(tx, cart.id, subscriptionId, lines, input.subscriptionSeats ?? [], now)
       : await priceTickets(tx, cart.id, lines, input, timeZone, now);
-    if (subscriptionId) refuseOtherTotal(input, priced);
+
+    // After every other lock: discounts with a maximum are counted one order at a time.
+    const price = await priceOrder(
+      tx,
+      priced.map((p) => ({
+        performanceId: p.line.performanceId!,
+        ticketTypeId: p.type.id,
+        seatKey: p.seatKey,
+        unit: p.unit,
+        quantity: p.line.quantity,
+      })),
+      input.discountCode,
+      now,
+      true,
+    );
+    refuseBadCode(price);
+    refuseOtherTotal(input.expectedTotalCents, price);
 
     // The lines, with their snapshots.
     const vatRate = org?.vatLiable ? String(org.settings.defaultVatRate ?? 6) : null;
-    let total = 0;
-    for (const p of priced) {
-      const lineTotal = p.unit * p.line.quantity;
-      total += lineTotal;
+    const total = price.totalCents;
+    for (const [i, p] of priced.entries()) {
       await tx
         .update(orderLine)
         .set({
           ticketTypeId: p.type.id,
           unitPriceCents: p.unit,
-          totalCents: lineTotal,
+          discountCents: price.perLine[i]!,
+          totalCents: p.unit * p.line.quantity - price.perLine[i]!,
           vatRate,
           description: describe(title, p.type.name, fallback),
           attendeeNames: p.names,
@@ -233,7 +277,8 @@ export async function checkout(input: CheckoutInput, now = new Date()): Promise<
           buyerEmail: input.buyer.email,
           buyerPhone: input.buyer.phone,
           locale: input.locale,
-          subtotalCents: total,
+          subtotalCents: price.subtotalCents,
+          discountCents: price.subtotalCents - total,
           totalCents: total,
           termsAcceptedAt: now,
           accessTokenSealed: seal(input.token, ORDER_TOKEN_PURPOSE),
@@ -241,6 +286,8 @@ export async function checkout(input: CheckoutInput, now = new Date()): Promise<
         .where(eq(order.id, cart.id))
         .returning(),
     );
+
+    await saveDiscounts(tx, placed.id, price);
 
     // Nothing to pay: confirmed on the spot (the same step a payment takes later).
     if (free) await confirmOrder(tx, placed.id, now);

@@ -66,6 +66,10 @@ export const ROUTES = {
   subscriptionNew: "/dashboard/tickets/subscriptions/new",
   subscription: (slug: string) => `/dashboard/tickets/subscriptions/${slug}`,
   subscriptionSell: (slug: string) => `/dashboard/tickets/subscriptions/${slug}/sell`,
+  // Discounts, by themselves or with a code.
+  discounts: "/dashboard/tickets/discounts",
+  discountNew: "/dashboard/tickets/discounts/new",
+  discount: (id: string) => `/dashboard/tickets/discounts/${id}`,
   venue: (id: string) => `/dashboard/tickets/venues/${id}`,
   seatingPlan: (id: string) => `/dashboard/tickets/seating-plans/${id}`,
   seatingPlanEdit: (id: string) => `/dashboard/tickets/seating-plans/${id}/edit`,

@@ -5,6 +5,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
+import { DiscountCodeField, DiscountLines, useOrderPrice } from "@/components/common/order-price";
 import { SeatMap } from "@/components/seating/seat-map";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -91,12 +92,20 @@ export function BoxOfficeSale({
     if (!s) return key;
     return s.groupKind === "table" ? tMap("tableSeat", { seat: s.label }) : tMap("rowSeat", { row: s.groupLabel, seat: s.label });
   };
-  const total =
+  const fullPrice =
     [...picked].reduce((sum, [key, typeId]) => sum + priceOf(typeId, seatInfo.get(key)?.zone ?? null), 0) +
     Object.entries(places).reduce((sum, [typeId, n]) => sum + priceOf(typeId, null) * n, 0);
+  const count = picked.size + Object.values(places).reduce((sum, n) => sum + n, 0);
+  const chosen = {
+    seats: [...picked].map(([seatKey, ticketTypeId]) => ({ seatKey, ticketTypeId })),
+    places: Object.entries(places).map(([ticketTypeId, quantity]) => ({ ticketTypeId, quantity })),
+  };
+  const discount = useOrderPrice(count > 0 ? { performanceId, subscriptionId, ...chosen } : null, null, (body) =>
+    apiRequest("POST", "/box-office/price", { body }),
+  );
+  const total = count > 0 ? (discount.price?.totalCents ?? fullPrice) : 0;
   // A name is only needed to write to someone or to let them pay later; cash at the door can do without.
   const needsName = email.trim() !== "" || (payment === "online" && total > 0);
-  const count = picked.size + Object.values(places).reduce((sum, n) => sum + n, 0);
 
   /** A name per ticket, for the ticket types that ask for it. */
   const nameFields = [
@@ -126,6 +135,11 @@ export function BoxOfficeSale({
   }
 
   async function submit(form: FormData, allowSingles: boolean) {
+    if (discount.unapplied) {
+      discount.apply();
+      setError(t("codeApplied"));
+      return;
+    }
     setPending(true);
     setError(null);
     const text = (name: string) => String(form.get(name) ?? "").trim();
@@ -134,6 +148,8 @@ export function BoxOfficeSale({
       buyer: { firstName: text("firstName"), lastName: text("lastName"), email: text("email") || null, phone: text("phone") || null },
       locale: (text("locale") || locale) as Locale,
       payment: total > 0 ? payment : ("cash" as const),
+      discountCode: discount.code,
+      expectedTotalCents: total,
     };
     const forPerformance = () => ({
       ...sale,
@@ -155,6 +171,7 @@ export function BoxOfficeSale({
       const problem: Problem = result.problem;
       if (problem.code === "single_seat") setSingles(true);
       else setError(problemText(problem));
+      if (problem.code === "price_changed" || problem.code === "discount_code_rejected") discount.refresh();
       // Someone else was faster: show the plan as it is now, without the seats that went (the map no longer lets go of them).
       if (problem.code === "seat_taken") {
         const gone = new Set(problem.errors?.map((e) => e.path));
@@ -174,6 +191,7 @@ export function BoxOfficeSale({
     setPlaces({});
     setPayment("cash");
     setEmail("");
+    discount.clear();
     setRound((n) => n + 1);
   }
 
@@ -365,6 +383,8 @@ export function BoxOfficeSale({
           </fieldset>
         )}
 
+        <DiscountCodeField state={discount} />
+        <DiscountLines discounts={count > 0 ? (discount.price?.discounts ?? []) : []} fallback={fallback} />
         <div className="flex items-center justify-between border-t pt-4 font-semibold">
           <span>{t("total", { count })}</span>
           <span className="tabular-nums">{euros(total)}</span>
@@ -394,7 +414,7 @@ export function BoxOfficeSale({
             </AlertDescription>
           </Alert>
         ) : (
-          <Button type="submit" className="w-full" disabled={pending || count === 0} aria-busy={pending}>
+          <Button type="submit" className="w-full" disabled={pending || count === 0 || discount.pending} aria-busy={pending}>
             {total === 0
               ? t("sellFree")
               : payment === "cash"

@@ -5,19 +5,22 @@ import { type EntryTimes, entryTimesOf, type PassDate, priceInZone, type SeatSta
 import { type Locale } from "@/core/locale";
 import { type LocalizedText } from "@/core/text";
 import { holdDeadline, seatFree } from "@/core/orders";
+import { splitOverDates } from "@/core/subscriptions";
 import { db, one, type Tx } from "@/db";
 import { event, order, orderLine, organization, payment, performance, performanceSeat, seat, venue } from "@/db/schema";
 import { recordChange } from "@/modules/audit";
 import { announcePlaces, announceSeatChanges } from "@/modules/events/live-seats";
 import { PERFORMANCE_LOCK } from "@/modules/events/locks";
 import { datesOfLines, passDatesOfTypes, placesTaken, shownPassDates } from "@/modules/events/places";
-import { listTicketTypes, type TicketType, ticketTypesForSale } from "@/modules/events/ticket-types";
+import { listTicketTypes, subscriptionRates, type TicketType, ticketTypesForSale } from "@/modules/events/ticket-types";
+import { datesToSell, subscriptionDates } from "@/modules/subscriptions/read";
 import { seal, hashToken, newToken } from "@/server/seal";
 import { describe, nextOrderNumber } from "./checkout";
 import { confirmOrder } from "./confirm";
 import { dropHeldLines, refuseSingleSeats, singleSeatRuleOf, ticketsOfTypeAtPerformance } from "./holds";
 import { seatHoldMinutes } from "./cart";
 import { placesLeft } from "./places";
+import { type OrderPrice, priceOrder, refuseBadCode, refuseOtherTotal, saveDiscounts } from "./discounts";
 import { liveAround, ORDER_TOKEN_PURPOSE } from "./shared";
 import { subscriptionForBoxOffice } from "./subscriptions";
 
@@ -44,6 +47,9 @@ export type BoxOfficeInput = {
   locale: Locale;
   /** How the buyer pays; not used when there is nothing to pay. */
   payment: BoxOfficePayment;
+  discountCode?: string | null;
+  /** The total on the screen at the desk: another one is not sold (`price_changed`). */
+  expectedTotalCents?: number;
   /** Staff saw the warning about single seats and chose anyway. */
   allowSingles?: boolean;
 };
@@ -181,7 +187,7 @@ export async function sellAtBoxOffice(input: BoxOfficeInput, actor: Actor, now =
       tx,
       input,
       found.event.title,
-      lines.map(({ seat: s, ...l }) => ({ ...l, performanceId, seatId: s?.seatId ?? null })),
+      lines.map(({ seat: s, ...l }) => ({ ...l, performanceId, seatId: s?.seatId ?? null, seatKey: s?.key ?? null })),
       async (orderId, expiresAt) => {
         if (seats.length === 0) return;
         // A seat of a basket whose time is over leaves that basket (as in holdSeats).
@@ -208,9 +214,13 @@ export async function sellAtBoxOffice(input: BoxOfficeInput, actor: Actor, now =
   });
 }
 
+/** What every sale at the desk has. */
+type DeskInput = Pick<BoxOfficeInput, "buyer" | "locale" | "payment" | "discountCode" | "expectedTotalCents">;
+
 type SoldLine = {
   performanceId: string;
   seatId: string | null;
+  seatKey: string | null;
   type: TicketType;
   unit: number;
   quantity: number;
@@ -220,7 +230,7 @@ type SoldLine = {
 /** Makes the order of a sale at the desk: `holdFor` gives it its seats; paid in cash (or free) it is confirmed on the spot. */
 async function placeOrder(
   tx: Tx,
-  input: Pick<BoxOfficeInput, "buyer" | "locale" | "payment">,
+  input: DeskInput,
   title: LocalizedText,
   lines: readonly SoldLine[],
   holdFor: (orderId: string, expiresAt: Date) => Promise<void>,
@@ -230,7 +240,16 @@ async function placeOrder(
   const [org] = await tx.select().from(organization).limit(1);
   const fallback = org?.defaultLocale ?? "nl";
   const vatRate = org?.vatLiable ? String(org.settings.defaultVatRate ?? 6) : null;
-  const total = lines.reduce((sum, l) => sum + l.unit * l.quantity, 0);
+  const price = await priceOrder(
+    tx,
+    lines.map((l) => ({ ...l, ticketTypeId: l.type.id })),
+    input.discountCode,
+    now,
+    true,
+  );
+  refuseBadCode(price);
+  refuseOtherTotal(input.expectedTotalCents, price);
+  const total = price.totalCents;
   const token = newToken();
   const expiresAt = holdDeadline(now, await seatHoldMinutes(tx));
   const created = one(
@@ -245,7 +264,8 @@ async function placeOrder(
         buyerEmail: input.buyer.email,
         buyerPhone: input.buyer.phone,
         locale: input.locale,
-        subtotalCents: total,
+        subtotalCents: price.subtotalCents,
+        discountCents: price.subtotalCents - total,
         totalCents: total,
         accessTokenHash: hashToken(token),
         accessTokenSealed: seal(token, ORDER_TOKEN_PURPOSE),
@@ -253,15 +273,17 @@ async function placeOrder(
       })
       .returning(),
   );
+  await saveDiscounts(tx, created.id, price);
   await tx.insert(orderLine).values(
-    lines.map((l) => ({
+    lines.map((l, i) => ({
       orderId: created.id,
       performanceId: l.performanceId,
       ticketTypeId: l.type.id,
       seatId: l.seatId,
       quantity: l.quantity,
       unitPriceCents: l.unit,
-      totalCents: l.unit * l.quantity,
+      discountCents: price.perLine[i]!,
+      totalCents: l.unit * l.quantity - price.perLine[i]!,
       vatRate,
       description: describe(title, l.type.name, fallback),
       attendeeNames: l.type.requiresAttendeeName ? [...l.names] : [],
@@ -292,7 +314,7 @@ async function placeOrder(
   return { id: created.id, number: created.number!, status: paidNow ? "confirmed" : "pending_payment", totalCents: total, token };
 }
 
-export type SubscriptionSaleInput = Pick<BoxOfficeInput, "buyer" | "locale" | "payment"> & {
+export type SubscriptionSaleInput = DeskInput & {
   subscriptionId: string;
   /** Per seat its rate, for all dates of the subscription. */
   seats: readonly { seatKey: string; ticketTypeId: string; attendeeName?: string }[];
@@ -307,6 +329,42 @@ export async function sellSubscription(input: SubscriptionSaleInput, actor: Acto
     const { title, lines, holdFor } = await subscriptionForBoxOffice(tx, input.subscriptionId, input.seats, now);
     return placeOrder(tx, input, title, lines, holdFor, actor, now);
   });
+}
+
+/** What a sale at the desk costs with its discounts, before it is made. What is not for sale is left to the sale itself. */
+export async function quoteBoxOffice(
+  input: Pick<BoxOfficeInput, "seats" | "places" | "discountCode"> & { performanceId?: string; subscriptionId?: string },
+  now = new Date(),
+): Promise<OrderPrice> {
+  const q = db();
+  const dates = input.subscriptionId
+    ? datesToSell((await subscriptionDates(q, [input.subscriptionId])).get(input.subscriptionId) ?? [])
+    : [];
+  const at = dates[0]?.performanceId ?? input.performanceId;
+  const [found] = at ? await q.select().from(performance).where(eq(performance.id, at)) : [];
+  if (!found) throw new DomainError("performance_not_found");
+  const types = input.subscriptionId ? await subscriptionRates(input.subscriptionId, q) : await listTicketTypes(found.eventId, q);
+  const keys = input.seats.map((s) => s.seatKey);
+  const zones =
+    keys.length && found.seatingPlanVersionId
+      ? await q
+          .select({ key: seat.seatKey, zoneKey: seat.zoneKey })
+          .from(seat)
+          .where(and(eq(seat.seatingPlanVersionId, found.seatingPlanVersionId), inArray(seat.seatKey, keys)))
+      : [];
+  const lines = [...input.seats.map((s) => ({ ...s, quantity: 1 })), ...input.places.map((p) => ({ ...p, seatKey: null }))]
+    .filter((l) => l.quantity > 0)
+    .flatMap((l) => {
+      const type = types.find((t) => t.id === l.ticketTypeId);
+      const price = type ? priceInZone(type, zones.find((z) => z.key === l.seatKey)?.zoneKey ?? null) : "unavailable";
+      if (price === "unavailable")
+        throw new DomainError("ticket_type_not_available", [{ path: l.seatKey ?? l.ticketTypeId, message: "not_for_sale" }]);
+      const line = { ticketTypeId: l.ticketTypeId, seatKey: l.seatKey, quantity: l.quantity };
+      if (dates.length === 0) return [{ ...line, performanceId: found.id, unit: price ?? 0 }];
+      const shares = splitOverDates(price ?? 0, dates.length);
+      return dates.map((d, i) => ({ ...line, performanceId: d.performanceId, unit: shares[i]! }));
+    });
+  return priceOrder(q, lines, input.discountCode, now);
 }
 
 export type BoxOfficePerformance = {

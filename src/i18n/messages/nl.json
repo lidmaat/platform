@@ -152,7 +152,8 @@
       "names": "Namen op de tickets",
       "namesHint": "Deze organisatie vraagt een naam per ticket. Vul in wie met elk ticket komt.",
       "myName": "Mijn naam gebruiken",
-      "subscriptionBack": "Terug naar het abonnement"
+      "subscriptionBack": "Terug naar het abonnement",
+      "codeApplied": "We hebben je kortingscode nagekeken. Controleer het totaal en bevestig opnieuw."
     },
     "order": {
       "metaTitle": "Je bestelling",
@@ -215,6 +216,22 @@
         "ordering": "Je hebt al besteld met deze link; die bestelling wacht nog op betaling.",
         "renewed": "Je abonnement is verlengd. Je tickets zitten in je mailbox.",
         "over": "De tijd om te verlengen is voorbij. Zijn je plaatsen nog vrij, dan kan je ze gewoon kopen."
+      }
+    },
+    "discount": {
+      "code": "Kortingscode",
+      "apply": "Toepassen",
+      "remove": "Wissen",
+      "results": {
+        "applied": "De code is toegepast.",
+        "not_better": "Deze code geldt, maar je krijgt al minstens evenveel korting.",
+        "not_found": "Deze code kennen we niet. Kijk of ze juist getypt is.",
+        "not_yet": "Deze code geldt nog niet.",
+        "over": "Deze code is verlopen.",
+        "used_up": "Deze code is al zo vaak gebruikt als mag.",
+        "other_tickets": "Deze code geldt niet voor deze tickets.",
+        "min_tickets": "Deze code geldt vanaf {count, plural, one {# ticket} other {# tickets}} waarvoor ze bedoeld is.",
+        "min_dates": "Deze code geldt als je op minstens {count, plural, one {# datum} other {# verschillende datums}} komt."
       }
     }
   },
@@ -337,7 +354,8 @@
     "tickets": "Tickets",
     "scan": "Scannen",
     "kassa": "Kassa",
-    "subscriptions": "Abonnementen"
+    "subscriptions": "Abonnementen",
+    "discounts": "Kortingen"
   },
   "userMenu": {
     "account": "Accountinstellingen"
@@ -873,7 +891,8 @@
       "payment_provider": "Betalingen",
       "order": "Bestellingen",
       "role": "Rollen",
-      "subscription": "Abonnementen"
+      "subscription": "Abonnementen",
+      "discount": "Kortingen"
     },
     "when": "Wanneer",
     "who": "Wie",
@@ -968,6 +987,11 @@
         "delete": "verwijderde abonnement {entity}",
         "renewal_start": "startte of wijzigde de verlenging van abonnement {entity}",
         "renewal_remind": "stuurde de verlenglinks van abonnement {entity} opnieuw"
+      },
+      "discount": {
+        "create": "maakte korting {entity} aan",
+        "update": "wijzigde korting {entity}",
+        "delete": "verwijderde korting {entity}"
       }
     },
     "fields": {
@@ -1031,7 +1055,19 @@
       "from": "Vorig abonnement",
       "until": "Verlengen tot",
       "renewals": "Abonnees",
-      "mails": "Mails"
+      "mails": "Mails",
+      "code": "Code",
+      "active": "Actief",
+      "percentage": "Percentage",
+      "amountPerTicketCents": "Bedrag per ticket",
+      "combinable": "Samen met andere kortingen",
+      "onlyFor": "Alleen voor",
+      "minTickets": "Vanaf aantal tickets",
+      "minDates": "Vanaf aantal datums",
+      "maxTicketsPerOrder": "Hoogstens tickets per bestelling",
+      "maxUses": "Hoogstens bestellingen",
+      "validFrom": "Geldig vanaf",
+      "validUntil": "Geldig tot"
     },
     "values": {
       "empty": "leeg",
@@ -2027,7 +2063,11 @@
     "performance_in_subscription": "Deze datum zit in een abonnement. Haal hem daar eerst uit.",
     "renewal_invalid": "Kies een ander abonnement met hetzelfde zaalplan, en een einde dat nog moet komen en voor de eerste datum ligt. Eens gestart, kan enkel het einde nog wijzigen.",
     "renewal_not_found": "Deze verlenglink werkt niet (meer).",
-    "renewal_closed": "De tijd om te verlengen is voorbij, of er is al besteld met deze link."
+    "renewal_closed": "De tijd om te verlengen is voorbij, of er is al besteld met deze link.",
+    "discount_not_found": "Deze korting bestaat niet meer. Herlaad de pagina.",
+    "discount_code_taken": "Een andere korting heeft deze code al.",
+    "discount_target_not_found": "Een evenement, abonnement of tickettype waar de korting voor geldt, bestaat niet meer. Herlaad de pagina.",
+    "discount_code_rejected": "Deze kortingscode geldt niet (meer) voor je bestelling. Controleer het totaal en probeer opnieuw."
   },
   "ticketPdf": {
     "document": "Tickets bestelling {number}",
@@ -2210,7 +2250,8 @@
       "renameOf": "Naam wijzigen: {name}",
       "renameTitle": "Naam op het ticket wijzigen",
       "renameBody": "De QR-code blijft dezelfde. De koper krijgt geen mail; de bestelpagina en de PDF tonen meteen de nieuwe naam.",
-      "ticketName": "Naam"
+      "ticketName": "Naam",
+      "discount": "Korting: {name}"
     }
   },
   "failedMails": {
@@ -2260,7 +2301,8 @@
     "newSale": "Nieuwe verkoop",
     "ticketNames": "Namen op de tickets",
     "ticketNamesHint": "Niet verplicht. Laat je een naam leeg, dan geldt de naam van de koper.",
-    "ticketNameOf": "Naam voor {ticket}"
+    "ticketNameOf": "Naam voor {ticket}",
+    "codeApplied": "De kortingscode is nagekeken. Controleer het totaal en verkoop opnieuw."
   },
   "hall": {
     "pickHint": "Klik op een stoel om te zien wie er zit.",
@@ -2624,6 +2666,89 @@
       "previous": "{number} (vorige)",
       "link": "Persoonlijke link",
       "openLink": "Openen"
+    }
+  },
+  "discounts": {
+    "title": "Kortingen",
+    "description": "Kortingen die vanzelf gelden of met een code. Ze gelden online en aan de kassa.",
+    "add": "Korting toevoegen",
+    "addDescription": "Kies hoeveel korting, voor welke tickets en wanneer ze geldt.",
+    "empty": "Er zijn nog geen kortingen.",
+    "back": "Alle kortingen",
+    "name": "Naam",
+    "value": "Korting",
+    "conditions": "Voorwaarden",
+    "uses": "Gebruikt",
+    "usesCount": "{count, plural, one {# bestelling} other {# bestellingen}} met deze korting",
+    "statusLabel": "Status",
+    "status": {
+      "on": "Actief",
+      "off": "Uit",
+      "planned": "Gepland",
+      "over": "Verlopen",
+      "usedUp": "Opgebruikt"
+    },
+    "automatic": "Vanzelf",
+    "perTicket": "{amount} per ticket",
+    "fromTickets": "vanaf {count, plural, one {# ticket} other {# tickets}}",
+    "fromDates": "vanaf {count, plural, one {# datum} other {# datums}}",
+    "perOrder": "hoogstens {count, plural, one {# ticket} other {# tickets}} per bestelling",
+    "someTickets": "alleen gekozen tickets",
+    "from": "vanaf {date}",
+    "until": "tot {date}",
+    "noConditions": "Geen",
+    "delete": "Verwijderen",
+    "deleteTitle": "{name} verwijderen?",
+    "deleteDescription": "Geplaatste bestellingen houden hun korting. Wil je de korting later opnieuw gebruiken, zet ze dan liever uit.",
+    "form": {
+      "general": "Korting",
+      "name": "Naam ({language})",
+      "optional": "niet verplicht",
+      "namePlaceholder": "bv. Groepskorting",
+      "how": "Hoe krijgt de koper de korting?",
+      "automatic": "Vanzelf, zodra de voorwaarden kloppen",
+      "withCode": "Met een code",
+      "code": "Code",
+      "codeHint": "3 tot 30 letters, cijfers, - of _. Hoofdletters maken niet uit.",
+      "codeInvalid": "Gebruik 3 tot 30 letters, cijfers, - of _.",
+      "value": "Hoeveel korting",
+      "kind": "Soort korting",
+      "kinds": {
+        "percentage": "% van de prijs",
+        "amount": "euro per ticket"
+      },
+      "percentageInvalid": "Vul een geheel getal van 1 tot 100 in.",
+      "amountInvalid": "Vul een bedrag in, bv. 3,00.",
+      "combinable": "Mag samen met andere kortingen",
+      "combinableHint": "Aan: telt op met de andere kortingen die dit ook aan hebben. Uit: de koper krijgt alleen deze korting of de andere, wat het meeste scheelt.",
+      "active": "Actief",
+      "activeHint": "Zet uit om de korting te stoppen. Geplaatste bestellingen veranderen niet.",
+      "targets": "Geldt voor",
+      "targetsHint": "De voorwaarden hieronder tellen alleen deze tickets.",
+      "scope": "Welke tickets?",
+      "allTickets": "Alle tickets en abonnementen",
+      "onlySome": "Alleen wat ik aanvink",
+      "wholeEvent": "{name}: alle tickets",
+      "wholeSubscription": "Abonnement {name}: alle tarieven",
+      "targetsRequired": "Vink minstens één evenement, abonnement of tarief aan.",
+      "noChoices": "Er zijn nog geen evenementen of abonnementen.",
+      "conditions": "Voorwaarden",
+      "conditionsHint": "Leeg = geen voorwaarde.",
+      "noLimit": "Geen",
+      "minTickets": "Vanaf aantal tickets",
+      "minTicketsHint": "Tickets in één bestelling.",
+      "minDates": "Vanaf aantal datums",
+      "minDatesHint": "Verschillende voorstellingen in één bestelling. Een pas of abonnement telt voor al zijn datums.",
+      "validFrom": "Geldig vanaf",
+      "validUntil": "Geldig tot",
+      "periodInvalid": "Het einde ligt vóór het begin.",
+      "limits": "Hoeveel keer",
+      "maxTicketsPerOrder": "Hoogstens tickets per bestelling",
+      "maxTicketsPerOrderHint": "Zoveel tickets krijgen de korting, de duurste eerst. De rest betaalt de gewone prijs.",
+      "maxUses": "Hoogstens bestellingen",
+      "maxUsesHint": "Eén bestelling telt één keer. Vervalt of annuleert een bestelling, dan komt het gebruik vrij.",
+      "create": "Korting toevoegen",
+      "saved": "Opgeslagen."
     }
   }
 }

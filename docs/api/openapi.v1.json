@@ -140,6 +140,10 @@
               "revision_conflict",
               "seating_plan_in_use",
               "import_failed",
+              "discount_not_found",
+              "discount_code_taken",
+              "discount_target_not_found",
+              "discount_code_rejected",
               "season_not_found",
               "season_overlap",
               "season_dates",
@@ -1360,6 +1364,9 @@
               "subscription.delete",
               "subscription.renewal_start",
               "subscription.renewal_remind",
+              "discount.create",
+              "discount.update",
+              "discount.delete",
               "payment_provider.update",
               "order.cancel",
               "order.note_update",
@@ -1569,6 +1576,50 @@
               "phone"
             ]
           },
+          "discounts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "object",
+                  "properties": {
+                    "nl": {
+                      "type": "string",
+                      "maxLength": 200
+                    },
+                    "en": {
+                      "type": "string",
+                      "maxLength": 200
+                    }
+                  },
+                  "example": {
+                    "nl": "De Planken",
+                    "en": "De Planken"
+                  }
+                },
+                "code": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "amountCents": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "name",
+                "code",
+                "amountCents"
+              ]
+            },
+            "description": "What comes off the prices, per discount."
+          },
           "totalCents": {
             "type": "integer"
           },
@@ -1752,6 +1803,10 @@
                 "unitPriceCents": {
                   "type": "integer"
                 },
+                "discountCents": {
+                  "type": "integer",
+                  "description": "Its part of `discounts`; already off `totalCents`."
+                },
                 "totalCents": {
                   "type": "integer"
                 }
@@ -1766,6 +1821,7 @@
                 "quantity",
                 "seat",
                 "unitPriceCents",
+                "discountCents",
                 "totalCents"
               ]
             }
@@ -2124,6 +2180,7 @@
           "channel",
           "locale",
           "buyer",
+          "discounts",
           "totalCents",
           "createdAt",
           "confirmedAt",
@@ -2205,6 +2262,78 @@
             "default": false
           }
         }
+      },
+      "OrderPrice": {
+        "type": "object",
+        "properties": {
+          "subtotalCents": {
+            "type": "integer"
+          },
+          "discounts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "object",
+                  "properties": {
+                    "nl": {
+                      "type": "string",
+                      "maxLength": 200
+                    },
+                    "en": {
+                      "type": "string",
+                      "maxLength": 200
+                    }
+                  },
+                  "example": {
+                    "nl": "De Planken",
+                    "en": "De Planken"
+                  }
+                },
+                "code": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "amountCents": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "name",
+                "code",
+                "amountCents"
+              ]
+            },
+            "description": "What comes off the prices, per discount."
+          },
+          "totalCents": {
+            "type": "integer"
+          },
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What became of the code: `applied`, `not_better` (other discounts take off as much or more), or why it does not count: `not_found`, `not_yet`, `over`, `used_up`, `other_tickets`, `min_tickets:N`, `min_dates:N`. Null without a code."
+          }
+        },
+        "required": [
+          "subtotalCents",
+          "discounts",
+          "totalCents",
+          "code"
+        ]
       },
       "Venue": {
         "type": "object",
@@ -3869,6 +3998,343 @@
           "seatKeys",
           "order",
           "page"
+        ]
+      },
+      "Discount": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "object",
+            "properties": {
+              "nl": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "en": {
+                "type": "string",
+                "maxLength": 200
+              }
+            },
+            "example": {
+              "nl": "De Planken",
+              "en": "De Planken"
+            }
+          },
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who types it at checkout gets the discount; capitals do not matter. Null: it counts by itself."
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "percentage",
+              "amount"
+            ]
+          },
+          "value": {
+            "type": "integer",
+            "description": "A whole percentage (1–100), or cents off every ticket."
+          },
+          "combinable": {
+            "type": "boolean",
+            "description": "Counts together with the other combinable ones. One that is not is alone on its order: the buyer gets whichever saves most."
+          },
+          "allTickets": {
+            "type": "boolean",
+            "description": "False: only for the events, subscriptions and ticket types in `targets`. The conditions count those tickets too."
+          },
+          "targets": {
+            "type": "object",
+            "properties": {
+              "eventIds": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "subscriptionIds": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "ticketTypeIds": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "required": [
+              "eventIds",
+              "subscriptionIds",
+              "ticketTypeIds"
+            ]
+          },
+          "minTickets": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "From this many tickets in the order."
+          },
+          "minDates": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "From this many different dates in the order; a pass or subscription counts all of its dates."
+          },
+          "maxTicketsPerOrder": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "At most this many tickets of an order get it, the dearest first."
+          },
+          "maxUses": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "At most this many orders; one that runs out or is cancelled gives it back."
+          },
+          "validFrom": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "validUntil": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The first moment it no longer counts."
+          },
+          "uses": {
+            "type": "integer",
+            "description": "Orders placed with it that still stand."
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "code",
+          "active",
+          "kind",
+          "value",
+          "combinable",
+          "allTickets",
+          "targets",
+          "minTickets",
+          "minDates",
+          "maxTicketsPerOrder",
+          "maxUses",
+          "validFrom",
+          "validUntil",
+          "uses"
+        ]
+      },
+      "DiscountInput": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "object",
+            "properties": {
+              "nl": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "en": {
+                "type": "string",
+                "maxLength": 200
+              }
+            },
+            "example": {
+              "nl": "Groepskorting",
+              "en": "Group discount"
+            },
+            "description": "Buyers see it."
+          },
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null,
+            "description": "Who types it at checkout gets the discount; capitals do not matter. Null: it counts by itself.",
+            "example": "LEDEN"
+          },
+          "active": {
+            "type": "boolean",
+            "default": true
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "percentage",
+              "amount"
+            ]
+          },
+          "value": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10000000,
+            "description": "A whole percentage (1–100), or cents off every ticket."
+          },
+          "combinable": {
+            "type": "boolean",
+            "default": false,
+            "description": "Counts together with the other combinable ones. One that is not is alone on its order: the buyer gets whichever saves most."
+          },
+          "allTickets": {
+            "type": "boolean",
+            "default": true,
+            "description": "False: only for the events, subscriptions and ticket types in `targets`. The conditions count those tickets too."
+          },
+          "targets": {
+            "type": "object",
+            "properties": {
+              "eventIds": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "maxItems": 500,
+                "default": []
+              },
+              "subscriptionIds": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "maxItems": 500,
+                "default": []
+              },
+              "ticketTypeIds": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "maxItems": 500,
+                "default": []
+              }
+            },
+            "default": {
+              "eventIds": [],
+              "subscriptionIds": [],
+              "ticketTypeIds": []
+            }
+          },
+          "minTickets": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 100000,
+            "default": null,
+            "description": "From this many tickets in the order."
+          },
+          "minDates": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 100000,
+            "default": null,
+            "description": "From this many different dates in the order; a pass or subscription counts all of its dates."
+          },
+          "maxTicketsPerOrder": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 100000,
+            "default": null,
+            "description": "At most this many tickets of an order get it, the dearest first."
+          },
+          "maxUses": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 100000,
+            "default": null,
+            "description": "At most this many orders; one that runs out or is cancelled gives it back."
+          },
+          "validFrom": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "default": null
+          },
+          "validUntil": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "default": null,
+            "description": "The first moment it no longer counts."
+          }
+        },
+        "required": [
+          "name",
+          "kind",
+          "value"
         ]
       },
       "EventSummary": {
@@ -5543,8 +6009,53 @@
             "format": "date-time",
             "description": "When the basket stops holding its seats. Never extended."
           },
+          "discounts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "object",
+                  "properties": {
+                    "nl": {
+                      "type": "string",
+                      "maxLength": 200
+                    },
+                    "en": {
+                      "type": "string",
+                      "maxLength": 200
+                    }
+                  },
+                  "example": {
+                    "nl": "De Planken",
+                    "en": "De Planken"
+                  }
+                },
+                "code": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "amountCents": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "name",
+                "code",
+                "amountCents"
+              ]
+            },
+            "description": "What comes off the prices, per discount."
+          },
           "totalCents": {
-            "type": "integer"
+            "type": "integer",
+            "description": "Discounts taken off."
           },
           "seats": {
             "type": "array",
@@ -5573,6 +6084,7 @@
         },
         "required": [
           "expiresAt",
+          "discounts",
           "totalCents",
           "seats",
           "places",
@@ -5906,6 +6418,90 @@
           "seatKeys"
         ]
       },
+      "CheckoutPriceBody": {
+        "type": "object",
+        "properties": {
+          "choices": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "eventSlug": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                },
+                "performanceSlug": {
+                  "type": "string",
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}-\\d{4}$"
+                },
+                "seatKey": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]{1,40}$"
+                },
+                "ticketTypeId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "attendeeName": {
+                  "type": "string",
+                  "maxLength": 161,
+                  "example": "An Peeters"
+                }
+              },
+              "required": [
+                "eventSlug",
+                "performanceSlug",
+                "seatKey",
+                "ticketTypeId"
+              ]
+            },
+            "maxItems": 50,
+            "default": [],
+            "description": "The ticket type per seat; a seat that is not named keeps the one it has."
+          },
+          "subscriptionSeats": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "seatKey": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]{1,40}$"
+                },
+                "ticketTypeId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "attendeeName": {
+                  "type": "string",
+                  "maxLength": 161,
+                  "example": "An Peeters"
+                }
+              },
+              "required": [
+                "seatKey",
+                "ticketTypeId"
+              ]
+            },
+            "maxItems": 50,
+            "default": [],
+            "description": "For a basket with a subscription, instead of `choices`: the rate (and name) per seat, for all its dates."
+          },
+          "discountCode": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 30
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "example": "LEDEN"
+          }
+        }
+      },
       "PlacedOrder": {
         "type": "object",
         "properties": {
@@ -5996,6 +6592,47 @@
             "default": [],
             "description": "The ticket type per seat; a seat that is not named keeps the one it has."
           },
+          "subscriptionSeats": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "seatKey": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]{1,40}$"
+                },
+                "ticketTypeId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "attendeeName": {
+                  "type": "string",
+                  "maxLength": 161,
+                  "example": "An Peeters"
+                }
+              },
+              "required": [
+                "seatKey",
+                "ticketTypeId"
+              ]
+            },
+            "maxItems": 50,
+            "default": [],
+            "description": "For a basket with a subscription, instead of `choices`: the rate (and name) per seat, for all its dates."
+          },
+          "discountCode": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 30
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "example": "LEDEN"
+          },
           "placeNames": {
             "type": "array",
             "items": {
@@ -6033,34 +6670,6 @@
             "maxItems": 50,
             "default": [],
             "description": "For places without a seat: a name per ticket. Needed (here, or `attendeeName` for a seat) for ticket types with `requiresAttendeeName`, else `attendee_names_required`; names for other ticket types are not kept."
-          },
-          "subscriptionSeats": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "seatKey": {
-                  "type": "string",
-                  "pattern": "^[A-Za-z0-9_-]{1,40}$"
-                },
-                "ticketTypeId": {
-                  "type": "string",
-                  "format": "uuid"
-                },
-                "attendeeName": {
-                  "type": "string",
-                  "maxLength": 161,
-                  "example": "An Peeters"
-                }
-              },
-              "required": [
-                "seatKey",
-                "ticketTypeId"
-              ]
-            },
-            "maxItems": 50,
-            "default": [],
-            "description": "For a basket with a subscription, instead of `choices`: the rate (and name) per seat, for all its dates."
           },
           "expectedTotalCents": {
             "type": "integer",
@@ -9115,6 +9724,7 @@
                 "season",
                 "event",
                 "subscription",
+                "discount",
                 "payment_provider",
                 "order"
               ],
@@ -9975,492 +10585,6 @@
         }
       }
     },
-    "/api/v1/box-office/orders": {
-      "post": {
-        "security": [
-          {
-            "Session": []
-          }
-        ],
-        "tags": [
-          "Orders"
-        ],
-        "summary": "Sell at the box office",
-        "description": "Makes an order in one step: seats (each with a ticket type) or a number of free places, the buyer and how they pay. Staff may sell blocked seats and box-office-only ticket types, also outside the sale period. `cash` (or nothing to pay) is confirmed at once; `online` waits for the buyer to pay online on the order page (`orderPage`), with the connected provider. Without an e-mail address no mail is sent. A choice that leaves a single seat answers `single_seat` until `allowSingles` is true.\n\nNeeds the permission `orders.create`.",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "performanceId": {
-                    "type": "string",
-                    "format": "uuid"
-                  },
-                  "seats": {
-                    "type": "array",
-                    "items": {
-                      "type": "object",
-                      "properties": {
-                        "seatKey": {
-                          "type": "string",
-                          "pattern": "^[A-Za-z0-9_-]{1,40}$"
-                        },
-                        "ticketTypeId": {
-                          "type": "string",
-                          "format": "uuid"
-                        },
-                        "attendeeName": {
-                          "type": "string",
-                          "maxLength": 161,
-                          "example": "An Peeters"
-                        }
-                      },
-                      "required": [
-                        "seatKey",
-                        "ticketTypeId"
-                      ]
-                    },
-                    "maxItems": 200,
-                    "default": []
-                  },
-                  "places": {
-                    "type": "array",
-                    "items": {
-                      "type": "object",
-                      "properties": {
-                        "ticketTypeId": {
-                          "type": "string",
-                          "format": "uuid"
-                        },
-                        "quantity": {
-                          "type": "integer",
-                          "minimum": 0,
-                          "maximum": 200
-                        },
-                        "attendeeNames": {
-                          "type": "array",
-                          "items": {
-                            "type": "string",
-                            "maxLength": 161,
-                            "example": "An Peeters"
-                          },
-                          "maxItems": 200,
-                          "description": "A name per ticket, for ticket types that ask for it. Empty or left out: in the buyer's name."
-                        }
-                      },
-                      "required": [
-                        "ticketTypeId",
-                        "quantity"
-                      ]
-                    },
-                    "maxItems": 20,
-                    "default": []
-                  },
-                  "buyer": {
-                    "type": "object",
-                    "properties": {
-                      "firstName": {
-                        "type": "string",
-                        "maxLength": 80,
-                        "default": ""
-                      },
-                      "lastName": {
-                        "type": "string",
-                        "maxLength": 80,
-                        "default": ""
-                      },
-                      "email": {
-                        "anyOf": [
-                          {
-                            "type": "string"
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ],
-                        "default": null
-                      },
-                      "phone": {
-                        "anyOf": [
-                          {
-                            "type": "string",
-                            "minLength": 1,
-                            "maxLength": 30
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ],
-                        "default": null
-                      }
-                    }
-                  },
-                  "locale": {
-                    "type": "string",
-                    "enum": [
-                      "nl",
-                      "en"
-                    ],
-                    "example": "nl"
-                  },
-                  "payment": {
-                    "type": "string",
-                    "enum": [
-                      "cash",
-                      "online"
-                    ]
-                  },
-                  "allowSingles": {
-                    "type": "boolean",
-                    "default": false
-                  }
-                },
-                "required": [
-                  "performanceId",
-                  "buyer",
-                  "locale",
-                  "payment"
-                ]
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Sold (or waiting for payment)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "id": {
-                      "type": "string",
-                      "format": "uuid"
-                    },
-                    "number": {
-                      "type": "string"
-                    },
-                    "status": {
-                      "type": "string",
-                      "enum": [
-                        "pending_payment",
-                        "confirmed"
-                      ]
-                    },
-                    "totalCents": {
-                      "type": "integer"
-                    },
-                    "orderPage": {
-                      "type": "string",
-                      "description": "The buyer's page: the tickets, and where they pay online while the order waits."
-                    }
-                  },
-                  "required": [
-                    "id",
-                    "number",
-                    "status",
-                    "totalCents",
-                    "orderPage"
-                  ]
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "`invalid_request`: The request is not valid; see errors.\n`no_seats_chosen`: Choose at least one seat.\n`seat_not_found`: A chosen seat does not exist at this performance.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "`not_signed_in`: Sign in first.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "`not_staff`: This account has no access to the admin.\n`missing_permission`: You do not have the permission for this.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "`performance_not_found`: No such performance.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "`performance_not_on_sale`: Tickets for this performance cannot be ordered now.\n`seat_taken`: A chosen seat is in another basket or sold; nothing was held.\n`places_not_for_sale`: This performance has no free places, or no ticket type sells them.\n`places_not_available`: Not that many places are left; nothing changed. `errors[0].message` says how many are.\n`ticket_type_not_available`: A chosen ticket type does not exist or is not sold for that seat; `errors[].path` is the seat key.\n`ticket_type_limit`: A ticket type has a minimum or maximum per order or performance; `errors[0].path` is the type, `message` is `min:N` or `max:N`.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "`single_seat`: The choice would leave a single seat free between taken seats; a better choice exists. The seats left alone are in `errors`.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "`payments_unavailable`: Online payment is not set up on this instance.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/box-office/subscriptions": {
-      "post": {
-        "security": [
-          {
-            "Session": []
-          }
-        ],
-        "tags": [
-          "Orders"
-        ],
-        "summary": "Sell a subscription at the box office",
-        "description": "Like `POST /box-office/orders`: every seat is sold on all dates of the subscription. Staff may sell blocked seats and box-office-only rates, also outside the sales period, until the first date starts.\n\nNeeds the permission `orders.create`.",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "subscriptionId": {
-                    "type": "string",
-                    "format": "uuid"
-                  },
-                  "seats": {
-                    "type": "array",
-                    "items": {
-                      "type": "object",
-                      "properties": {
-                        "seatKey": {
-                          "type": "string",
-                          "pattern": "^[A-Za-z0-9_-]{1,40}$"
-                        },
-                        "ticketTypeId": {
-                          "type": "string",
-                          "format": "uuid"
-                        },
-                        "attendeeName": {
-                          "type": "string",
-                          "maxLength": 161,
-                          "example": "An Peeters"
-                        }
-                      },
-                      "required": [
-                        "seatKey",
-                        "ticketTypeId"
-                      ]
-                    },
-                    "minItems": 1,
-                    "maxItems": 200
-                  },
-                  "buyer": {
-                    "type": "object",
-                    "properties": {
-                      "firstName": {
-                        "type": "string",
-                        "maxLength": 80,
-                        "default": ""
-                      },
-                      "lastName": {
-                        "type": "string",
-                        "maxLength": 80,
-                        "default": ""
-                      },
-                      "email": {
-                        "anyOf": [
-                          {
-                            "type": "string"
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ],
-                        "default": null
-                      },
-                      "phone": {
-                        "anyOf": [
-                          {
-                            "type": "string",
-                            "minLength": 1,
-                            "maxLength": 30
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ],
-                        "default": null
-                      }
-                    }
-                  },
-                  "locale": {
-                    "type": "string",
-                    "enum": [
-                      "nl",
-                      "en"
-                    ],
-                    "example": "nl"
-                  },
-                  "payment": {
-                    "type": "string",
-                    "enum": [
-                      "cash",
-                      "online"
-                    ]
-                  }
-                },
-                "required": [
-                  "subscriptionId",
-                  "seats",
-                  "buyer",
-                  "locale",
-                  "payment"
-                ]
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Sold (or waiting for payment)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "id": {
-                      "type": "string",
-                      "format": "uuid"
-                    },
-                    "number": {
-                      "type": "string"
-                    },
-                    "status": {
-                      "type": "string",
-                      "enum": [
-                        "pending_payment",
-                        "confirmed"
-                      ]
-                    },
-                    "totalCents": {
-                      "type": "integer"
-                    },
-                    "orderPage": {
-                      "type": "string",
-                      "description": "The buyer's page: the tickets, and where they pay online while the order waits."
-                    }
-                  },
-                  "required": [
-                    "id",
-                    "number",
-                    "status",
-                    "totalCents",
-                    "orderPage"
-                  ]
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "`invalid_request`: The request is not valid; see errors.\n`seat_not_found`: A chosen seat does not exist at this performance.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "`not_signed_in`: Sign in first.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "`not_staff`: This account has no access to the admin.\n`missing_permission`: You do not have the permission for this.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "`subscription_not_found`: No such subscription.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "`subscription_not_on_sale`: This subscription cannot be ordered now.\n`seat_taken`: A chosen seat is in another basket or sold; nothing was held.\n`ticket_type_not_available`: A chosen ticket type does not exist or is not sold for that seat; `errors[].path` is the seat key.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "`payments_unavailable`: Online payment is not set up on this instance.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/orders/{id}/note": {
       "put": {
         "security": [
@@ -11018,6 +11142,687 @@
           },
           "429": {
             "description": "`too_many_requests`: Too many requests. Wait a moment and try again.\n`too_many_requests`: Too many requests. Wait a moment and try again.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/box-office/price": {
+      "post": {
+        "security": [
+          {
+            "Session": []
+          }
+        ],
+        "tags": [
+          "Orders"
+        ],
+        "summary": "What a sale at the box office costs",
+        "description": "The total with its discounts, before selling. Of a performance or a subscription. Changes nothing.\n\nNeeds the permission `orders.create`.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "performanceId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "subscriptionId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "seats": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "seatKey": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z0-9_-]{1,40}$"
+                        },
+                        "ticketTypeId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "attendeeName": {
+                          "type": "string",
+                          "maxLength": 161,
+                          "example": "An Peeters"
+                        }
+                      },
+                      "required": [
+                        "seatKey",
+                        "ticketTypeId"
+                      ]
+                    },
+                    "maxItems": 200,
+                    "default": []
+                  },
+                  "places": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "ticketTypeId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "quantity": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 200
+                        }
+                      },
+                      "required": [
+                        "ticketTypeId",
+                        "quantity"
+                      ]
+                    },
+                    "maxItems": 20,
+                    "default": []
+                  },
+                  "discountCode": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 30
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "example": "LEDEN"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The price",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderPrice"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_request`: The request is not valid; see errors.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`not_signed_in`: Sign in first.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`not_staff`: This account has no access to the admin.\n`missing_permission`: You do not have the permission for this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`performance_not_found`: No such performance.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`subscription_not_on_sale`: This subscription cannot be ordered now.\n`ticket_type_not_available`: A chosen ticket type does not exist or is not sold for that seat; `errors[].path` is the seat key.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/box-office/orders": {
+      "post": {
+        "security": [
+          {
+            "Session": []
+          }
+        ],
+        "tags": [
+          "Orders"
+        ],
+        "summary": "Sell at the box office",
+        "description": "Makes an order in one step: seats (each with a ticket type) or a number of free places, the buyer and how they pay. Staff may sell blocked seats and box-office-only ticket types, also outside the sale period. `cash` (or nothing to pay) is confirmed at once; `online` waits for the buyer to pay online on the order page (`orderPage`), with the connected provider. Without an e-mail address no mail is sent. A choice that leaves a single seat answers `single_seat` until `allowSingles` is true.\n\nNeeds the permission `orders.create`.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "performanceId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "seats": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "seatKey": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z0-9_-]{1,40}$"
+                        },
+                        "ticketTypeId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "attendeeName": {
+                          "type": "string",
+                          "maxLength": 161,
+                          "example": "An Peeters"
+                        }
+                      },
+                      "required": [
+                        "seatKey",
+                        "ticketTypeId"
+                      ]
+                    },
+                    "maxItems": 200,
+                    "default": []
+                  },
+                  "places": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "ticketTypeId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "quantity": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 200
+                        },
+                        "attendeeNames": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "maxLength": 161,
+                            "example": "An Peeters"
+                          },
+                          "maxItems": 200,
+                          "description": "A name per ticket, for ticket types that ask for it. Empty or left out: in the buyer's name."
+                        }
+                      },
+                      "required": [
+                        "ticketTypeId",
+                        "quantity"
+                      ]
+                    },
+                    "maxItems": 20,
+                    "default": []
+                  },
+                  "buyer": {
+                    "type": "object",
+                    "properties": {
+                      "firstName": {
+                        "type": "string",
+                        "maxLength": 80,
+                        "default": ""
+                      },
+                      "lastName": {
+                        "type": "string",
+                        "maxLength": 80,
+                        "default": ""
+                      },
+                      "email": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null
+                      },
+                      "phone": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 30
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null
+                      }
+                    }
+                  },
+                  "locale": {
+                    "type": "string",
+                    "enum": [
+                      "nl",
+                      "en"
+                    ],
+                    "example": "nl"
+                  },
+                  "payment": {
+                    "type": "string",
+                    "enum": [
+                      "cash",
+                      "online"
+                    ]
+                  },
+                  "discountCode": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 30
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "example": "LEDEN"
+                  },
+                  "expectedTotalCents": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "The total on the screen at the desk. When it is another one now, nothing is sold: `price_changed`."
+                  },
+                  "allowSingles": {
+                    "type": "boolean",
+                    "default": false
+                  }
+                },
+                "required": [
+                  "performanceId",
+                  "buyer",
+                  "locale",
+                  "payment"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Sold (or waiting for payment)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "number": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "pending_payment",
+                        "confirmed"
+                      ]
+                    },
+                    "totalCents": {
+                      "type": "integer"
+                    },
+                    "orderPage": {
+                      "type": "string",
+                      "description": "The buyer's page: the tickets, and where they pay online while the order waits."
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "number",
+                    "status",
+                    "totalCents",
+                    "orderPage"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_request`: The request is not valid; see errors.\n`no_seats_chosen`: Choose at least one seat.\n`seat_not_found`: A chosen seat does not exist at this performance.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`not_signed_in`: Sign in first.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`not_staff`: This account has no access to the admin.\n`missing_permission`: You do not have the permission for this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`performance_not_found`: No such performance.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`performance_not_on_sale`: Tickets for this performance cannot be ordered now.\n`seat_taken`: A chosen seat is in another basket or sold; nothing was held.\n`places_not_for_sale`: This performance has no free places, or no ticket type sells them.\n`places_not_available`: Not that many places are left; nothing changed. `errors[0].message` says how many are.\n`ticket_type_not_available`: A chosen ticket type does not exist or is not sold for that seat; `errors[].path` is the seat key.\n`ticket_type_limit`: A ticket type has a minimum or maximum per order or performance; `errors[0].path` is the type, `message` is `min:N` or `max:N`.\n`price_changed`: The prices changed since the buyer saw them: the total is now different. `errors[0].path` is `totalCents`, `message` the new total in cents. Show it and let the buyer confirm again.\n`discount_code_rejected`: The discount code does not count for this order. `errors[0].message` says why: `not_found`, `not_yet`, `over`, `used_up`, `other_tickets`, `min_tickets:N` or `min_dates:N`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`single_seat`: The choice would leave a single seat free between taken seats; a better choice exists. The seats left alone are in `errors`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`payments_unavailable`: Online payment is not set up on this instance.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/box-office/subscriptions": {
+      "post": {
+        "security": [
+          {
+            "Session": []
+          }
+        ],
+        "tags": [
+          "Orders"
+        ],
+        "summary": "Sell a subscription at the box office",
+        "description": "Like `POST /box-office/orders`: every seat is sold on all dates of the subscription. Staff may sell blocked seats and box-office-only rates, also outside the sales period, until the first date starts.\n\nNeeds the permission `orders.create`.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "subscriptionId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "seats": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "seatKey": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z0-9_-]{1,40}$"
+                        },
+                        "ticketTypeId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "attendeeName": {
+                          "type": "string",
+                          "maxLength": 161,
+                          "example": "An Peeters"
+                        }
+                      },
+                      "required": [
+                        "seatKey",
+                        "ticketTypeId"
+                      ]
+                    },
+                    "minItems": 1,
+                    "maxItems": 200
+                  },
+                  "buyer": {
+                    "type": "object",
+                    "properties": {
+                      "firstName": {
+                        "type": "string",
+                        "maxLength": 80,
+                        "default": ""
+                      },
+                      "lastName": {
+                        "type": "string",
+                        "maxLength": 80,
+                        "default": ""
+                      },
+                      "email": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null
+                      },
+                      "phone": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 30
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null
+                      }
+                    }
+                  },
+                  "locale": {
+                    "type": "string",
+                    "enum": [
+                      "nl",
+                      "en"
+                    ],
+                    "example": "nl"
+                  },
+                  "payment": {
+                    "type": "string",
+                    "enum": [
+                      "cash",
+                      "online"
+                    ]
+                  },
+                  "discountCode": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 30
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "example": "LEDEN"
+                  },
+                  "expectedTotalCents": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "The total on the screen at the desk. When it is another one now, nothing is sold: `price_changed`."
+                  }
+                },
+                "required": [
+                  "subscriptionId",
+                  "seats",
+                  "buyer",
+                  "locale",
+                  "payment"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Sold (or waiting for payment)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "number": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "pending_payment",
+                        "confirmed"
+                      ]
+                    },
+                    "totalCents": {
+                      "type": "integer"
+                    },
+                    "orderPage": {
+                      "type": "string",
+                      "description": "The buyer's page: the tickets, and where they pay online while the order waits."
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "number",
+                    "status",
+                    "totalCents",
+                    "orderPage"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_request`: The request is not valid; see errors.\n`seat_not_found`: A chosen seat does not exist at this performance.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`not_signed_in`: Sign in first.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`not_staff`: This account has no access to the admin.\n`missing_permission`: You do not have the permission for this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`subscription_not_found`: No such subscription.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`subscription_not_on_sale`: This subscription cannot be ordered now.\n`seat_taken`: A chosen seat is in another basket or sold; nothing was held.\n`ticket_type_not_available`: A chosen ticket type does not exist or is not sold for that seat; `errors[].path` is the seat key.\n`price_changed`: The prices changed since the buyer saw them: the total is now different. `errors[0].path` is `totalCents`, `message` the new total in cents. Show it and let the buyer confirm again.\n`discount_code_rejected`: The discount code does not count for this order. `errors[0].message` says why: `not_found`, `not_yet`, `over`, `used_up`, `other_tickets`, `min_tickets:N` or `min_dates:N`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`payments_unavailable`: Online payment is not set up on this instance.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -13112,6 +13917,357 @@
         }
       }
     },
+    "/api/v1/discounts": {
+      "get": {
+        "security": [
+          {
+            "Session": []
+          }
+        ],
+        "tags": [
+          "Discounts"
+        ],
+        "summary": "Discounts",
+        "description": "Needs the permission `events.manage`.",
+        "responses": {
+          "200": {
+            "description": "Newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "discounts": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Discount"
+                      }
+                    }
+                  },
+                  "required": [
+                    "discounts"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`not_signed_in`: Sign in first.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`not_staff`: This account has no access to the admin.\n`missing_permission`: You do not have the permission for this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "security": [
+          {
+            "Session": []
+          }
+        ],
+        "tags": [
+          "Discounts"
+        ],
+        "summary": "Add a discount",
+        "description": "Needs the permission `events.manage`.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiscountInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Discount"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_request`: The request is not valid; see errors.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`not_signed_in`: Sign in first.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`not_staff`: This account has no access to the admin.\n`missing_permission`: You do not have the permission for this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`discount_code_taken`: Another discount already has this code.\n`discount_target_not_found`: An event, subscription or ticket type the discount is for does not exist (any more).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/discounts/{id}": {
+      "get": {
+        "security": [
+          {
+            "Session": []
+          }
+        ],
+        "tags": [
+          "Discounts"
+        ],
+        "summary": "One discount",
+        "description": "Needs the permission `events.manage`.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The discount",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Discount"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`not_signed_in`: Sign in first.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`not_staff`: This account has no access to the admin.\n`missing_permission`: You do not have the permission for this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`discount_not_found`: No such discount.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "security": [
+          {
+            "Session": []
+          }
+        ],
+        "tags": [
+          "Discounts"
+        ],
+        "summary": "Change a discount",
+        "description": "Replaces all of it; what is left out gets its default. Orders that were placed keep what they got.\n\nNeeds the permission `events.manage`.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiscountInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Discount"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_request`: The request is not valid; see errors.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`not_signed_in`: Sign in first.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`not_staff`: This account has no access to the admin.\n`missing_permission`: You do not have the permission for this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`discount_not_found`: No such discount.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`discount_code_taken`: Another discount already has this code.\n`discount_target_not_found`: An event, subscription or ticket type the discount is for does not exist (any more).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "security": [
+          {
+            "Session": []
+          }
+        ],
+        "tags": [
+          "Discounts"
+        ],
+        "summary": "Delete a discount",
+        "description": "Orders that were placed keep what they got.\n\nNeeds the permission `events.manage`.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "401": {
+            "description": "`not_signed_in`: Sign in first.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`not_staff`: This account has no access to the admin.\n`missing_permission`: You do not have the permission for this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`discount_not_found`: No such discount.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/events": {
       "get": {
         "security": [
@@ -15121,6 +16277,77 @@
         }
       }
     },
+    "/api/v1/checkout/price": {
+      "post": {
+        "tags": [
+          "Cart"
+        ],
+        "summary": "What the basket costs",
+        "description": "The total with these ticket types and this discount code, before ordering. Changes nothing, and does not keep a discount with a maximum number of uses for the buyer: that happens when the order is placed.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckoutPriceBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The price",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderPrice"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_request`: The request is not valid; see errors.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`cart_not_found`: The basket does not exist (anymore): its time may be over.\n`performance_not_found`: No such performance.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`cart_empty`: The basket holds nothing to order.\n`ticket_type_not_available`: A chosen ticket type does not exist or is not sold for that seat; `errors[].path` is the seat key.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`too_many_requests`: Too many requests. Wait a moment and try again.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/checkout": {
       "post": {
         "tags": [
@@ -15170,7 +16397,7 @@
             }
           },
           "409": {
-            "description": "`cart_empty`: The basket holds nothing to order.\n`performance_not_on_sale`: Tickets for this performance cannot be ordered now.\n`subscription_not_on_sale`: This subscription cannot be ordered now.\n`ticket_type_not_available`: A chosen ticket type does not exist or is not sold for that seat; `errors[].path` is the seat key.\n`ticket_type_limit`: A ticket type has a minimum or maximum per order or performance; `errors[0].path` is the type, `message` is `min:N` or `max:N`.\n`price_changed`: The prices changed since the buyer saw them: the total is now different. `errors[0].path` is `totalCents`, `message` the new total in cents. Show it and let the buyer confirm again.",
+            "description": "`cart_empty`: The basket holds nothing to order.\n`performance_not_on_sale`: Tickets for this performance cannot be ordered now.\n`subscription_not_on_sale`: This subscription cannot be ordered now.\n`ticket_type_not_available`: A chosen ticket type does not exist or is not sold for that seat; `errors[].path` is the seat key.\n`ticket_type_limit`: A ticket type has a minimum or maximum per order or performance; `errors[0].path` is the type, `message` is `min:N` or `max:N`.\n`price_changed`: The prices changed since the buyer saw them: the total is now different. `errors[0].path` is `totalCents`, `message` the new total in cents. Show it and let the buyer confirm again.\n`discount_code_rejected`: The discount code does not count for this order. `errors[0].message` says why: `not_found`, `not_yet`, `over`, `used_up`, `other_tickets`, `min_tickets:N` or `min_dates:N`.",
             "content": {
               "application/problem+json": {
                 "schema": {

@@ -4,7 +4,7 @@ import { DomainError } from "@/core/errors";
 import { priceInZone, type SeatStatus, soldOn, soldUntil } from "@/core/events";
 import { seatFree, ticketLimit } from "@/core/orders";
 import { db, type Reader, type Tx } from "@/db";
-import { event, order, orderLine, payment, performance, performanceSeat, seat, subscription, ticketType } from "@/db/schema";
+import { event, order, orderDiscount, orderLine, payment, performance, performanceSeat, seat, subscription, ticketType } from "@/db/schema";
 import { announcePlaces, announceSeatChanges, announceSeats, freeSeats } from "@/modules/events/live-seats";
 import { lockSeats } from "@/modules/events/locks";
 import { frozenLayout } from "@/modules/events/frozen-layout";
@@ -260,7 +260,7 @@ export async function holdSeats(input: HoldInput, now = new Date()): Promise<Car
     await recalculate(tx, cart.id);
     await announceSeatChanges(tx, found.performance.id, Object.fromEntries(seats.map((s) => [s.key, "held" as const])), now);
     const [fresh] = await tx.select().from(order).where(eq(order.id, cart.id));
-    return toCart(tx, fresh!, token);
+    return toCart(tx, fresh!, token, now);
   });
 }
 
@@ -290,7 +290,7 @@ export async function releaseSeats(token: string, performanceId: string, seatKey
       await announceSeats(tx, freed, now);
     }
     const [fresh] = await tx.select().from(order).where(eq(order.id, cart.id));
-    return toCart(tx, fresh!);
+    return toCart(tx, fresh!, undefined, now);
   });
 }
 
@@ -346,6 +346,7 @@ export async function expireCarts(now = new Date()): Promise<number> {
             .where(inArray(order.id, unpaid))
             .orderBy(order.id);
     await tx.delete(orderLine).where(inArray(orderLine.orderId, ids));
+    await tx.delete(orderDiscount).where(inArray(orderDiscount.orderId, ids));
     // A payment that was still open runs out with its order. The order's end is the payment's end plus the
     // grace (PAYMENT_GRACE_MS, set in startPayment), so the seats stay held a few minutes longer than the
     // payment runs: the provider may still be settling it.
@@ -353,7 +354,7 @@ export async function expireCarts(now = new Date()): Promise<number> {
       .update(payment)
       .set({ status: "expired" })
       .where(and(inArray(payment.orderId, ids), inArray(payment.status, ["open", "pending"])));
-    await tx.update(order).set({ status: "expired", subtotalCents: 0, totalCents: 0 }).where(inArray(order.id, ids));
+    await tx.update(order).set({ status: "expired", subtotalCents: 0, discountCents: 0, totalCents: 0 }).where(inArray(order.id, ids));
     // A buyer may be looking at an order that was never paid: they hear it ran out.
     for (const o of over.filter((o) => o.status === "pending_payment")) await announceOrder(tx, o.id, "expired");
     for (const t of toTell) {

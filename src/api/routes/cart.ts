@@ -7,7 +7,7 @@ import { env } from "@/env";
 import { findPublicPerformanceId } from "@/modules/events";
 import { type Cart, getCart, hasOpenCart, holdSeats, holdSubscription, releaseSeats, setPlaces, TOKEN_PATTERN } from "@/modules/orders";
 import { KEY } from "@/seating/layout";
-import { defineRoute, iso, LocalizedTextSchema, orNull, PassDatesSchema } from "../kit";
+import { defineRoute, GivenDiscountsSchema, iso, LocalizedTextSchema, orNull, PassDatesSchema } from "../kit";
 import { PUBLIC_LIMITS, countPerIp, limitPerIp, networkHolds } from "../middleware";
 import type { Context } from "hono";
 
@@ -48,7 +48,8 @@ const CartPlaceSchema = z
 const CartSchema = z
   .object({
     expiresAt: z.iso.datetime().openapi({ description: "When the basket stops holding its seats. Never extended." }),
-    totalCents: z.number().int(),
+    discounts: GivenDiscountsSchema,
+    totalCents: z.number().int().openapi({ description: "Discounts taken off." }),
     seats: z.array(CartSeatSchema),
     places: z
       .array(CartPlaceSchema)
@@ -83,6 +84,7 @@ const seatView = (s: Cart["seats"][number]) => ({
 
 const view = (cart: Cart) => ({
   expiresAt: iso(cart.expiresAt),
+  discounts: cart.discounts.map(({ name, code, amountCents }) => ({ name, code, amountCents })),
   totalCents: cart.totalCents,
   places: cart.places.map((p) => ({
     eventSlug: p.eventSlug,

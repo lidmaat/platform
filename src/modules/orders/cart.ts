@@ -7,6 +7,7 @@ import { type PassDate } from "@/core/events";
 import { type LocalizedText } from "@/core/text";
 import { passDatesOfTypes, shownPassDates } from "@/modules/events/places";
 import { hashToken, newToken } from "@/server/seal";
+import { type AppliedDiscount, priceOrder } from "./discounts";
 
 // The basket itself: opening it, reading it, its total. Holding places in it is in holds.ts and places.ts.
 
@@ -60,6 +61,8 @@ export type Cart = {
   places: CartPlace[];
   /** Set: the basket holds a subscription, and nothing else. */
   subscription: CartSubscription | null;
+  /** The discounts that count by themselves; a code is typed at checkout. */
+  discounts: AppliedDiscount[];
   totalCents: number;
 };
 
@@ -219,21 +222,33 @@ async function cartSubscription(q: Reader, orderId: string, id: string, lines: C
   };
 }
 
-export async function toCart(q: Reader, row: typeof order.$inferSelect, token?: string): Promise<Cart> {
+export async function toCart(q: Reader, row: typeof order.$inferSelect, token: string | undefined, now: Date): Promise<Cart> {
   const seats = await cartSeats(q, row.id);
   const subscription = seats[0]?.subscriptionId ? await cartSubscription(q, row.id, seats[0].subscriptionId, seats) : null;
+  const places = await cartPlaces(q, row.id);
+  // Worked out when it is read, not kept: a discount may start or end while the basket waits.
+  const price = await priceOrder(
+    q,
+    [...seats.map((s) => ({ ...s, quantity: 1 })), ...places.map((p) => ({ ...p, seatKey: null }))].flatMap(
+      ({ performanceId, ticketTypeId, seatKey, unitPriceCents: unit, quantity }) =>
+        ticketTypeId ? [{ performanceId, ticketTypeId, seatKey, unit, quantity }] : [],
+    ),
+    null,
+    now,
+  );
   return {
     ...(token ? { token } : {}),
     status: "cart",
     expiresAt: row.expiresAt!,
     seats: subscription ? [] : seats,
     subscription,
-    places: await cartPlaces(q, row.id),
-    totalCents: row.totalCents,
+    places,
+    discounts: price.discounts,
+    totalCents: row.totalCents - (price.subtotalCents - price.totalCents),
   };
 }
 
-/** Totals follow the lines. */
+/** Totals follow the lines; what discounts take off them is worked out by `toCart`, and kept at checkout. */
 export async function recalculate(tx: Tx, orderId: string) {
   await tx
     .update(order)
@@ -250,7 +265,7 @@ export async function getCart(token: string, now = new Date()): Promise<Cart | n
     .select()
     .from(order)
     .where(and(eq(order.accessTokenHash, hashToken(token)), eq(order.status, "cart")));
-  return row && !holdExpired(row.expiresAt, now) ? toCart(db(), row) : null;
+  return row && !holdExpired(row.expiresAt, now) ? toCart(db(), row, undefined, now) : null;
 }
 
 /** Whether this token opens a basket that is not over: without reading what it holds. */

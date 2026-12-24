@@ -20,6 +20,7 @@ import {
   resendFailedConfirmations,
   resolveAttention,
   settleRefundByHand,
+  quoteBoxOffice,
   sellAtBoxOffice,
   sellSubscription,
   type BoxOfficeInput,
@@ -29,10 +30,10 @@ import {
 import { previewEmail } from "@/modules/mail";
 import { defaultProvider } from "@/modules/payments";
 import { KEY } from "@/seating/layout";
-import { actorOf, AttendeeNameSchema, defineRoute, IdParams, iso, LocaleSchema, orNull, safeText } from "../kit";
+import { actorOf, AttendeeNameSchema, defineRoute, IdParams, iso, LocaleSchema, orNull, safeText, TypedCodeSchema } from "../kit";
 import { limitPerStaff, type StaffEnv } from "../middleware";
 import { PLACED_STATUSES } from "@/core/orders";
-import { OrderRowSchema, OrderDetailSchema } from "./order-schemas";
+import { OrderRowSchema, OrderDetailSchema, OrderPriceSchema, priceView } from "./order-schemas";
 
 // Orders for the staff (design doc 05 §5): finding, reading, cancelling, recording refunds, a note and sending the tickets again.
 // Reading needs orders.view; cancelling, refunds and settling late payments orders.refund (money is involved);
@@ -210,7 +211,34 @@ const boxOfficeBuyer = {
   }),
   locale: LocaleSchema,
   payment: z.enum(BOX_OFFICE_PAYMENTS),
+  discountCode: TypedCodeSchema.default(null),
+  expectedTotalCents: z.number().int().min(0).optional().openapi({
+    description: "The total on the screen at the desk. When it is another one now, nothing is sold: `price_changed`.",
+  }),
 };
+
+const boxOfficePriceRoute = defineRoute({
+  perm: "orders.create",
+  tag: "Orders",
+  method: "post",
+  path: "/box-office/price",
+  summary: "What a sale at the box office costs",
+  description: "The total with its discounts, before selling. Of a performance or a subscription. Changes nothing.",
+  body: z
+    .object({
+      performanceId: z.uuid().optional(),
+      subscriptionId: z.uuid().optional(),
+      seats: boxOfficeSeats.default([]),
+      places: z
+        .array(z.object({ ticketTypeId: z.uuid(), quantity: z.number().int().min(0).max(MAX_BOX_OFFICE_TICKETS) }))
+        .max(20)
+        .default([]),
+      discountCode: TypedCodeSchema.default(null),
+    })
+    .refine((b) => !b.performanceId !== !b.subscriptionId, "Give `performanceId` or `subscriptionId`"),
+  ok: [200, "The price", OrderPriceSchema],
+  errors: ["invalid_request", "performance_not_found", "subscription_not_on_sale", "ticket_type_not_available"],
+});
 
 const SoldSchema = z.object({
   id: z.uuid(),
@@ -262,6 +290,8 @@ const sellRoute = defineRoute({
     "places_not_available",
     "ticket_type_not_available",
     "ticket_type_limit",
+    "price_changed",
+    "discount_code_rejected",
     "payments_unavailable",
   ],
 });
@@ -284,6 +314,8 @@ const sellSubscriptionRoute = defineRoute({
     "seat_not_found",
     "seat_taken",
     "ticket_type_not_available",
+    "price_changed",
+    "discount_code_rejected",
     "payments_unavailable",
   ],
 });
@@ -417,6 +449,19 @@ const resendFailedRoute = defineRoute({
   ok: [202, "Queued", z.object({ resent: z.number().int(), skipped: z.number().int() })],
 });
 
+export const boxOfficeRoutes = new OpenAPIHono<StaffEnv>()
+  .openapi(boxOfficePriceRoute, async (c) => c.json(priceView(await quoteBoxOffice(c.req.valid("json"))), 200))
+  .openapi(sellRoute, async (c) => {
+    const body = c.req.valid("json");
+    await checkBoxOfficeBuyer(body);
+    return c.json(soldView(await sellAtBoxOffice(body, actorOf(c))), 201);
+  })
+  .openapi(sellSubscriptionRoute, async (c) => {
+    const body = c.req.valid("json");
+    await checkBoxOfficeBuyer(body);
+    return c.json(soldView(await sellSubscription(body, actorOf(c))), 201);
+  });
+
 export const ordersRoutes = new OpenAPIHono<StaffEnv>()
   .openapi(failedMailsRoute, async (c) => c.json({ count: await countFailedConfirmations() }, 200))
   .openapi(resendFailedRoute, async (c) => c.json(await resendFailedConfirmations(actorOf(c)), 202))
@@ -473,16 +518,6 @@ export const ordersRoutes = new OpenAPIHono<StaffEnv>()
       ? await refundViaProvider(id, body, actorOf(c))
       : { id: await recordRefund(id, body, actorOf(c)), status: "done" as const };
     return c.json(result, 201);
-  })
-  .openapi(sellRoute, async (c) => {
-    const body = c.req.valid("json");
-    await checkBoxOfficeBuyer(body);
-    return c.json(soldView(await sellAtBoxOffice(body, actorOf(c))), 201);
-  })
-  .openapi(sellSubscriptionRoute, async (c) => {
-    const body = c.req.valid("json");
-    await checkBoxOfficeBuyer(body);
-    return c.json(soldView(await sellSubscription(body, actorOf(c))), 201);
   })
   .openapi(noteRoute, async (c) => {
     await setOrderNote(c.req.valid("param").id, c.req.valid("json").note, actorOf(c));

@@ -54,6 +54,9 @@ export const AUDIT_ACTIONS = [
   "subscription.delete",
   "subscription.renewal_start",
   "subscription.renewal_remind",
+  "discount.create",
+  "discount.update",
+  "discount.delete",
   "payment_provider.update",
   "order.cancel",
   "order.note_update",
@@ -69,7 +72,17 @@ export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
 /** Groups for filtering the list: the part before the dot. */
 export const AUDIT_GROUPS = [...new Set(AUDIT_ACTIONS.map((a) => a.split(".")[0]))] as (
-  "organization" | "settings" | "staff" | "account" | "venue" | "season" | "event" | "subscription" | "payment_provider" | "order"
+  | "organization"
+  | "settings"
+  | "staff"
+  | "account"
+  | "venue"
+  | "season"
+  | "event"
+  | "subscription"
+  | "discount"
+  | "payment_provider"
+  | "order"
 )[];
 export type AuditGroup = (typeof AUDIT_GROUPS)[number];
 

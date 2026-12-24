@@ -236,7 +236,7 @@ export async function holdSubscription(input: SubscriptionHold, now = new Date()
       now,
     );
     const [fresh] = await tx.select().from(order).where(eq(order.id, cartId));
-    return toCart(tx, fresh!, token);
+    return toCart(tx, fresh!, token, now);
   });
 }
 
@@ -252,7 +252,10 @@ export async function priceSubscription(
   lines: readonly CartLine[],
   choices: readonly SubscriptionChoice[],
   now: Date,
-): Promise<{ title: LocalizedText; priced: { line: CartLine["line"]; type: TicketType; names: string[]; unit: number }[] }> {
+): Promise<{
+  title: LocalizedText;
+  priced: { line: CartLine["line"]; seatKey: string; type: TicketType; names: string[]; unit: number }[];
+}> {
   const { row, dates, rates } = await forSale(tx, subscriptionId);
   const [renewal] = await tx
     .select({ id: subscriptionRenewal.id })
@@ -275,7 +278,13 @@ export async function priceSubscription(
     const shares = splitOverDates(priceOf(type, own, key), own.length);
     const name = choice?.attendeeName?.trim() ?? "";
     if (type!.requiresAttendeeName && !name) throw new DomainError("attendee_names_required", [{ path: key, message: "name_required" }]);
-    return own.map((l, i) => ({ line: l.line, type: type!, names: type!.requiresAttendeeName ? [name] : [], unit: shares[i]! }));
+    return own.map((l, i) => ({
+      line: l.line,
+      seatKey: key,
+      type: type!,
+      names: type!.requiresAttendeeName ? [name] : [],
+      unit: shares[i]!,
+    }));
   });
   return { title: row.name, priced };
 }
@@ -300,6 +309,7 @@ export async function subscriptionForBoxOffice(
     return chosen[i]!.map((s, d) => ({
       performanceId: s.performanceId,
       seatId: s.seatId,
+      seatKey: c.seatKey,
       type: type!,
       unit: shares[d]!,
       quantity: 1,

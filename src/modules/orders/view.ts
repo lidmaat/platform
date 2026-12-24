@@ -19,6 +19,7 @@ import {
   venue,
 } from "@/db/schema";
 import { type PaymentStatus } from "@/core/payments";
+import { discountsOfOrder } from "./discounts";
 import { ticketQr } from "./ticket-code";
 import { fullName, seatColumns, type SeatLabel, seatOf } from "./shared";
 import { getRegional } from "@/modules/organization";
@@ -38,7 +39,8 @@ type OrderLineView = {
   ticketTypeName: LocalizedText;
   quantity: number;
   seat: SeatLabel;
-  totalCents: number;
+  /** Before discounts. */
+  priceCents: number;
 };
 
 export type OrderTicketView = {
@@ -69,6 +71,8 @@ export type OrderView = {
   locale: Locale;
   buyerName: string;
   buyerEmail: string;
+  /** What came off the prices of the lines. */
+  discounts: { name: LocalizedText; code: string | null; amountCents: number }[];
   totalCents: number;
   /** Until when an order awaiting payment keeps its seats. */
   expiresAt: Date | null;
@@ -97,7 +101,7 @@ export async function findOrder(token: string, now = new Date()): Promise<OrderV
       quantity: orderLine.quantity,
       seatKey: seat.seatKey,
       ...seatColumns,
-      totalCents: orderLine.totalCents,
+      priceCents: sql<number>`${orderLine.totalCents} + ${orderLine.discountCents}`,
       subscriptionSlug: subscription.slug,
       subscriptionName: subscription.name,
     })
@@ -154,6 +158,7 @@ export async function findOrder(token: string, now = new Date()): Promise<OrderV
     locale: row.locale,
     buyerName: fullName(row.buyerFirstName, row.buyerLastName),
     buyerEmail: row.buyerEmail ?? "",
+    discounts: await discountsOfOrder(db(), row.id),
     totalCents: row.totalCents,
     expiresAt: row.expiresAt,
     // A seat of a subscription is one line on all its dates.
@@ -169,7 +174,7 @@ export async function findOrder(token: string, now = new Date()): Promise<OrderV
       ticketTypeName: l!.ticketTypeName,
       quantity: l!.quantity,
       seat: seatOf(l!),
-      totalCents: others.reduce((sum, o) => sum + o.totalCents, l!.totalCents),
+      priceCents: others.reduce((sum, o) => sum + o.priceCents, l!.priceCents),
     })),
     payment: paid ? { status: paid.status, checkoutUrl: paid.checkoutUrl, qrPayload: paid.qrPayload, expiresAt: paid.expiresAt } : null,
     tickets: tickets.map((t) => ({

@@ -2,6 +2,7 @@ import { createRoute, z } from "@hono/zod-openapi";
 import type { Context, MiddlewareHandler } from "hono";
 import { ADDRESS_COUNTRIES } from "@/core/address";
 import { type ErrorCode, ERRORS } from "@/core/errors";
+import { MAX_DISCOUNT_CODE_LENGTH } from "@/core/discounts";
 import { FILE_PURPOSES } from "@/core/files";
 import { ADDRESS_LIMITS, MAX_TITLE_LENGTH } from "@/core/constants";
 import { LOCALES } from "@/core/locale";
@@ -219,6 +220,14 @@ export const RequiredLocalizedTextSchema = LocalizedTextSchema.transform((text) 
  * nullable in the OpenAPI document (everywhere it is used), so it is a union instead.
  */
 export const orNull = <T extends z.ZodType>(schema: T) => z.union([schema, z.null()]);
+
+/** A discount code as someone types it; whether it counts is decided with the price. */
+export const TypedCodeSchema = orNull(safeText(MAX_DISCOUNT_CODE_LENGTH)).openapi({ example: "LEDEN" });
+
+/** Discounts on a basket or an order. */
+export const GivenDiscountsSchema = z
+  .array(z.object({ name: LocalizedTextSchema, code: orNull(z.string()), amountCents: z.number().int() }))
+  .openapi({ description: "What comes off the prices, per discount." });
 
 /** A date as the API shows it (ISO 8601), or null for no date. */
 export function iso(date: Date): string;

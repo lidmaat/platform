@@ -16,6 +16,7 @@ import { recordChange } from "@/modules/audit";
 import { listOrderMails, type MailRow, originalOrderMail } from "@/modules/mail/log";
 import { queueEmail } from "@/modules/mail/send";
 import { mailConfirmation } from "./confirm";
+import { discountsOfOrder } from "./discounts";
 import { unsealOrNull } from "@/server/seal";
 import { addRefund, listRefunds, type OrderRefundResult, refundOrderViaProvider, refundState, type RefundView } from "./refunds";
 import { announceOrder, fullName, ORDER_TOKEN_PURPOSE, seatColumns, type SeatLabel, seatOf } from "./shared";
@@ -131,6 +132,8 @@ export type OrderDetail = {
   channel: OrderChannel;
   locale: Locale;
   buyer: { firstName: string; lastName: string; email: string; phone: string | null };
+  /** What came off the prices of the lines, together the `discountCents` of the lines. */
+  discounts: { name: LocalizedText; code: string | null; amountCents: number }[];
   totalCents: number;
   createdAt: Date;
   confirmedAt: Date | null;
@@ -151,6 +154,7 @@ export type OrderDetail = {
     quantity: number;
     seat: SeatLabel;
     unitPriceCents: number;
+    discountCents: number;
     totalCents: number;
   }[];
   tickets: {
@@ -207,6 +211,7 @@ export async function getOrderDetail(id: string, options: { withBuyerPage: boole
         quantity: orderLine.quantity,
         ...seatColumns,
         unitPriceCents: orderLine.unitPriceCents,
+        discountCents: orderLine.discountCents,
         totalCents: orderLine.totalCents,
       })
       .from(orderLine)
@@ -236,7 +241,8 @@ export async function getOrderDetail(id: string, options: { withBuyerPage: boole
       .orderBy(asc(ticket.createdAt), asc(ticket.id)),
     db().select().from(payment).where(eq(payment.orderId, id)).orderBy(desc(payment.createdAt)),
   ]);
-  const [money, refunds, mails, passes] = await Promise.all([
+  const [discounts, money, refunds, mails, passes] = await Promise.all([
+    discountsOfOrder(db(), id),
     refundState(db(), id),
     listRefunds(payments.map((p) => p.id)),
     listOrderMails(id),
@@ -252,6 +258,7 @@ export async function getOrderDetail(id: string, options: { withBuyerPage: boole
     channel: row.channel,
     locale: row.locale,
     buyer: { firstName: row.buyerFirstName ?? "", lastName: row.buyerLastName ?? "", email: row.buyerEmail ?? "", phone: row.buyerPhone },
+    discounts,
     totalCents: row.totalCents,
     createdAt: row.createdAt,
     confirmedAt: row.confirmedAt,

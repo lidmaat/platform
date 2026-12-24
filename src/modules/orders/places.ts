@@ -139,6 +139,6 @@ export async function setPlaces(input: PlacesInput, now = new Date()): Promise<C
     await recalculate(tx, cart.id);
     for (const id of dateIds.toSorted()) await announcePlaces(tx, id, now);
     const [fresh] = await tx.select().from(order).where(eq(order.id, cart.id));
-    return toCart(tx, fresh!, token);
+    return toCart(tx, fresh!, token, now);
   });
 }

@@ -1,5 +1,6 @@
 export * from "./audit";
 export * from "./auth";
+export * from "./discount";
 export * from "./email";
 export * from "./event";
 export * from "./file";

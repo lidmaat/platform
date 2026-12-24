@@ -170,7 +170,16 @@ export default async function OrderPage({ params }: PageProps<"/dashboard/ticket
                     {l.seat ? seatName(l.seat) : `${l.quantity} ×`} · {name(l.ticketTypeName)}
                   </span>
                 </span>
-                <span className="tabular-nums">{euros(l.totalCents)}</span>
+                <span className="tabular-nums">{euros(l.totalCents + l.discountCents)}</span>
+              </li>
+            ))}
+            {order.discounts.map((d, i) => (
+              <li key={`discount-${i}`} className="flex justify-between gap-3 p-3">
+                <span>
+                  {t("discount", { name: name(d.name) })}
+                  {d.code && <span className="text-muted-foreground"> ({d.code})</span>}
+                </span>
+                <span className="tabular-nums">{euros(-d.amountCents)}</span>
               </li>
             ))}
             <li className="flex justify-between gap-3 p-3 font-semibold">

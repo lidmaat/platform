@@ -63,6 +63,13 @@ export const ERRORS = {
   revision_conflict: [409, "Someone else saved this plan in the meantime; reload it."],
   seating_plan_in_use: [409, "Performances use this seating plan."],
   import_failed: [400, "The file could not be read as a seating plan; see errors."],
+  discount_not_found: [404, "No such discount."],
+  discount_code_taken: [409, "Another discount already has this code."],
+  discount_target_not_found: [409, "An event, subscription or ticket type the discount is for does not exist (any more)."],
+  discount_code_rejected: [
+    409,
+    "The discount code does not count for this order. `errors[0].message` says why: `not_found`, `not_yet`, `over`, `used_up`, `other_tickets`, `min_tickets:N` or `min_dates:N`.",
+  ],
   season_not_found: [404, "No such season."],
   season_overlap: [409, "Overlaps with another season."],
   season_dates: [400, "The season ends before it starts."],

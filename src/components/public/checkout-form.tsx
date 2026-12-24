@@ -14,6 +14,7 @@ import {
   ticketCount,
   useCountdown,
 } from "@/components/public/cart-summary";
+import { DiscountCodeField, DiscountLines, useOrderPrice } from "@/components/common/order-price";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldSet, FieldLegend } from "@/components/ui/field";
@@ -174,12 +175,24 @@ export function CheckoutForm({
     const price = sold ? priceInZone(type, s.zoneKey) : "unavailable";
     return price === "unavailable" ? null : (price ?? 0);
   };
-  const total = useMemo(() => {
+  const fullPrice = useMemo(() => {
     if (!mine) return 0;
     const seatTotal = seats.reduce((sum, s) => sum + (priceOf(s, typeOf(s)) ?? s.unitPriceCents), 0);
     return seatTotal + mine.places.reduce((sum, p) => sum + p.unitPriceCents * p.quantity, 0);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the helpers only read `chosen`, `ticketTypes` and `mine`
   }, [mine, chosen, ticketTypes]);
+  const choices = seats.map((s) => ({
+    eventSlug: s.eventSlug,
+    performanceSlug: s.performanceSlug,
+    seatKey: s.seatKey,
+    ticketTypeId: typeOf(s),
+  }));
+  const discount = useOrderPrice(
+    mine && ticketCount(mine) > 0 && !expired ? (subscription ? { subscriptionSeats: choices } : { choices }) : null,
+    mine && Object.keys(chosen).length === 0 ? { subtotalCents: fullPrice, discounts: mine.discounts, totalCents: mine.totalCents } : null,
+    (body) => apiRequest("POST", "/checkout/price", { body }),
+  );
+  const total = discount.price?.totalCents ?? fullPrice;
 
   function onSubmit(form: FormData) {
     const text = (key: string) => String(form.get(key) ?? "").trim();
@@ -193,6 +206,10 @@ export function CheckoutForm({
     if (text("email").toLowerCase() !== text("emailRepeat").toLowerCase()) {
       showAt("emailRepeat", t("emailMismatch"));
       return;
+    }
+    if (discount.unapplied) {
+      discount.apply();
+      return submit(async () => t("codeApplied"));
     }
     return submit(async () => {
       const result = await apiRequest("POST", "/checkout", {
@@ -211,6 +228,7 @@ export function CheckoutForm({
               ticketTypeId: p.ticketTypeId,
               names: form.getAll(`name-${placeKey(p)}`).map((n) => String(n).trim()),
             })),
+          discountCode: discount.code,
           expectedTotalCents: total,
         },
       });
@@ -218,8 +236,9 @@ export function CheckoutForm({
         // The basket is gone (time over, or already ordered): nothing left to do here.
         if (result.problem.code === "cart_not_found") over();
         // Prices changed since the page was loaded: show the new ones (prices and basket again), the buyer confirms again.
-        if (result.problem.code === "price_changed") {
+        if (result.problem.code === "price_changed" || result.problem.code === "discount_code_rejected") {
           router.refresh();
+          discount.refresh();
           const again = await apiRequest("GET", "/cart");
           if (again.ok) setCart(again.data.cart);
         }
@@ -462,6 +481,8 @@ export function CheckoutForm({
         </ul>
 
         <div className="mt-auto space-y-3">
+          <DiscountCodeField state={discount} disabled={expired} />
+          <DiscountLines discounts={discount.price?.discounts ?? []} fallback={fallback} />
           <p className="flex justify-between border-t pt-3 font-semibold">
             <span>{tCart("total")}</span>
             <span>{euros(total)}</span>
@@ -471,7 +492,7 @@ export function CheckoutForm({
               <AlertDescription>{error}</AlertDescription>
             </Alert>
           )}
-          <Button type="submit" className="w-full" disabled={pending || expired} aria-busy={pending}>
+          <Button type="submit" className="w-full" disabled={pending || expired || discount.pending} aria-busy={pending}>
             {total > 0 ? t("submit") : t("submitFree")}
           </Button>
           {/* The button only greys out while the order goes in: a screen reader hears it here. */}

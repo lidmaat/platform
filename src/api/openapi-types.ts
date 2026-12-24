@@ -1754,7 +1754,7 @@ export interface paths {
                     /** @description Only what this account did. */
                     actor?: string;
                     /** @description Only actions of this kind. */
-                    group?: "organization" | "settings" | "staff" | "role" | "account" | "venue" | "season" | "event" | "subscription" | "payment_provider" | "order";
+                    group?: "organization" | "settings" | "staff" | "role" | "account" | "venue" | "season" | "event" | "subscription" | "discount" | "payment_provider" | "order";
                     /** @description From this day, in the organization's time zone. */
                     from?: string;
                     /** @description Up to and including this day. */
@@ -2494,320 +2494,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/box-office/orders": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Sell at the box office
-         * @description Makes an order in one step: seats (each with a ticket type) or a number of free places, the buyer and how they pay. Staff may sell blocked seats and box-office-only ticket types, also outside the sale period. `cash` (or nothing to pay) is confirmed at once; `online` waits for the buyer to pay online on the order page (`orderPage`), with the connected provider. Without an e-mail address no mail is sent. A choice that leaves a single seat answers `single_seat` until `allowSingles` is true.
-         *
-         *     Needs the permission `orders.create`.
-         */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": {
-                        /** Format: uuid */
-                        performanceId: string;
-                        /** @default [] */
-                        seats?: {
-                            seatKey: string;
-                            /** Format: uuid */
-                            ticketTypeId: string;
-                            /** @example An Peeters */
-                            attendeeName?: string;
-                        }[];
-                        /** @default [] */
-                        places?: {
-                            /** Format: uuid */
-                            ticketTypeId: string;
-                            quantity: number;
-                            /** @description A name per ticket, for ticket types that ask for it. Empty or left out: in the buyer's name. */
-                            attendeeNames?: string[];
-                        }[];
-                        buyer: {
-                            /** @default  */
-                            firstName?: string;
-                            /** @default  */
-                            lastName?: string;
-                            /** @default null */
-                            email?: string | null;
-                            /** @default null */
-                            phone?: string | null;
-                        };
-                        /**
-                         * @example nl
-                         * @enum {string}
-                         */
-                        locale: "nl" | "en";
-                        /** @enum {string} */
-                        payment: "cash" | "online";
-                        /** @default false */
-                        allowSingles?: boolean;
-                    };
-                };
-            };
-            responses: {
-                /** @description Sold (or waiting for payment) */
-                201: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** Format: uuid */
-                            id: string;
-                            number: string;
-                            /** @enum {string} */
-                            status: "pending_payment" | "confirmed";
-                            totalCents: number;
-                            /** @description The buyer's page: the tickets, and where they pay online while the order waits. */
-                            orderPage: string;
-                        };
-                    };
-                };
-                /**
-                 * @description `invalid_request`: The request is not valid; see errors.
-                 *     `no_seats_chosen`: Choose at least one seat.
-                 *     `seat_not_found`: A chosen seat does not exist at this performance.
-                 */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/problem+json": components["schemas"]["Problem"];
-                    };
-                };
-                /** @description `not_signed_in`: Sign in first. */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/problem+json": components["schemas"]["Problem"];
-                    };
-                };
-                /**
-                 * @description `not_staff`: This account has no access to the admin.
-                 *     `missing_permission`: You do not have the permission for this.
-                 */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/problem+json": components["schemas"]["Problem"];
-                    };
-                };
-                /** @description `performance_not_found`: No such performance. */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/problem+json": components["schemas"]["Problem"];
-                    };
-                };
-                /**
-                 * @description `performance_not_on_sale`: Tickets for this performance cannot be ordered now.
-                 *     `seat_taken`: A chosen seat is in another basket or sold; nothing was held.
-                 *     `places_not_for_sale`: This performance has no free places, or no ticket type sells them.
-                 *     `places_not_available`: Not that many places are left; nothing changed. `errors[0].message` says how many are.
-                 *     `ticket_type_not_available`: A chosen ticket type does not exist or is not sold for that seat; `errors[].path` is the seat key.
-                 *     `ticket_type_limit`: A ticket type has a minimum or maximum per order or performance; `errors[0].path` is the type, `message` is `min:N` or `max:N`.
-                 */
-                409: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/problem+json": components["schemas"]["Problem"];
-                    };
-                };
-                /** @description `single_seat`: The choice would leave a single seat free between taken seats; a better choice exists. The seats left alone are in `errors`. */
-                422: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/problem+json": components["schemas"]["Problem"];
-                    };
-                };
-                /** @description `payments_unavailable`: Online payment is not set up on this instance. */
-                503: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/problem+json": components["schemas"]["Problem"];
-                    };
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/box-office/subscriptions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Sell a subscription at the box office
-         * @description Like `POST /box-office/orders`: every seat is sold on all dates of the subscription. Staff may sell blocked seats and box-office-only rates, also outside the sales period, until the first date starts.
-         *
-         *     Needs the permission `orders.create`.
-         */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": {
-                        /** Format: uuid */
-                        subscriptionId: string;
-                        seats: {
-                            seatKey: string;
-                            /** Format: uuid */
-                            ticketTypeId: string;
-                            /** @example An Peeters */
-                            attendeeName?: string;
-                        }[];
-                        buyer: {
-                            /** @default  */
-                            firstName?: string;
-                            /** @default  */
-                            lastName?: string;
-                            /** @default null */
-                            email?: string | null;
-                            /** @default null */
-                            phone?: string | null;
-                        };
-                        /**
-                         * @example nl
-                         * @enum {string}
-                         */
-                        locale: "nl" | "en";
-                        /** @enum {string} */
-                        payment: "cash" | "online";
-                    };
-                };
-            };
-            responses: {
-                /** @description Sold (or waiting for payment) */
-                201: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** Format: uuid */
-                            id: string;
-                            number: string;
-                            /** @enum {string} */
-                            status: "pending_payment" | "confirmed";
-                            totalCents: number;
-                            /** @description The buyer's page: the tickets, and where they pay online while the order waits. */
-                            orderPage: string;
-                        };
-                    };
-                };
-                /**
-                 * @description `invalid_request`: The request is not valid; see errors.
-                 *     `seat_not_found`: A chosen seat does not exist at this performance.
-                 */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/problem+json": components["schemas"]["Problem"];
-                    };
-                };
-                /** @description `not_signed_in`: Sign in first. */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/problem+json": components["schemas"]["Problem"];
-                    };
-                };
-                /**
-                 * @description `not_staff`: This account has no access to the admin.
-                 *     `missing_permission`: You do not have the permission for this.
-                 */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/problem+json": components["schemas"]["Problem"];
-                    };
-                };
-                /** @description `subscription_not_found`: No such subscription. */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/problem+json": components["schemas"]["Problem"];
-                    };
-                };
-                /**
-                 * @description `subscription_not_on_sale`: This subscription cannot be ordered now.
-                 *     `seat_taken`: A chosen seat is in another basket or sold; nothing was held.
-                 *     `ticket_type_not_available`: A chosen ticket type does not exist or is not sold for that seat; `errors[].path` is the seat key.
-                 */
-                409: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/problem+json": components["schemas"]["Problem"];
-                    };
-                };
-                /** @description `payments_unavailable`: Online payment is not set up on this instance. */
-                503: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/problem+json": components["schemas"]["Problem"];
-                    };
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/orders/{id}/note": {
         parameters: {
             query?: never;
@@ -3332,6 +3018,458 @@ export interface paths {
                  *     `too_many_requests`: Too many requests. Wait a moment and try again.
                  */
                 429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/box-office/price": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * What a sale at the box office costs
+         * @description The total with its discounts, before selling. Of a performance or a subscription. Changes nothing.
+         *
+         *     Needs the permission `orders.create`.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        performanceId?: string;
+                        /** Format: uuid */
+                        subscriptionId?: string;
+                        /** @default [] */
+                        seats?: {
+                            seatKey: string;
+                            /** Format: uuid */
+                            ticketTypeId: string;
+                            /** @example An Peeters */
+                            attendeeName?: string;
+                        }[];
+                        /** @default [] */
+                        places?: {
+                            /** Format: uuid */
+                            ticketTypeId: string;
+                            quantity: number;
+                        }[];
+                        /**
+                         * @default null
+                         * @example LEDEN
+                         */
+                        discountCode?: string | null;
+                    };
+                };
+            };
+            responses: {
+                /** @description The price */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["OrderPrice"];
+                    };
+                };
+                /** @description `invalid_request`: The request is not valid; see errors. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description `not_signed_in`: Sign in first. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /**
+                 * @description `not_staff`: This account has no access to the admin.
+                 *     `missing_permission`: You do not have the permission for this.
+                 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description `performance_not_found`: No such performance. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /**
+                 * @description `subscription_not_on_sale`: This subscription cannot be ordered now.
+                 *     `ticket_type_not_available`: A chosen ticket type does not exist or is not sold for that seat; `errors[].path` is the seat key.
+                 */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/box-office/orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sell at the box office
+         * @description Makes an order in one step: seats (each with a ticket type) or a number of free places, the buyer and how they pay. Staff may sell blocked seats and box-office-only ticket types, also outside the sale period. `cash` (or nothing to pay) is confirmed at once; `online` waits for the buyer to pay online on the order page (`orderPage`), with the connected provider. Without an e-mail address no mail is sent. A choice that leaves a single seat answers `single_seat` until `allowSingles` is true.
+         *
+         *     Needs the permission `orders.create`.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        performanceId: string;
+                        /** @default [] */
+                        seats?: {
+                            seatKey: string;
+                            /** Format: uuid */
+                            ticketTypeId: string;
+                            /** @example An Peeters */
+                            attendeeName?: string;
+                        }[];
+                        /** @default [] */
+                        places?: {
+                            /** Format: uuid */
+                            ticketTypeId: string;
+                            quantity: number;
+                            /** @description A name per ticket, for ticket types that ask for it. Empty or left out: in the buyer's name. */
+                            attendeeNames?: string[];
+                        }[];
+                        buyer: {
+                            /** @default  */
+                            firstName?: string;
+                            /** @default  */
+                            lastName?: string;
+                            /** @default null */
+                            email?: string | null;
+                            /** @default null */
+                            phone?: string | null;
+                        };
+                        /**
+                         * @example nl
+                         * @enum {string}
+                         */
+                        locale: "nl" | "en";
+                        /** @enum {string} */
+                        payment: "cash" | "online";
+                        /**
+                         * @default null
+                         * @example LEDEN
+                         */
+                        discountCode?: string | null;
+                        /** @description The total on the screen at the desk. When it is another one now, nothing is sold: `price_changed`. */
+                        expectedTotalCents?: number;
+                        /** @default false */
+                        allowSingles?: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description Sold (or waiting for payment) */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: uuid */
+                            id: string;
+                            number: string;
+                            /** @enum {string} */
+                            status: "pending_payment" | "confirmed";
+                            totalCents: number;
+                            /** @description The buyer's page: the tickets, and where they pay online while the order waits. */
+                            orderPage: string;
+                        };
+                    };
+                };
+                /**
+                 * @description `invalid_request`: The request is not valid; see errors.
+                 *     `no_seats_chosen`: Choose at least one seat.
+                 *     `seat_not_found`: A chosen seat does not exist at this performance.
+                 */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description `not_signed_in`: Sign in first. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /**
+                 * @description `not_staff`: This account has no access to the admin.
+                 *     `missing_permission`: You do not have the permission for this.
+                 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description `performance_not_found`: No such performance. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /**
+                 * @description `performance_not_on_sale`: Tickets for this performance cannot be ordered now.
+                 *     `seat_taken`: A chosen seat is in another basket or sold; nothing was held.
+                 *     `places_not_for_sale`: This performance has no free places, or no ticket type sells them.
+                 *     `places_not_available`: Not that many places are left; nothing changed. `errors[0].message` says how many are.
+                 *     `ticket_type_not_available`: A chosen ticket type does not exist or is not sold for that seat; `errors[].path` is the seat key.
+                 *     `ticket_type_limit`: A ticket type has a minimum or maximum per order or performance; `errors[0].path` is the type, `message` is `min:N` or `max:N`.
+                 *     `price_changed`: The prices changed since the buyer saw them: the total is now different. `errors[0].path` is `totalCents`, `message` the new total in cents. Show it and let the buyer confirm again.
+                 *     `discount_code_rejected`: The discount code does not count for this order. `errors[0].message` says why: `not_found`, `not_yet`, `over`, `used_up`, `other_tickets`, `min_tickets:N` or `min_dates:N`.
+                 */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description `single_seat`: The choice would leave a single seat free between taken seats; a better choice exists. The seats left alone are in `errors`. */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description `payments_unavailable`: Online payment is not set up on this instance. */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/box-office/subscriptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sell a subscription at the box office
+         * @description Like `POST /box-office/orders`: every seat is sold on all dates of the subscription. Staff may sell blocked seats and box-office-only rates, also outside the sales period, until the first date starts.
+         *
+         *     Needs the permission `orders.create`.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        subscriptionId: string;
+                        seats: {
+                            seatKey: string;
+                            /** Format: uuid */
+                            ticketTypeId: string;
+                            /** @example An Peeters */
+                            attendeeName?: string;
+                        }[];
+                        buyer: {
+                            /** @default  */
+                            firstName?: string;
+                            /** @default  */
+                            lastName?: string;
+                            /** @default null */
+                            email?: string | null;
+                            /** @default null */
+                            phone?: string | null;
+                        };
+                        /**
+                         * @example nl
+                         * @enum {string}
+                         */
+                        locale: "nl" | "en";
+                        /** @enum {string} */
+                        payment: "cash" | "online";
+                        /**
+                         * @default null
+                         * @example LEDEN
+                         */
+                        discountCode?: string | null;
+                        /** @description The total on the screen at the desk. When it is another one now, nothing is sold: `price_changed`. */
+                        expectedTotalCents?: number;
+                    };
+                };
+            };
+            responses: {
+                /** @description Sold (or waiting for payment) */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: uuid */
+                            id: string;
+                            number: string;
+                            /** @enum {string} */
+                            status: "pending_payment" | "confirmed";
+                            totalCents: number;
+                            /** @description The buyer's page: the tickets, and where they pay online while the order waits. */
+                            orderPage: string;
+                        };
+                    };
+                };
+                /**
+                 * @description `invalid_request`: The request is not valid; see errors.
+                 *     `seat_not_found`: A chosen seat does not exist at this performance.
+                 */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description `not_signed_in`: Sign in first. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /**
+                 * @description `not_staff`: This account has no access to the admin.
+                 *     `missing_permission`: You do not have the permission for this.
+                 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description `subscription_not_found`: No such subscription. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /**
+                 * @description `subscription_not_on_sale`: This subscription cannot be ordered now.
+                 *     `seat_taken`: A chosen seat is in another basket or sold; nothing was held.
+                 *     `ticket_type_not_available`: A chosen ticket type does not exist or is not sold for that seat; `errors[].path` is the seat key.
+                 *     `price_changed`: The prices changed since the buyer saw them: the total is now different. `errors[0].path` is `totalCents`, `message` the new total in cents. Show it and let the buyer confirm again.
+                 *     `discount_code_rejected`: The discount code does not count for this order. `errors[0].message` says why: `not_found`, `not_yet`, `over`, `used_up`, `other_tickets`, `min_tickets:N` or `min_dates:N`.
+                 */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description `payments_unavailable`: Online payment is not set up on this instance. */
+                503: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -5236,6 +5374,345 @@ export interface paths {
             };
         };
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/discounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Discounts
+         * @description Needs the permission `events.manage`.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Newest first */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            discounts: components["schemas"]["Discount"][];
+                        };
+                    };
+                };
+                /** @description `not_signed_in`: Sign in first. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /**
+                 * @description `not_staff`: This account has no access to the admin.
+                 *     `missing_permission`: You do not have the permission for this.
+                 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Add a discount
+         * @description Needs the permission `events.manage`.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["DiscountInput"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Discount"];
+                    };
+                };
+                /** @description `invalid_request`: The request is not valid; see errors. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description `not_signed_in`: Sign in first. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /**
+                 * @description `not_staff`: This account has no access to the admin.
+                 *     `missing_permission`: You do not have the permission for this.
+                 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /**
+                 * @description `discount_code_taken`: Another discount already has this code.
+                 *     `discount_target_not_found`: An event, subscription or ticket type the discount is for does not exist (any more).
+                 */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/discounts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One discount
+         * @description Needs the permission `events.manage`.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The discount */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Discount"];
+                    };
+                };
+                /** @description `not_signed_in`: Sign in first. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /**
+                 * @description `not_staff`: This account has no access to the admin.
+                 *     `missing_permission`: You do not have the permission for this.
+                 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description `discount_not_found`: No such discount. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        /**
+         * Change a discount
+         * @description Replaces all of it; what is left out gets its default. Orders that were placed keep what they got.
+         *
+         *     Needs the permission `events.manage`.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["DiscountInput"];
+                };
+            };
+            responses: {
+                /** @description Saved */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Discount"];
+                    };
+                };
+                /** @description `invalid_request`: The request is not valid; see errors. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description `not_signed_in`: Sign in first. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /**
+                 * @description `not_staff`: This account has no access to the admin.
+                 *     `missing_permission`: You do not have the permission for this.
+                 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description `discount_not_found`: No such discount. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /**
+                 * @description `discount_code_taken`: Another discount already has this code.
+                 *     `discount_target_not_found`: An event, subscription or ticket type the discount is for does not exist (any more).
+                 */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /**
+         * Delete a discount
+         * @description Orders that were placed keep what they got.
+         *
+         *     Needs the permission `events.manage`.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Deleted */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description `not_signed_in`: Sign in first. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /**
+                 * @description `not_staff`: This account has no access to the admin.
+                 *     `missing_permission`: You do not have the permission for this.
+                 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description `discount_not_found`: No such discount. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
         options?: never;
         head?: never;
         patch?: never;
@@ -7364,6 +7841,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/checkout/price": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * What the basket costs
+         * @description The total with these ticket types and this discount code, before ordering. Changes nothing, and does not keep a discount with a maximum number of uses for the buyer: that happens when the order is placed.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CheckoutPriceBody"];
+                };
+            };
+            responses: {
+                /** @description The price */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["OrderPrice"];
+                    };
+                };
+                /** @description `invalid_request`: The request is not valid; see errors. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /**
+                 * @description `cart_not_found`: The basket does not exist (anymore): its time may be over.
+                 *     `performance_not_found`: No such performance.
+                 */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /**
+                 * @description `cart_empty`: The basket holds nothing to order.
+                 *     `ticket_type_not_available`: A chosen ticket type does not exist or is not sold for that seat; `errors[].path` is the seat key.
+                 */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description `too_many_requests`: Too many requests. Wait a moment and try again. */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/checkout": {
         parameters: {
             query?: never;
@@ -7432,6 +7994,7 @@ export interface paths {
                  *     `ticket_type_not_available`: A chosen ticket type does not exist or is not sold for that seat; `errors[].path` is the seat key.
                  *     `ticket_type_limit`: A ticket type has a minimum or maximum per order or performance; `errors[0].path` is the type, `message` is `min:N` or `max:N`.
                  *     `price_changed`: The prices changed since the buyer saw them: the total is now different. `errors[0].path` is `totalCents`, `message` the new total in cents. Show it and let the buyer confirm again.
+                 *     `discount_code_rejected`: The discount code does not count for this order. `errors[0].message` says why: `not_found`, `not_yet`, `over`, `used_up`, `other_tickets`, `min_tickets:N` or `min_dates:N`.
                  */
                 409: {
                     headers: {
@@ -8640,7 +9203,7 @@ export interface components {
              * @example invalid_request
              * @enum {string}
              */
-            code: "invalid_request" | "invalid_crop" | "unsupported_file_type" | "not_signed_in" | "forbidden" | "not_staff" | "missing_permission" | "origin_not_allowed" | "not_found" | "method_not_allowed" | "payload_too_large" | "unsupported_media_type" | "http_error" | "too_many_requests" | "too_many_streams" | "too_many_held" | "internal_error" | "database_unavailable" | "shutting_down" | "worker_late" | "pdf_busy" | "mail_late" | "already_set_up" | "not_set_up" | "setup_code_unavailable" | "too_many_attempts" | "invalid_setup_code" | "staff_not_found" | "invite_not_found" | "invite_invalid" | "cannot_change_self" | "last_admin" | "owner_protected" | "not_owner" | "owner_must_be_admin" | "not_allowed" | "already_staff" | "email_taken" | "wrong_account" | "role_not_found" | "role_fixed" | "role_own" | "role_in_use" | "permission_not_yours" | "venue_not_found" | "venue_name_taken" | "venue_in_use" | "seating_plan_not_found" | "revision_conflict" | "seating_plan_in_use" | "import_failed" | "season_not_found" | "season_overlap" | "season_dates" | "season_in_use" | "event_not_found" | "performance_not_found" | "ticket_type_not_found" | "slug_taken" | "event_not_draft" | "season_invalid" | "venue_invalid" | "seating_plan_invalid" | "seating_plan_other_venue" | "seating_plan_frozen" | "performance_places_sold" | "capacity_below_taken" | "event_has_orders" | "seating_plan_not_ready" | "seating_not_frozen" | "seats_taken" | "performance_exists" | "performance_times" | "capacity_with_plan" | "ticket_type_dates_invalid" | "ticket_type_date_sold" | "pass_dates_invalid" | "pass_sold" | "performance_in_pass" | "capacity_required" | "description_invalid" | "image_invalid" | "status_transition_invalid" | "publish_blocked" | "ticket_types_mismatch" | "price_required" | "price_not_allowed" | "price_too_high" | "min_above_max" | "zone_price_invalid" | "subscription_not_found" | "subscription_dates_invalid" | "subscription_period" | "subscription_has_orders" | "subscription_not_ready" | "subscription_not_on_sale" | "performance_in_subscription" | "renewal_invalid" | "renewal_not_found" | "renewal_closed" | "no_seats_chosen" | "seat_not_found" | "seat_taken" | "single_seat" | "places_not_for_sale" | "places_not_available" | "seat_not_for_sale" | "performance_not_on_sale" | "cart_full" | "cart_other_event" | "cart_not_found" | "cart_empty" | "order_not_found" | "order_not_payable" | "payments_unavailable" | "payment_provider_error" | "webhook_invalid" | "order_not_cancellable" | "attendee_names_required" | "ticket_not_renameable" | "ticket_not_cancellable" | "payment_not_found" | "refund_too_high" | "refund_not_found" | "refund_not_stuck" | "order_not_confirmed" | "mail_unavailable" | "mail_not_found" | "name_card_missing" | "payment_provider_not_found" | "payment_provider_incomplete" | "payment_provider_in_use" | "payment_being_checked" | "price_changed" | "ticket_type_not_available" | "ticket_type_limit";
+            code: "invalid_request" | "invalid_crop" | "unsupported_file_type" | "not_signed_in" | "forbidden" | "not_staff" | "missing_permission" | "origin_not_allowed" | "not_found" | "method_not_allowed" | "payload_too_large" | "unsupported_media_type" | "http_error" | "too_many_requests" | "too_many_streams" | "too_many_held" | "internal_error" | "database_unavailable" | "shutting_down" | "worker_late" | "pdf_busy" | "mail_late" | "already_set_up" | "not_set_up" | "setup_code_unavailable" | "too_many_attempts" | "invalid_setup_code" | "staff_not_found" | "invite_not_found" | "invite_invalid" | "cannot_change_self" | "last_admin" | "owner_protected" | "not_owner" | "owner_must_be_admin" | "not_allowed" | "already_staff" | "email_taken" | "wrong_account" | "role_not_found" | "role_fixed" | "role_own" | "role_in_use" | "permission_not_yours" | "venue_not_found" | "venue_name_taken" | "venue_in_use" | "seating_plan_not_found" | "revision_conflict" | "seating_plan_in_use" | "import_failed" | "discount_not_found" | "discount_code_taken" | "discount_target_not_found" | "discount_code_rejected" | "season_not_found" | "season_overlap" | "season_dates" | "season_in_use" | "event_not_found" | "performance_not_found" | "ticket_type_not_found" | "slug_taken" | "event_not_draft" | "season_invalid" | "venue_invalid" | "seating_plan_invalid" | "seating_plan_other_venue" | "seating_plan_frozen" | "performance_places_sold" | "capacity_below_taken" | "event_has_orders" | "seating_plan_not_ready" | "seating_not_frozen" | "seats_taken" | "performance_exists" | "performance_times" | "capacity_with_plan" | "ticket_type_dates_invalid" | "ticket_type_date_sold" | "pass_dates_invalid" | "pass_sold" | "performance_in_pass" | "capacity_required" | "description_invalid" | "image_invalid" | "status_transition_invalid" | "publish_blocked" | "ticket_types_mismatch" | "price_required" | "price_not_allowed" | "price_too_high" | "min_above_max" | "zone_price_invalid" | "subscription_not_found" | "subscription_dates_invalid" | "subscription_period" | "subscription_has_orders" | "subscription_not_ready" | "subscription_not_on_sale" | "performance_in_subscription" | "renewal_invalid" | "renewal_not_found" | "renewal_closed" | "no_seats_chosen" | "seat_not_found" | "seat_taken" | "single_seat" | "places_not_for_sale" | "places_not_available" | "seat_not_for_sale" | "performance_not_on_sale" | "cart_full" | "cart_other_event" | "cart_not_found" | "cart_empty" | "order_not_found" | "order_not_payable" | "payments_unavailable" | "payment_provider_error" | "webhook_invalid" | "order_not_cancellable" | "attendee_names_required" | "ticket_not_renameable" | "ticket_not_cancellable" | "payment_not_found" | "refund_too_high" | "refund_not_found" | "refund_not_stuck" | "order_not_confirmed" | "mail_unavailable" | "mail_not_found" | "name_card_missing" | "payment_provider_not_found" | "payment_provider_incomplete" | "payment_provider_in_use" | "payment_being_checked" | "price_changed" | "ticket_type_not_available" | "ticket_type_limit";
             /** @example email: Invalid email address */
             detail?: string;
             /** @description Per-field validation errors (only for invalid_request). */
@@ -9002,7 +9565,7 @@ export interface components {
             /** @description Name at the time. */
             actorName: string | null;
             /** @enum {string} */
-            action: "organization.setup" | "settings.update" | "staff.role_change" | "staff.access_remove" | "staff.owner_transfer" | "staff.invite_create" | "staff.invite_resend" | "staff.invite_revoke" | "staff.invite_accept" | "role.create" | "role.update" | "role.delete" | "account.profile_update" | "account.password_change" | "account.password_reset" | "account.2fa_enable" | "account.2fa_disable" | "account.2fa_backup_codes" | "venue.create" | "venue.update" | "venue.archive" | "venue.restore" | "venue.delete" | "venue.seating_plan_create" | "venue.seating_plan_rename" | "venue.seating_plan_delete" | "venue.seating_plan_freeze" | "season.create" | "season.update" | "season.delete" | "event.create" | "event.update" | "event.delete" | "event.duplicate" | "event.performance_create" | "event.performance_update" | "event.performance_seating_renew" | "event.seats_block" | "event.seats_unblock" | "event.performance_delete" | "event.ticket_type_create" | "event.ticket_type_update" | "event.ticket_type_delete" | "event.ticket_type_reorder" | "event.status_change" | "event.name_card_update" | "subscription.create" | "subscription.update" | "subscription.delete" | "subscription.renewal_start" | "subscription.renewal_remind" | "payment_provider.update" | "order.cancel" | "order.note_update" | "order.ticket_rename" | "order.attention_resolve" | "order.mail_resend" | "order.refund" | "order.refund_settle" | "order.tickets_cancel" | "order.create";
+            action: "organization.setup" | "settings.update" | "staff.role_change" | "staff.access_remove" | "staff.owner_transfer" | "staff.invite_create" | "staff.invite_resend" | "staff.invite_revoke" | "staff.invite_accept" | "role.create" | "role.update" | "role.delete" | "account.profile_update" | "account.password_change" | "account.password_reset" | "account.2fa_enable" | "account.2fa_disable" | "account.2fa_backup_codes" | "venue.create" | "venue.update" | "venue.archive" | "venue.restore" | "venue.delete" | "venue.seating_plan_create" | "venue.seating_plan_rename" | "venue.seating_plan_delete" | "venue.seating_plan_freeze" | "season.create" | "season.update" | "season.delete" | "event.create" | "event.update" | "event.delete" | "event.duplicate" | "event.performance_create" | "event.performance_update" | "event.performance_seating_renew" | "event.seats_block" | "event.seats_unblock" | "event.performance_delete" | "event.ticket_type_create" | "event.ticket_type_update" | "event.ticket_type_delete" | "event.ticket_type_reorder" | "event.status_change" | "event.name_card_update" | "subscription.create" | "subscription.update" | "subscription.delete" | "subscription.renewal_start" | "subscription.renewal_remind" | "discount.create" | "discount.update" | "discount.delete" | "payment_provider.update" | "order.cancel" | "order.note_update" | "order.ticket_rename" | "order.attention_resolve" | "order.mail_resend" | "order.refund" | "order.refund_settle" | "order.tickets_cancel" | "order.create";
             /** @example user */
             entityType: string;
             entityId: string | null;
@@ -9058,6 +9621,21 @@ export interface components {
                 email: string;
                 phone: string | null;
             };
+            /** @description What comes off the prices, per discount. */
+            discounts: {
+                /**
+                 * @example {
+                 *       "nl": "De Planken",
+                 *       "en": "De Planken"
+                 *     }
+                 */
+                name: {
+                    nl?: string;
+                    en?: string;
+                };
+                code: string | null;
+                amountCents: number;
+            }[];
             totalCents: number;
             /** Format: date-time */
             createdAt: string;
@@ -9108,6 +9686,8 @@ export interface components {
                     label: string;
                 } | null;
                 unitPriceCents: number;
+                /** @description Its part of `discounts`; already off `totalCents`. */
+                discountCents: number;
                 totalCents: number;
             }[];
             tickets: {
@@ -9221,6 +9801,27 @@ export interface components {
         CancelPerformance: {
             /** @default false */
             refund?: boolean;
+        };
+        OrderPrice: {
+            subtotalCents: number;
+            /** @description What comes off the prices, per discount. */
+            discounts: {
+                /**
+                 * @example {
+                 *       "nl": "De Planken",
+                 *       "en": "De Planken"
+                 *     }
+                 */
+                name: {
+                    nl?: string;
+                    en?: string;
+                };
+                code: string | null;
+                amountCents: number;
+            }[];
+            totalCents: number;
+            /** @description What became of the code: `applied`, `not_better` (other discounts take off as much or more), or why it does not count: `not_found`, `not_yet`, `over`, `used_up`, `other_tickets`, `min_tickets:N`, `min_dates:N`. Null without a code. */
+            code: string | null;
         };
         Venue: {
             /** Format: uuid */
@@ -9766,6 +10367,130 @@ export interface components {
             } | null;
             /** @description The personal page of this subscriber; null without `orders.create`. */
             page: string | null;
+        };
+        Discount: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * @example {
+             *       "nl": "De Planken",
+             *       "en": "De Planken"
+             *     }
+             */
+            name: {
+                nl?: string;
+                en?: string;
+            };
+            /** @description Who types it at checkout gets the discount; capitals do not matter. Null: it counts by itself. */
+            code: string | null;
+            active: boolean;
+            /** @enum {string} */
+            kind: "percentage" | "amount";
+            /** @description A whole percentage (1–100), or cents off every ticket. */
+            value: number;
+            /** @description Counts together with the other combinable ones. One that is not is alone on its order: the buyer gets whichever saves most. */
+            combinable: boolean;
+            /** @description False: only for the events, subscriptions and ticket types in `targets`. The conditions count those tickets too. */
+            allTickets: boolean;
+            targets: {
+                eventIds: string[];
+                subscriptionIds: string[];
+                ticketTypeIds: string[];
+            };
+            /** @description From this many tickets in the order. */
+            minTickets: number | null;
+            /** @description From this many different dates in the order; a pass or subscription counts all of its dates. */
+            minDates: number | null;
+            /** @description At most this many tickets of an order get it, the dearest first. */
+            maxTicketsPerOrder: number | null;
+            /** @description At most this many orders; one that runs out or is cancelled gives it back. */
+            maxUses: number | null;
+            validFrom: string | null;
+            /** @description The first moment it no longer counts. */
+            validUntil: string | null;
+            /** @description Orders placed with it that still stand. */
+            uses: number;
+        };
+        DiscountInput: {
+            /**
+             * @description Buyers see it.
+             * @example {
+             *       "nl": "Groepskorting",
+             *       "en": "Group discount"
+             *     }
+             */
+            name: {
+                nl?: string;
+                en?: string;
+            };
+            /**
+             * @description Who types it at checkout gets the discount; capitals do not matter. Null: it counts by itself.
+             * @default null
+             * @example LEDEN
+             */
+            code?: string | null;
+            /** @default true */
+            active?: boolean;
+            /** @enum {string} */
+            kind: "percentage" | "amount";
+            /** @description A whole percentage (1–100), or cents off every ticket. */
+            value: number;
+            /**
+             * @description Counts together with the other combinable ones. One that is not is alone on its order: the buyer gets whichever saves most.
+             * @default false
+             */
+            combinable?: boolean;
+            /**
+             * @description False: only for the events, subscriptions and ticket types in `targets`. The conditions count those tickets too.
+             * @default true
+             */
+            allTickets?: boolean;
+            /**
+             * @default {
+             *       "eventIds": [],
+             *       "subscriptionIds": [],
+             *       "ticketTypeIds": []
+             *     }
+             */
+            targets?: {
+                /** @default [] */
+                eventIds?: string[];
+                /** @default [] */
+                subscriptionIds?: string[];
+                /** @default [] */
+                ticketTypeIds?: string[];
+            };
+            /**
+             * @description From this many tickets in the order.
+             * @default null
+             */
+            minTickets?: number | null;
+            /**
+             * @description From this many different dates in the order; a pass or subscription counts all of its dates.
+             * @default null
+             */
+            minDates?: number | null;
+            /**
+             * @description At most this many tickets of an order get it, the dearest first.
+             * @default null
+             */
+            maxTicketsPerOrder?: number | null;
+            /**
+             * @description At most this many orders; one that runs out or is cancelled gives it back.
+             * @default null
+             */
+            maxUses?: number | null;
+            /**
+             * Format: date-time
+             * @default null
+             */
+            validFrom?: string | null;
+            /**
+             * Format: date-time
+             * @description The first moment it no longer counts.
+             * @default null
+             */
+            validUntil?: string | null;
         };
         EventSummary: {
             /** Format: uuid */
@@ -10388,6 +11113,22 @@ export interface components {
              * @description When the basket stops holding its seats. Never extended.
              */
             expiresAt: string;
+            /** @description What comes off the prices, per discount. */
+            discounts: {
+                /**
+                 * @example {
+                 *       "nl": "De Planken",
+                 *       "en": "De Planken"
+                 *     }
+                 */
+                name: {
+                    nl?: string;
+                    en?: string;
+                };
+                code: string | null;
+                amountCents: number;
+            }[];
+            /** @description Discounts taken off. */
             totalCents: number;
             seats: components["schemas"]["CartSeat"][];
             /** @description Places without a seat (free seating), one entry per ticket type and performance. */
@@ -10503,6 +11244,37 @@ export interface components {
             /** @description The secret of a personal renewal link (`/s/<slug>/renew/<token>`): sells the seats kept for that subscriber. */
             renewalToken?: string;
         };
+        CheckoutPriceBody: {
+            /**
+             * @description The ticket type per seat; a seat that is not named keeps the one it has.
+             * @default []
+             */
+            choices?: {
+                eventSlug: string;
+                performanceSlug: string;
+                seatKey: string;
+                /** Format: uuid */
+                ticketTypeId: string;
+                /** @example An Peeters */
+                attendeeName?: string;
+            }[];
+            /**
+             * @description For a basket with a subscription, instead of `choices`: the rate (and name) per seat, for all its dates.
+             * @default []
+             */
+            subscriptionSeats?: {
+                seatKey: string;
+                /** Format: uuid */
+                ticketTypeId: string;
+                /** @example An Peeters */
+                attendeeName?: string;
+            }[];
+            /**
+             * @default null
+             * @example LEDEN
+             */
+            discountCode?: string | null;
+        };
         PlacedOrder: {
             /** @description The order's secret: `/t/<token>`. */
             token: string;
@@ -10542,17 +11314,6 @@ export interface components {
                 attendeeName?: string;
             }[];
             /**
-             * @description For places without a seat: a name per ticket. Needed (here, or `attendeeName` for a seat) for ticket types with `requiresAttendeeName`, else `attendee_names_required`; names for other ticket types are not kept.
-             * @default []
-             */
-            placeNames?: {
-                eventSlug: string;
-                performanceSlug: string;
-                /** Format: uuid */
-                ticketTypeId: string;
-                names: string[];
-            }[];
-            /**
              * @description For a basket with a subscription, instead of `choices`: the rate (and name) per seat, for all its dates.
              * @default []
              */
@@ -10562,6 +11323,22 @@ export interface components {
                 ticketTypeId: string;
                 /** @example An Peeters */
                 attendeeName?: string;
+            }[];
+            /**
+             * @default null
+             * @example LEDEN
+             */
+            discountCode?: string | null;
+            /**
+             * @description For places without a seat: a name per ticket. Needed (here, or `attendeeName` for a seat) for ticket types with `requiresAttendeeName`, else `attendee_names_required`; names for other ticket types are not kept.
+             * @default []
+             */
+            placeNames?: {
+                eventSlug: string;
+                performanceSlug: string;
+                /** Format: uuid */
+                ticketTypeId: string;
+                names: string[];
             }[];
             /** @description The total the buyer saw. When today's prices add up to another total, the order is not placed: `price_changed`. */
             expectedTotalCents?: number;
