@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.1.3](https://github.com/lidmaat/platform/compare/v0.1.2...v0.1.3) (2026-12-24)
+
+
+### Bug Fixes
+
+* **auth:** trust the dashboard origin for single sign-on only ([fcbb036](https://github.com/lidmaat/platform/commit/fcbb03603b8028ed6ba26ab1eb57551893833da7))
+* resolve the findings of the full audit of 2026-12-23 ([#24](https://github.com/lidmaat/platform/issues/24)) ([30765b5](https://github.com/lidmaat/platform/commit/30765b54a17d81eb25af5d03526a778d95b068f1))
+* **security:** resolve CodeQL alerts in setup code and mail text ([#23](https://github.com/lidmaat/platform/issues/23)) ([eb651c4](https://github.com/lidmaat/platform/commit/eb651c4d44efbfa65c393ae6f7d1ddcc6c1a2cc6))
+* **security:** resolve CodeQL alerts in setup code and mail text ([#26](https://github.com/lidmaat/platform/issues/26)) ([bf2c8d2](https://github.com/lidmaat/platform/commit/bf2c8d25b22bf6fc85f8d79d0b44291f9fb67d55))
+
 ## [0.1.2](https://github.com/lidmaat/platform/compare/v0.1.1...v0.1.2) (2026-12-22)
 
 
