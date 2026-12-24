@@ -7,18 +7,8 @@ import { order, orderLine, performance, ticketType } from "@/db/schema";
 import { announcePlaces } from "@/modules/events/live-seats";
 import { PERFORMANCE_LOCK } from "@/modules/events/locks";
 import { placesTaken } from "@/modules/events/places";
-import {
-  openCart,
-  recalculate,
-  restartIfEmpty,
-  sellablePerformance,
-  ticketsOfTypeAtPerformance,
-  refuseOtherEvent,
-  startCart,
-  ticketsInCart,
-  toCart,
-  type Cart,
-} from "./holds";
+import { sellablePerformance, ticketsOfTypeAtPerformance } from "./holds";
+import { openCart, recalculate, restartIfEmpty, refuseOtherEvent, startCart, ticketsInCart, toCart, type Cart } from "./cart";
 
 // Places without a seat (free seating, design doc 05 §3): the buyer says how many of a ticket type they
 // want, and that many places of the performance's capacity are held in the basket, with the same

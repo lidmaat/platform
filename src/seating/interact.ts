@@ -1,4 +1,5 @@
-import { findGroup, itemBounds, itemKeys, rowDefaults, STAGE_KEY } from "./edit";
+import { rowDefaults } from "./edit";
+import { itemBounds, itemKeys, STAGE_KEY, findGroup } from "./items";
 import { type Box, type Layout } from "./layout";
 
 // Snapping guides: while something is dragged or placed, it clicks onto the

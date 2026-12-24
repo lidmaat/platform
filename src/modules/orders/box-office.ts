@@ -14,7 +14,8 @@ import { placesTaken } from "@/modules/events/places";
 import { seal } from "@/server/seal";
 import { describe, nextOrderNumber } from "./checkout";
 import { confirmOrder } from "./confirm";
-import { dropHeldLines, refuseSingleSeats, seatHoldMinutes, singleSeatRuleOf, ticketsOfTypeAtPerformance } from "./holds";
+import { dropHeldLines, refuseSingleSeats, singleSeatRuleOf, ticketsOfTypeAtPerformance } from "./holds";
+import { seatHoldMinutes } from "./cart";
 import { hashToken, liveAround, newToken, ORDER_TOKEN_PURPOSE } from "./shared";
 
 // Selling at the box office (design doc 05 §7, "Bestelling toevoegen"): staff pick seats or a number of places, a ticket type

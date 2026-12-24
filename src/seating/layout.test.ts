@@ -14,20 +14,9 @@ import {
   V1_TO_CM,
 } from "./layout";
 import { layoutIssues, layoutWarnings } from "./rules";
-import {
-  addRow,
-  addRowBlock,
-  deleteItems,
-  deleteSeats,
-  emptySlots,
-  moveItems,
-  renumberRow,
-  restoreSlots,
-  setStage,
-  STAGE_KEY,
-  updateRowGeometry,
-  updateStage,
-} from "./edit";
+import { addRow, addRowBlock } from "./edit";
+import { deleteItems, moveItems, STAGE_KEY, deleteSeats } from "./items";
+import { emptySlots, renumberRow, restoreSlots, setStage, updateRowGeometry, updateStage } from "./modify";
 
 describe("layout and seats", () => {
   const seat = (key: string, x: number, extra: Partial<Seat> = {}): Seat => ({

@@ -3,19 +3,18 @@
 // ./ticket-types.ts; plans and seats: ./seating.ts; row locks: ./locks.ts.
 
 export {
-  changeEventStatus,
   createEvent,
   deleteEvent,
   duplicateEvent,
   findEventBySlug,
   getEvent,
-  getPublishCheck,
   listEvents,
   updateEvent,
   type Description,
   type EventDetail,
   type Performance,
 } from "./events";
+export { changeEventStatus, getPublishCheck } from "./publish";
 export type { EventZone } from "./seating";
 export { createPerformance, deletePerformance, eventChoices, type PlanChoice, updatePerformance } from "./performances";
 export { getNameCard, saveNameCard } from "./name-card";

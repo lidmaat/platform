@@ -8,7 +8,8 @@ import { db, one, type Tx } from "@/db";
 import { order, orderLine, organization, performance, sequenceCounter, seat, ticketType } from "@/db/schema";
 import { PERFORMANCE_LOCK } from "@/modules/events/locks";
 import { seal } from "@/server/seal";
-import { openCart, ticketsOfTypeAtPerformance, sellablePerformance } from "./holds";
+import { ticketsOfTypeAtPerformance, sellablePerformance } from "./holds";
+import { openCart } from "./cart";
 import { confirmOrder } from "./confirm";
 import { ORDER_TOKEN_PURPOSE } from "./shared";
 

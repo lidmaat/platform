@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { addRow, snap, STAGE_KEY } from "./edit";
+import { addRow } from "./edit";
+import { snap, STAGE_KEY } from "./items";
 import { emptyLayout, newPlanLayout } from "./layout";
 import {
   anchorsOf,

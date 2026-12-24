@@ -17,35 +17,26 @@ import { Button } from "@/components/ui/button";
 import { type Locale } from "@/core/locale";
 import { type LocalizedText } from "@/core/text";
 import { cn } from "@/lib/utils";
+import { addRow, addShape, addTable, nextRowLabel, nextTableLabel, rowDefaults } from "@/seating/edit";
 import {
-  addRow,
-  addShape,
-  addTable,
-  deleteSeats,
-  emptySlots,
-  findGroup,
   GRID,
   itemAt,
   itemBounds,
   itemKeys,
-  itemsInBox,
   moveItems,
+  snap,
+  STAGE_KEY,
+  deleteSeats,
+  findGroup,
+  itemsInBox,
   moveSeats,
-  nextRowLabel,
-  nextTableLabel,
-  restoreSlots,
-  rowDefaults,
   seatAt,
   seatKeysOf,
   seatsInBox,
-  setSeatTag,
-  setSeatZone,
-  snap,
-  STAGE_KEY,
-  updateStage,
-} from "@/seating/edit";
-import { allSeats, type Box, type Layout, listSeats, SEAT_HIT, SEAT_RADIUS, type Stage } from "@/seating/layout";
-import { anchorsOf, boundsOf, type Gap, gapsAround, type Guide, SNAP_PIXELS, snapLines, snapPoint, snapShift } from "@/seating/interact";
+} from "@/seating/items";
+import { emptySlots, restoreSlots, setSeatTag, setSeatZone, updateStage } from "@/seating/modify";
+import { allSeats, type Box, type Layout, listSeats, SEAT_HIT, SEAT_RADIUS } from "@/seating/layout";
+import { anchorsOf, boundsOf, gapsAround, type Guide, SNAP_PIXELS, snapLines, snapPoint, snapShift } from "@/seating/interact";
 import {
   type Direction,
   fullView,
@@ -55,7 +46,6 @@ import {
   panBy,
   revealPoint,
   stageBounds,
-  towardsAudience,
   type View,
   zoomAt,
   zoomLevel,
@@ -64,6 +54,7 @@ import { useMetres } from "./editor-fields";
 import { type Mode } from "./editor-selection";
 import { type Measure, type Tool, TOOL_KEYS, type ToolSettings } from "./editor-tools";
 import { PlanBase, RowLetters, SeatGlyph, seatFill, seatLook, TableShapes } from "./plan-drawing";
+import { type Hints, type Point, stageHandles, Ruler, GuideLayer, MeasureLine } from "./editor-overlays";
 
 // The canvas of the seating plan editor: the plan with its rulers in metres, the zoom buttons
 // and everything that happens on it by pointer and keyboard (placing, selecting, moving,
@@ -72,7 +63,6 @@ import { PlanBase, RowLetters, SeatGlyph, seatFill, seatLook, TableShapes } from
 
 const RULER = 24;
 
-type Point = { x: number; y: number };
 type Drag =
   | {
       kind: "move";
@@ -98,8 +88,6 @@ const boxOf = (a: Point, b: Point): Box => ({
 /** Ctrl/⌘ or Alt held: no grid, no guides (Alt+drag alone moves windows on some desktops). */
 const free = (e: { altKey: boolean; ctrlKey: boolean; metaKey: boolean }) => e.altKey || e.ctrlKey || e.metaKey;
 const exact = (v: number) => Math.round(v);
-/** The hints shown while dragging or placing: lines it snapped to, distances, a size. */
-type Hints = { guides: Guide[]; gaps: Gap[]; size?: { at: Point; text: string } };
 const NO_HINTS: Hints = { guides: [], gaps: [] };
 const withKeys = (added: { layout: Layout; key: string }) => ({ layout: added.layout, keys: [added.key] });
 
@@ -668,147 +656,4 @@ export function EditorCanvas({
       </div>
     </div>
   );
-}
-
-/** Metres along one edge of the plan. Ticks every 1, 2, 5 or 10 m, whatever fits. */
-function Ruler({
-  axis,
-  from,
-  to,
-  limit,
-  scale,
-  offset,
-}: {
-  axis: "x" | "y";
-  from: number;
-  to: number;
-  limit: number;
-  scale: number;
-  offset: number;
-}) {
-  const step = [100, 200, 500, 1000].find((s) => s * scale >= 44) ?? 1000;
-  const ticks: number[] = [];
-  for (let c = Math.max(0, Math.ceil(from / step) * step); c <= Math.min(to, limit); c += step) ticks.push(c);
-  return (
-    <div
-      className={cn(
-        "relative overflow-hidden bg-card font-mono text-[10px] text-muted-foreground tabular-nums",
-        axis === "x" ? "border-b" : "border-r",
-      )}
-      aria-hidden
-    >
-      {ticks.map((c) => {
-        const at = offset + (c - from) * scale;
-        return (
-          <span
-            key={c}
-            className={cn(
-              "absolute",
-              axis === "x" ? "top-0 h-full border-l border-border pt-1 pl-1" : "left-0 w-full border-t border-border pt-0.5 pl-1",
-            )}
-            style={axis === "x" ? { left: at } : { top: at }}
-          >
-            {c / 100}
-            {c === 0 ? " m" : ""}
-          </span>
-        );
-      })}
-    </div>
-  );
-}
-
-/** A measured distance: the line, its ends and the length in metres (same size on screen). */
-function MeasureLine({ measure, scale }: { measure: Measure; scale: number }) {
-  const metres = useMetres();
-  const { from, to } = measure;
-  const length = Math.round(Math.hypot(to.x - from.x, to.y - from.y));
-  const px = 1 / Math.max(scale, 0.01);
-  return (
-    <g aria-hidden className="pointer-events-none">
-      <line x1={from.x} y1={from.y} x2={to.x} y2={to.y} className="stroke-brand-dark" strokeWidth={2.5 * px} />
-      <circle cx={from.x} cy={from.y} r={5 * px} className="fill-brand-dark" />
-      <circle cx={to.x} cy={to.y} r={5 * px} className="fill-brand-dark" />
-      <Tag x={(from.x + to.x) / 2} y={(from.y + to.y) / 2 - 22 * px} text={metres(length)} px={px} />
-    </g>
-  );
-}
-
-/** A small dark label, the same size on screen at any zoom (`px` = plan units per pixel). */
-function Tag({ x, y, text, px, className = "fill-brand-dark" }: { x: number; y: number; text: string; px: number; className?: string }) {
-  const w = (text.length * 7 + 14) * px;
-  return (
-    <g>
-      <rect x={x - w / 2} y={y - 10 * px} width={w} height={20 * px} rx={5 * px} className={className} />
-      <text x={x} y={y} textAnchor="middle" dominantBaseline="central" className="fill-white font-semibold" fontSize={11.5 * px}>
-        {text}
-      </text>
-    </g>
-  );
-}
-
-/**
- * The lines something snapped to (dashed for the hall, the stage and the row pitch; solid for
- * other items), the free distance to its neighbours, and a size while sizing the stage.
- */
-function GuideLayer({ hints, layout, view, scale, pitch }: { hints: Hints; layout: Layout; view: View; scale: number; pitch: string }) {
-  const metres = useMetres();
-  const px = 1 / Math.max(scale, 0.01);
-  const left = Math.max(0, view.x) + 70 * px;
-  // On a row pitch, the distances sideways (to the walls) would sit on its label: only up and down.
-  const pitched = hints.guides.some((g) => g.kind === "pitch");
-  const gaps = pitched ? hints.gaps.filter((g) => g.from.x === g.to.x) : hints.gaps;
-  return (
-    <g aria-hidden className="pointer-events-none">
-      {hints.guides.map((g) => {
-        const style = g.kind === "pitch" ? "stroke-success" : "stroke-brand";
-        const dash = g.kind === "item" ? undefined : `${6 * px} ${4 * px}`;
-        return (
-          <g key={`${g.axis}:${g.at}`}>
-            {g.axis === "x" ? (
-              <line x1={g.at} y1={0} x2={g.at} y2={layout.height} className={style} strokeWidth={1.5 * px} strokeDasharray={dash} />
-            ) : (
-              <line x1={0} y1={g.at} x2={layout.width} y2={g.at} className={style} strokeWidth={1.5 * px} strokeDasharray={dash} />
-            )}
-            {g.kind === "pitch" && <Tag x={left} y={g.at - 14 * px} text={pitch} px={px} className="fill-success" />}
-          </g>
-        );
-      })}
-      {gaps.map((gap, i) => {
-        const vertical = gap.from.x === gap.to.x;
-        const bar = 5 * px;
-        const ends = [gap.from, gap.to].map((p, j) =>
-          vertical ? (
-            <line key={j} x1={p.x - bar} y1={p.y} x2={p.x + bar} y2={p.y} className="stroke-destructive" strokeWidth={1.5 * px} />
-          ) : (
-            <line key={j} x1={p.x} y1={p.y - bar} x2={p.x} y2={p.y + bar} className="stroke-destructive" strokeWidth={1.5 * px} />
-          ),
-        );
-        return (
-          <g key={i}>
-            <line x1={gap.from.x} y1={gap.from.y} x2={gap.to.x} y2={gap.to.y} className="stroke-destructive" strokeWidth={1.5 * px} />
-            {ends}
-            <Tag
-              x={(gap.from.x + gap.to.x) / 2}
-              y={(gap.from.y + gap.to.y) / 2}
-              text={metres(gap.length)}
-              px={px}
-              className="fill-destructive"
-            />
-          </g>
-        );
-      })}
-      {hints.size && <Tag x={hints.size.at.x} y={hints.size.at.y} text={hints.size.text} px={px} />}
-    </g>
-  );
-}
-
-/** The stage's handles: its two sides (width, both ways from the middle) and its front (depth). */
-function stageHandles(stage: Stage): { handle: "side" | "front"; x: number; y: number }[] {
-  const b = stageBounds(stage);
-  const middle = stage.y + (towardsAudience(stage) * stage.depth) / 2;
-  return [
-    { handle: "side", x: b.x, y: middle },
-    { handle: "side", x: b.x + b.width, y: middle },
-    { handle: "front", x: stage.x, y: stage.y + towardsAudience(stage) * stage.depth },
-  ];
 }
