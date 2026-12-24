@@ -5,6 +5,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { LoaderIcon, QrCodeIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { type Problem } from "@/core/errors";
+import { resolveText } from "@/core/text";
 import { useProblemText } from "@/lib/forms";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -43,6 +44,7 @@ export function ScanAnnouncement({ result }: { result: { outcome: ApiScanResult;
       parts.push(outcome.ticket.attendeeName, formatTicketType(outcome.ticket.ticketTypeName, locale));
       if (outcome.ticket.seat) parts.push(formatSeat(outcome.ticket.seat));
     }
+    if ("extra" in outcome) parts.push(resolveText(outcome.extra.name, locale, locale), outcome.extra.buyerName);
     const detail = outcome.result === "outside_hours" ? entryOf(outcome.entry) : resultDetail(outcome, t, dates.dateTime);
     if (detail) parts.push(detail);
   }

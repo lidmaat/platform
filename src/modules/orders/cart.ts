@@ -48,7 +48,9 @@ type CartPlace = {
   ticketTypeName: LocalizedText;
   /** A pass: all the dates it is for (the performance is only where it was chosen). */
   passDates: PassDate[] | null;
+  /** How many tickets; a family ticket is one, for `persons` people. */
   quantity: number;
+  persons: number;
   unitPriceCents: number;
 };
 
@@ -170,7 +172,8 @@ async function cartPlaces(q: Reader, orderId: string): Promise<CartPlace[]> {
       performanceId: orderLine.performanceId,
       ticketTypeId: orderLine.ticketTypeId,
       ticketTypeName: ticketType.name,
-      quantity: orderLine.quantity,
+      quantity: sql<number>`${orderLine.quantity} / ${ticketType.persons}`,
+      persons: ticketType.persons,
       unitPriceCents: orderLine.unitPriceCents,
       eventSlug: event.slug,
       performanceSlug: performance.slug,
@@ -194,7 +197,7 @@ async function cartPlaces(q: Reader, orderId: string): Promise<CartPlace[]> {
   }));
 }
 
-/** How many tickets (seats and places) the basket holds. */
+/** For how many people the basket holds tickets (seats and places). */
 export async function ticketsInCart(q: Reader, orderId: string, exceptLine?: string): Promise<number> {
   const [row] = await q
     .select({ n: sql<number>`coalesce(sum(${orderLine.quantity}), 0)::int` })

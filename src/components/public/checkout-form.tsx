@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   type Cart,
   type CartPlace,
@@ -14,6 +14,7 @@ import {
   ticketCount,
   useCountdown,
 } from "@/components/public/cart-summary";
+import { type ChosenExtras, extraChoices, ExtraFields, extrasCents } from "@/components/common/extra-fields";
 import { DiscountCodeField, DiscountLines, useOrderPrice } from "@/components/common/order-price";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -22,13 +23,13 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ROUTES } from "@/core/constants";
-import { entryText, passText, priceInZone } from "@/core/events";
+import { chooseSeatType, earlyText, entryText, familySeats, passText, priceInZone } from "@/core/events";
 import { DEFAULT_LOCALE, isLocale, type Locale } from "@/core/locale";
 import { MAX_ATTENDEE_NAME_LENGTH } from "@/core/orders";
 import { resolveText } from "@/core/text";
 import { errorField, errorId, type ErrorFields, invalidProps, LEAVING, submitHandler, useProblemText, useSubmit } from "@/lib/forms";
 import { apiRequest } from "@/lib/api-client";
-import type { CheckoutTicketType } from "@/modules/events";
+import type { CheckoutTicketType, ExtraForSale } from "@/modules/events";
 
 // The last step before paying (design doc 05 §3, step 5–6): which ticket type for each seat, who the
 // buyer is, and the order is placed. The server owns the basket and works the prices out again;
@@ -81,6 +82,7 @@ export function CheckoutForm({
   slug,
   subscription = false,
   ticketTypes,
+  extras = [],
   fallback,
   timeZone,
   links,
@@ -89,6 +91,7 @@ export function CheckoutForm({
   slug: string;
   subscription?: boolean;
   ticketTypes: CheckoutTicketType[];
+  extras?: ExtraForSale[];
   fallback: Locale;
   timeZone: string;
   /** The organization's terms of sale and privacy statement, when it has them. */
@@ -98,7 +101,9 @@ export function CheckoutForm({
   const tCart = useTranslations("public.cart");
   const tMap = useTranslations("seatMap");
   const tCommon = useTranslations("common");
+  const tPublic = useTranslations("public");
   const tEntry = useTranslations("public.entry");
+  const tEarly = useTranslations("public.early");
   const format = useFormatter();
   const localeName = useLocale();
   const locale = isLocale(localeName) ? localeName : DEFAULT_LOCALE;
@@ -120,6 +125,7 @@ export function CheckoutForm({
   const [expired, setExpired] = useState(false);
   // The ticket type chosen per seat; a seat that is not in here has the one it came with.
   const [chosen, setChosen] = useState<Record<string, string>>({});
+  const [chosenExtras, setChosenExtras] = useState<ChosenExtras>({});
   const [draft, setDraft] = useState<Draft>({});
 
   const [attempt, setAttempt] = useState(0);
@@ -175,21 +181,41 @@ export function CheckoutForm({
     const price = sold ? priceInZone(type, s.zoneKey) : "unavailable";
     return price === "unavailable" ? null : (price ?? 0);
   };
-  const fullPrice = useMemo(() => {
-    if (!mine) return 0;
-    const seatTotal = seats.reduce((sum, s) => sum + (priceOf(s, typeOf(s)) ?? s.unitPriceCents), 0);
-    return seatTotal + mine.places.reduce((sum, p) => sum + p.unitPriceCents * p.quantity, 0);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the helpers only read `chosen`, `ticketTypes` and `mine`
-  }, [mine, chosen, ticketTypes]);
+  const personsOf = (typeId: string) => ticketTypes.find((x) => x.id === typeId)?.persons ?? 1;
+  /** What each seat costs: those of a family ticket share its price. */
+  const shares = familySeats(
+    seats.map((s) => ({
+      performanceId: s.performanceSlug,
+      ticketTypeId: typeOf(s),
+      persons: personsOf(typeOf(s)),
+      price: priceOf(s, typeOf(s)) ?? s.unitPriceCents,
+    })),
+  ).units.map((u) => u.unit);
+  /** The ticket type of every seat when seat `i` gets this one: a family ticket takes other seats along. Null: not possible. */
+  const choose = (i: number, typeId: string) =>
+    chooseSeatType(
+      seats.map((s) => ({ performanceId: s.performanceSlug, ticketTypeId: typeOf(s) })),
+      i,
+      typeId,
+      ticketTypes.map((x) => x.id),
+      personsOf,
+      (n, id) => priceOf(seats[n]!, id),
+    );
+  const seatTotal = shares.reduce((sum, cents) => sum + cents, 0);
+  const placeTotal = mine?.places.reduce((sum, p) => sum + p.unitPriceCents * p.quantity, 0) ?? 0;
+  const fullPrice = seatTotal + extrasCents(extras, chosenExtras) + placeTotal;
   const choices = seats.map((s) => ({
     eventSlug: s.eventSlug,
     performanceSlug: s.performanceSlug,
     seatKey: s.seatKey,
     ticketTypeId: typeOf(s),
   }));
+  const bought = extraChoices(chosenExtras);
   const discount = useOrderPrice(
-    mine && ticketCount(mine) > 0 && !expired ? (subscription ? { subscriptionSeats: choices } : { choices }) : null,
-    mine && Object.keys(chosen).length === 0 ? { subtotalCents: fullPrice, discounts: mine.discounts, totalCents: mine.totalCents } : null,
+    mine && ticketCount(mine) > 0 && !expired ? (subscription ? { subscriptionSeats: choices } : { choices, extras: bought }) : null,
+    mine && Object.keys(chosen).length === 0 && bought.length === 0
+      ? { subtotalCents: fullPrice, discounts: mine.discounts, totalCents: mine.totalCents }
+      : null,
     (body) => apiRequest("POST", "/checkout/price", { body }),
   );
   const total = discount.price?.totalCents ?? fullPrice;
@@ -228,6 +254,7 @@ export function CheckoutForm({
               ticketTypeId: p.ticketTypeId,
               names: form.getAll(`name-${placeKey(p)}`).map((n) => String(n).trim()),
             })),
+          extras: bought,
           discountCode: discount.code,
           expectedTotalCents: total,
         },
@@ -236,7 +263,7 @@ export function CheckoutForm({
         // The basket is gone (time over, or already ordered): nothing left to do here.
         if (result.problem.code === "cart_not_found") over();
         // Prices changed since the page was loaded: show the new ones (prices and basket again), the buyer confirms again.
-        if (result.problem.code === "price_changed" || result.problem.code === "discount_code_rejected") {
+        if (["price_changed", "discount_code_rejected", "extra_not_available"].includes(result.problem.code)) {
           router.refresh();
           discount.refresh();
           const again = await apiRequest("GET", "/cart");
@@ -343,11 +370,11 @@ export function CheckoutForm({
     ...mine.places
       .filter((p) => asksName(p.ticketTypeId))
       .flatMap((p) =>
-        Array.from({ length: p.quantity }, (_, i) => ({
+        Array.from({ length: p.quantity * p.persons }, (_, i) => ({
           field: `name-${placeKey(p)}`,
           id: `name-${placeKey(p)}-${i}`,
           label: [
-            `${resolveText(p.ticketTypeName, locale, fallback)}${p.quantity > 1 ? ` ${i + 1}` : ""}`,
+            `${resolveText(p.ticketTypeName, locale, fallback)}${p.quantity * p.persons > 1 ? ` ${i + 1}` : ""}`,
             p.passDates ? null : when(p.startsAt),
           ]
             .filter(Boolean)
@@ -399,6 +426,20 @@ export function CheckoutForm({
           </FieldSet>
         )}
 
+        {extras.length > 0 && (
+          <FieldSet>
+            <FieldLegend>{t("extras")}</FieldLegend>
+            <FieldDescription>{t("extrasHint")}</FieldDescription>
+            <ExtraFields
+              extras={extras}
+              chosen={chosenExtras}
+              onChange={setChosenExtras}
+              fallback={fallback}
+              texts={{ left: (count) => t("extraLeft", { count }), soldOut: t("extraSoldOut"), free: t("free") }}
+            />
+          </FieldSet>
+        )}
+
         <div className="space-y-2 text-sm">
           <label className="flex items-start gap-2">
             <input
@@ -433,9 +474,10 @@ export function CheckoutForm({
           <CartTimer left={left} />
         )}
         <ul className="divide-y text-sm">
-          {seats.map((s) => {
+          {seats.map((s, i) => {
             const options = ticketTypes.filter((x) => priceOf(s, x.id) !== null);
-            const price = priceOf(s, typeOf(s)) ?? s.unitPriceCents;
+            const price = shares[i]!;
+            const early = ticketTypes.find((x) => x.id === typeOf(s))?.early;
             return (
               <li key={seatKey(s)} className="space-y-1.5 py-2.5">
                 <div className="flex justify-between gap-2">
@@ -449,14 +491,18 @@ export function CheckoutForm({
                   <NativeSelect
                     aria-label={t("ticketType", { seat: seatName(s) })}
                     value={typeOf(s)}
-                    onChange={(e) => setChosen((c) => ({ ...c, [seatKey(s)]: e.target.value }))}
+                    onChange={(e) => {
+                      const next = choose(i, e.target.value);
+                      if (next) setChosen(Object.fromEntries(seats.map((x, n) => [seatKey(x), next[n]!])));
+                    }}
                     className="w-full"
                   >
                     {options.map((x) => {
                       const p = priceOf(s, x.id)!;
                       return (
-                        <option key={x.id} value={x.id}>
-                          {typeName(s, x.id)} — {p === 0 ? t("free") : euros(p)}
+                        <option key={x.id} value={x.id} disabled={x.persons > 1 && x.id !== typeOf(s) && !choose(i, x.id)}>
+                          {x.persons > 1 ? t("seatsOfFamily", { ticket: typeName(s, x.id), count: x.persons }) : typeName(s, x.id)} —{" "}
+                          {p === 0 ? t("free") : euros(p)}
                         </option>
                       );
                     })}
@@ -464,6 +510,7 @@ export function CheckoutForm({
                 ) : (
                   <span className="block text-sm text-muted-foreground">{typeName(s, typeOf(s))}</span>
                 )}
+                {early && <span className="block text-sm text-muted-foreground">{earlyText(early, null, format, tEarly, timeZone)}</span>}
               </li>
             );
           })}
@@ -471,6 +518,7 @@ export function CheckoutForm({
             <li key={`${p.performanceSlug}/${p.ticketTypeId}`} className="flex justify-between gap-2 py-2.5">
               <span>
                 {p.quantity} × {resolveText(p.ticketTypeName, locale, fallback)}
+                {p.persons > 1 && ` (${tPublic("persons", { count: p.persons })})`}
                 <span className="block text-sm text-muted-foreground">
                   {p.passDates ? passText(p.passDates, format, tEntry, timeZone) : when(p.startsAt)}
                 </span>
@@ -478,7 +526,20 @@ export function CheckoutForm({
               <span>{p.unitPriceCents === 0 ? t("free") : euros(p.unitPriceCents * p.quantity)}</span>
             </li>
           ))}
+          {extras
+            .filter((e) => (chosenExtras[e.id] ?? 0) > 0)
+            .map((e) => (
+              <li key={e.id} className="flex justify-between gap-2 py-2.5">
+                <span>
+                  {chosenExtras[e.id]} × {resolveText(e.name, locale, fallback)}
+                </span>
+                <span>{e.priceCents === 0 ? t("free") : euros(e.priceCents * chosenExtras[e.id]!)}</span>
+              </li>
+            ))}
         </ul>
+        {!subscription && seats.length > 1 && ticketTypes.some((x) => x.persons > 1) && (
+          <p className="text-sm text-muted-foreground">{t("familyHint")}</p>
+        )}
 
         <div className="mt-auto space-y-3">
           <DiscountCodeField state={discount} disabled={expired} />

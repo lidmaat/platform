@@ -8,11 +8,26 @@ import { type CheckInResult, type TicketStatus } from "@/core/orders";
 import { type CheckInMessage } from "@/core/live-seats";
 import { performanceRoom } from "@/core/security/realtime-rooms";
 import { db, type Tx } from "@/db";
-import { checkIn, event, order, orderLine, performance, seat, ticket, ticketType, ticketTypePerformance, user, venue } from "@/db/schema";
+import {
+  checkIn,
+  event,
+  extra,
+  extraItem,
+  order,
+  orderLine,
+  performance,
+  seat,
+  ticket,
+  ticketType,
+  ticketTypePerformance,
+  user,
+  venue,
+} from "@/db/schema";
 import { getRegional } from "@/modules/organization";
 import { passDatesOfTypes } from "@/modules/events/places";
 import { publish } from "@/modules/realtime/hub";
 import { logger } from "@/server/logger";
+import { type ExtraScan, handOutExtra } from "./extras";
 import { checkedInAt, fullName, liveAround, seatColumns, type SeatLabel, seatOf, ticketCounts, ticketsFor } from "./shared";
 import { codeFromQr } from "./ticket-code";
 
@@ -51,6 +66,8 @@ type ScannedTicket = {
 type ScanCounts = { checkedIn: number; valid: number };
 
 export type ScanOutcome =
+  /** The code of an extra: it is handed out, once. */
+  | ExtraScan
   | { result: "invalid" }
   | { result: "ok"; ticket: ScannedTicket; counts: ScanCounts; checkedInAt: Date }
   | { result: "duplicate"; ticket: ScannedTicket; counts: ScanCounts; firstCheckedIn: { at: Date; by: string | null } }
@@ -243,6 +260,8 @@ export async function scanQr(input: ScanInput, now = new Date()): Promise<ScanOu
       .for("share");
     const found = await loadTicket(tx, code, input.performanceId);
     if (!found) {
+      const handedOut = await handOutExtra(tx, code, input.performanceId, input.userId, scannedAt);
+      if (handedOut) return handedOut;
       logger.warn({ userId: input.userId, performanceId: input.performanceId }, "scan refused: unknown ticket code");
       return { result: "invalid" };
     }
@@ -368,7 +387,9 @@ export type ScanSearchHit = {
   ticketTypeName: LocalizedText;
   seat: SeatLabel;
   status: TicketStatus;
+  /** For an extra (`isExtra`) when it was handed out. */
   checkedInAt: Date | null;
+  isExtra: boolean;
 };
 
 /** How many rows the manual search returns at most. */
@@ -376,10 +397,14 @@ const SEARCH_LIMIT = 20;
 
 /**
  * The manual lookup at the door (design doc 12 M5.2): part of the attendee's name, the order number or
- * the ticket code — case-insensitive — within one performance, whatever the ticket's status.
+ * the ticket code — case-insensitive — within one performance, whatever the ticket's status. After the tickets the extras of
+ * those buyers, to hand out.
  */
 export async function searchScanTickets(performanceId: string, q: string): Promise<ScanSearchHit[]> {
-  const [p] = await db().select({ id: performance.id }).from(performance).where(eq(performance.id, performanceId));
+  const [p] = await db()
+    .select({ id: performance.id, eventId: performance.eventId })
+    .from(performance)
+    .where(eq(performance.id, performanceId));
   if (!p) throw new DomainError("performance_not_found");
   const pattern = containsPattern(q);
   const rows = await db()
@@ -413,7 +438,34 @@ export async function searchScanTickets(performanceId: string, q: string): Promi
     )
     .orderBy(asc(order.number), asc(seat.sortOrder), asc(ticket.id))
     .limit(SEARCH_LIMIT);
-  return rows.map((r) => ({
+  const extras = await db()
+    .select({
+      ticketId: extraItem.id,
+      code: extraItem.code,
+      status: extraItem.status,
+      checkedInAt: extraItem.handedOutAt,
+      orderNumber: order.number,
+      buyerFirstName: order.buyerFirstName,
+      buyerLastName: order.buyerLastName,
+      ticketTypeName: extra.name,
+    })
+    .from(extraItem)
+    .innerJoin(orderLine, eq(orderLine.id, extraItem.orderLineId))
+    .innerJoin(extra, eq(extra.id, orderLine.extraId))
+    .innerJoin(order, eq(order.id, orderLine.orderId))
+    .where(
+      and(
+        eq(extra.eventId, p.eventId),
+        or(
+          ilike(order.number, pattern),
+          ilike(extraItem.code, pattern),
+          ilike(sql`coalesce(${order.buyerFirstName}, '') || ' ' || coalesce(${order.buyerLastName}, '')`, pattern),
+        ),
+      ),
+    )
+    .orderBy(asc(order.number), asc(extraItem.id))
+    .limit(SEARCH_LIMIT);
+  const tickets = rows.map((r) => ({
     ticketId: r.ticketId,
     code: r.code,
     orderNumber: r.orderNumber ?? "",
@@ -422,5 +474,16 @@ export async function searchScanTickets(performanceId: string, q: string): Promi
     seat: seatOf(r),
     status: r.status,
     checkedInAt: r.checkedInAt,
+    isExtra: false,
   }));
+  return [
+    ...tickets,
+    ...extras.map(({ buyerFirstName, buyerLastName, ...e }) => ({
+      ...e,
+      orderNumber: e.orderNumber ?? "",
+      attendeeName: fullName(buyerFirstName, buyerLastName),
+      seat: null,
+      isExtra: true,
+    })),
+  ];
 }

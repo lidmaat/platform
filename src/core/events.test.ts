@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  atPriceNow,
+  chooseSeatType,
+  earlyPriceOn,
+  familySeats,
   canTransition,
   checkPublish,
   entryWindow,
@@ -91,6 +95,129 @@ describe("prices per zone", () => {
     expect(priceInZone(t, "parterre")).toBe(1250);
     // A seat without zone, or free seating.
     expect(priceInZone(t, null)).toBe(1250);
+  });
+});
+
+describe("the early price", () => {
+  const until = new Date("2027-03-01T00:00:00Z");
+  const early = { earlyPriceCents: 1000, earlyZonePrices: {}, earlyUntil: until, earlyQuantity: null };
+  const before = new Date("2027-02-28T23:59:59Z");
+
+  it("counts until its date, that moment itself not anymore", () => {
+    expect(earlyPriceOn(early, 999, before)).toBe(true);
+    expect(earlyPriceOn(early, 0, until)).toBe(false);
+  });
+
+  it("counts for the first tickets: the last one still gets it, the next one not", () => {
+    const first = { ...early, earlyUntil: null, earlyQuantity: 50 };
+    expect(earlyPriceOn(first, 49, until)).toBe(true);
+    expect(earlyPriceOn(first, 50, until)).toBe(false);
+  });
+
+  it("ends with whichever comes first when it has both", () => {
+    const both = { ...early, earlyQuantity: 50 };
+    expect(earlyPriceOn(both, 49, before)).toBe(true);
+    expect(earlyPriceOn(both, 50, before)).toBe(false);
+    expect(earlyPriceOn(both, 0, until)).toBe(false);
+  });
+
+  it("replaces the price, also in the zones that have one, and says what comes after", () => {
+    const type = { ...early, earlyZonePrices: { balkon: 700 }, priceCents: 1500, zonePrices: { balkon: 900, loge: 2000, staan: null } };
+    const at = atPriceNow(type, 0, before);
+    expect(priceInZone(at, null)).toBe(1000);
+    expect(priceInZone(at, "balkon")).toBe(700);
+    expect(priceInZone(at, "loge")).toBe(2000);
+    expect(priceInZone(at, "staan")).toBe("unavailable");
+    expect(at.early).toEqual({ until, limited: false, regularCents: 1500 });
+    expect(atPriceNow(type, 0, until)).toEqual({ ...type, early: null });
+  });
+
+  it("must be lower than the price, and must end", () => {
+    const type = { ...base, priceCents: 1500 };
+    expect(ticketTypeProblem({ ...type, ...early })).toBeNull();
+    expect(ticketTypeProblem({ ...type, ...early, earlyPriceCents: 1500 })).toBe("early_price_invalid");
+    expect(ticketTypeProblem({ ...type, ...early, earlyPriceCents: 0 })).toBe("early_price_invalid");
+    expect(ticketTypeProblem({ ...type, ...early, earlyUntil: null })).toBe("early_price_invalid");
+    expect(ticketTypeProblem({ ...type, ...early, earlyPriceCents: null })).toBe("early_price_invalid");
+    expect(ticketTypeProblem({ ...type, ...early, pricing: "free", priceCents: null })).toBe("early_price_invalid");
+    // A zone only has an early price when it has a price of its own, and a lower one.
+    expect(ticketTypeProblem({ ...type, ...early, earlyZonePrices: { balkon: 700 } })).toBe("early_price_invalid");
+    expect(ticketTypeProblem({ ...type, ...early, zonePrices: { balkon: 900 }, earlyZonePrices: { balkon: 700 } })).toBeNull();
+  });
+});
+
+describe("family tickets", () => {
+  const family = { performanceId: "p1", ticketTypeId: "family", persons: 3, price: 2500 };
+  const adult = { performanceId: "p1", ticketTypeId: "adult", persons: 1, price: 1200 };
+
+  it("are for 1 to 20 persons", () => {
+    expect(ticketTypeProblem({ ...base, persons: 4 })).toBeNull();
+    expect(ticketTypeProblem({ ...base, persons: 0 })).toBe("persons_invalid");
+    expect(ticketTypeProblem({ ...base, persons: 21 })).toBe("persons_invalid");
+  });
+
+  it("share their price over their seats, to the cent", () => {
+    expect(familySeats([family, adult, family, family])).toEqual({
+      units: [
+        { group: 0, unit: 834 },
+        { group: null, unit: 1200 },
+        { group: 0, unit: 833 },
+        { group: 0, unit: 833 },
+      ],
+      incomplete: null,
+    });
+  });
+
+  it("need whole families, on one date and at one price", () => {
+    expect(familySeats([family, family]).incomplete).toBe("family");
+    expect(familySeats([family, family, { ...family, performanceId: "p2" }]).incomplete).toBe("family");
+    expect(familySeats([family, family, { ...family, price: 2000 }]).incomplete).toBe("family");
+    expect(familySeats([family, family, family, family]).incomplete).toBe("family");
+    const two = familySeats([family, family, family, family, family, family]);
+    expect(two.incomplete).toBeNull();
+    expect(two.units.map((u) => u.group)).toEqual([0, 0, 0, 1, 1, 1]);
+  });
+
+  describe("choosing one for a seat", () => {
+    const seats = (types: string[], dates: string[] = []) =>
+      types.map((ticketTypeId, i) => ({ ticketTypeId, performanceId: dates[i] ?? "p1" }));
+    const personsOf = (id: string) => (id === "family" ? 3 : 1);
+    const ids = ["adult", "child", "family"];
+    const pick = (
+      types: string[],
+      index: number,
+      id: string,
+      price: (i: number, id: string) => number | null = () => 100,
+      dates?: string[],
+    ) => chooseSeatType(seats(types, dates), index, id, ids, personsOf, price);
+
+    it("changes one seat for a ticket for one person", () => {
+      expect(pick(["adult", "adult"], 1, "child")).toEqual(["adult", "child"]);
+    });
+
+    it("takes the next seats along, and the ones before it at the end", () => {
+      expect(pick(["adult", "adult", "child", "adult"], 0, "family")).toEqual(["family", "family", "family", "adult"]);
+      expect(pick(["adult", "adult", "child", "adult"], 3, "family")).toEqual(["family", "family", "child", "family"]);
+    });
+
+    it("cannot be with too few seats, on another date or at another price", () => {
+      expect(pick(["adult", "adult"], 0, "family")).toBeNull();
+      expect(pick(["adult", "adult", "adult"], 0, "family", undefined, ["p1", "p1", "p2"])).toBeNull();
+      expect(pick(["adult", "adult", "adult"], 0, "family", (i) => (i === 2 ? 200 : 100))).toBeNull();
+    });
+
+    it("leaves other families alone", () => {
+      const both = ["family", "family", "family", "adult", "adult", "adult"];
+      expect(pick(both, 4, "family")).toEqual(Array(6).fill("family"));
+      expect(pick(both.slice(0, 5), 4, "family")).toBeNull();
+    });
+
+    it("takes the whole family apart when one seat leaves", () => {
+      expect(pick(["family", "family", "family", "adult"], 1, "child")).toEqual(["child", "child", "child", "adult"]);
+      // Where the new one does not sell: the first one that does.
+      const price = (i: number, id: string) => (i === 2 && id === "child" ? null : 100);
+      expect(pick(["family", "family", "family"], 1, "child", price)).toEqual(["child", "child", "adult"]);
+    });
   });
 });
 

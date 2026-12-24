@@ -12,13 +12,23 @@ import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
-import { entryText, PASS_SALES, PASS_SCANS, soldOn, TICKET_PRICINGS, TICKET_VISIBILITIES, type TicketPricing } from "@/core/events";
+import {
+  entryText,
+  MAX_PERSONS,
+  PASS_SALES,
+  PASS_SCANS,
+  soldOn,
+  TICKET_PRICINGS,
+  TICKET_VISIBILITIES,
+  type TicketPricing,
+} from "@/core/events";
 import { MAX_TITLE_LENGTH } from "@/core/constants";
 import { resolveText } from "@/core/text";
 import { orderLocales, LOCALE_NAMES, type Locale } from "@/core/locale";
 import { centsToInput, parseEuros } from "@/core/money";
 import { apiRequest } from "@/lib/api-client";
 import { errorId, invalidProps, localizedFields, oneOf, useApiAction } from "@/lib/forms";
+import { zonedInput, zonedInputTime } from "@/lib/zoned-input";
 import type { EventZone, Performance, TicketType } from "@/modules/events";
 
 /** Sold on all dates, on the chosen ones, or as one ticket for the chosen ones together. */
@@ -33,6 +43,7 @@ type Context = {
   performances: Pick<Performance, "id" | "startsAt" | "status" | "seatingPlanId">[];
   locales: readonly Locale[];
   defaultLocale: Locale;
+  timeZone: string;
 };
 
 /** Reads the form and saves it as a new ticket type, or as changes to `ticketType`. */
@@ -56,6 +67,22 @@ async function save(
   if (invalid) {
     fail(t("priceInvalid"), invalid);
     return false;
+  }
+  const early = pricing === "fixed" && form.get("early") === "on";
+  const earlyPriceCents = early ? parseEuros(text("earlyPrice")) : null;
+  if (early && !earlyPriceCents) {
+    fail(t("priceInvalid"), "earlyPrice");
+    return false;
+  }
+  const earlyZonePrices: Record<string, number> = {};
+  for (const z of early ? context.zones : []) {
+    const typed = text(`early-zone-${z.key}`);
+    const cents = parseEuros(typed);
+    if (typed && !cents) {
+      fail(t("priceInvalid"), "earlyPrice");
+      return false;
+    }
+    if (cents) earlyZonePrices[z.key] = cents;
   }
   const datesMode = oneOf(DATES_MODES, form.get("dates")) ?? "all";
   const passScan = datesMode === "pass" ? (oneOf(PASS_SCANS, form.get("passScan")) ?? "per_day") : null;
@@ -85,6 +112,11 @@ async function save(
     passScan,
     passSaleUntil: oneOf(PASS_SALES, form.get("passSaleUntil")) ?? ticketType?.passSaleUntil,
     reentry: form.get("reentry") === "on",
+    persons: count("persons") ?? 1,
+    earlyPriceCents,
+    earlyZonePrices,
+    earlyUntil: early ? zonedInputTime(text("earlyUntil"), context.timeZone) : null,
+    earlyQuantity: early ? count("earlyQuantity") : null,
   };
   return run(() =>
     ticketType
@@ -110,6 +142,7 @@ function TicketTypeFields({
   const format = useFormatter();
   const ordered = orderLocales(context);
   const [pricing, setPricing] = useState<TicketPricing>(ticketType?.pricing ?? "fixed");
+  const [early, setEarly] = useState(ticketType?.earlyPriceCents != null);
   const [datesMode, setDatesMode] = useState<DatesMode>(ticketType?.passScan ? "pass" : ticketType?.dates ? "chosen" : "all");
   const [asksName, setAsksName] = useState(ticketType?.requiresAttendeeName ?? false);
   const [passScan, setPassScan] = useState(ticketType?.passScan ?? "per_day");
@@ -179,6 +212,91 @@ function TicketTypeFields({
         defaultLocale={defaultLocale}
         errorFor={errorFor}
       />
+      {pricing === "fixed" && (
+        <FieldSet>
+          <label className="flex items-center gap-2 text-sm font-medium">
+            <input type="checkbox" name="early" checked={early} onChange={(e) => setEarly(e.target.checked)} className="size-4" />
+            {t("early")}
+          </label>
+          {early && (
+            <>
+              <FieldDescription>{t("earlyHint")}</FieldDescription>
+              <div className="grid items-end gap-4 sm:grid-cols-3">
+                <Field data-invalid={!!errorFor("earlyPrice") || undefined}>
+                  <FieldLabel htmlFor={id("earlyPrice")}>{t("price")}</FieldLabel>
+                  <Input
+                    id={id("earlyPrice")}
+                    name="earlyPrice"
+                    inputMode="decimal"
+                    defaultValue={ticketType?.earlyPriceCents ? centsToInput(ticketType.earlyPriceCents) : ""}
+                    placeholder="10,00"
+                    required
+                    {...invalidProps(id("earlyPrice"), errorFor("earlyPrice"))}
+                  />
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor={id("earlyUntil")}>{t("earlyUntil")}</FieldLabel>
+                  <Input
+                    id={id("earlyUntil")}
+                    name="earlyUntil"
+                    type="datetime-local"
+                    defaultValue={zonedInput(ticketType?.earlyUntil ?? null, context.timeZone)}
+                  />
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor={id("earlyQuantity")}>{t("earlyQuantity")}</FieldLabel>
+                  <Input
+                    id={id("earlyQuantity")}
+                    name="earlyQuantity"
+                    type="number"
+                    min={1}
+                    max={100000}
+                    defaultValue={ticketType?.earlyQuantity ?? ""}
+                  />
+                </Field>
+              </div>
+              {zones.length > 0 && (
+                <>
+                  <FieldDescription>{t("earlyZonesHint")}</FieldDescription>
+                  <div className="grid gap-4 sm:grid-cols-3">
+                    {zones.map((z) => (
+                      <Field key={z.key}>
+                        <FieldLabel htmlFor={id(`early-zone-${z.key}`)}>
+                          {t("earlyZone", { zone: resolveText(z.name, defaultLocale, defaultLocale) || z.key })}
+                        </FieldLabel>
+                        <Input
+                          id={id(`early-zone-${z.key}`)}
+                          name={`early-zone-${z.key}`}
+                          inputMode="decimal"
+                          defaultValue={ticketType?.earlyZonePrices[z.key] ? centsToInput(ticketType.earlyZonePrices[z.key]!) : ""}
+                        />
+                      </Field>
+                    ))}
+                  </div>
+                </>
+              )}
+              {errorFor("earlyPrice") && <FieldError id={errorId(id("earlyPrice"))}>{errorFor("earlyPrice")}</FieldError>}
+            </>
+          )}
+        </FieldSet>
+      )}
+      {datesMode !== "pass" && (
+        <Field data-invalid={!!errorFor("persons") || undefined}>
+          <FieldLabel htmlFor={id("persons")}>{t("persons")}</FieldLabel>
+          <Input
+            id={id("persons")}
+            name="persons"
+            type="number"
+            min={1}
+            max={MAX_PERSONS}
+            defaultValue={ticketType?.persons ?? 1}
+            className="w-28"
+            {...invalidProps(id("persons"), errorFor("persons"))}
+          />
+          {errorFor("persons") && <FieldError id={errorId(id("persons"))}>{errorFor("persons")}</FieldError>}
+          <FieldDescription>{t("personsHint")}</FieldDescription>
+        </Field>
+      )}
       {(performances.length > 0 || ticketType?.dates) && (
         <FieldSet>
           <Field data-invalid={!!errorFor("dates") || undefined}>
@@ -377,6 +495,7 @@ export function TicketTypeList({
   zones,
   locales,
   defaultLocale,
+  timeZone,
   currency,
 }: {
   eventId: string;
@@ -387,7 +506,7 @@ export function TicketTypeList({
   const t = useTranslations("events.ticketTypes");
   const tEntry = useTranslations("public.entry");
   const format = useFormatter();
-  const context: Context = { eventId, performances, zones, locales, defaultLocale };
+  const context: Context = { eventId, performances, zones, locales, defaultLocale, timeZone };
   const reorder = useApiAction();
   const remove = useConfirm((tt: TicketType) => apiRequest("DELETE", "/ticket-types/{id}", { params: { id: tt.id } }));
   // The ticket type stays set while the dialog closes, so its fields do not empty out on the way.
@@ -440,10 +559,22 @@ export function TicketTypeList({
       .filter(Boolean)
       .join(" · ");
 
+  /** "vroegboek € 10,00 tot 1 mrt. 00:00 voor de eerste 50" */
+  const earlyOf = (tt: TicketType) =>
+    tt.earlyPriceCents !== null &&
+    t("earlyShort", {
+      price: money(tt.earlyPriceCents),
+      until: tt.earlyUntil
+        ? format.dateTime(tt.earlyUntil, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone })
+        : "none",
+      count: tt.earlyQuantity === null ? "none" : String(tt.earlyQuantity),
+    });
+
   const formProps = {
     className: "max-h-[90svh] overflow-y-auto",
     description: t("dialogDescription"),
     submitLabel: t("save"),
+    fields: { early_price_invalid: "earlyPrice", persons_invalid: "persons", ticket_type_persons_sold: "persons" },
   };
 
   return (
@@ -470,6 +601,11 @@ export function TicketTypeList({
                       {t("boxOfficeBadge")}
                     </Badge>
                   )}
+                  {tt.persons > 1 && (
+                    <Badge variant="outline" className="ml-2">
+                      {t("personsBadge", { count: tt.persons })}
+                    </Badge>
+                  )}
                   {tt.passScan && (
                     <Badge variant="outline" className="ml-2">
                       {t("passBadge")}
@@ -490,6 +626,7 @@ export function TicketTypeList({
                 [
                   dateText(tt),
                   tt.passScan && t(`passScansShort.${tt.passScan}`),
+                  earlyOf(tt),
                   zoneText(tt),
                   limits(tt),
                   tt.requiresAttendeeName ? t("nameRequiredShort") : null,

@@ -1,25 +1,37 @@
+import { randomUUID } from "node:crypto";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import type { Actor } from "@/core/audit";
 import { DomainError } from "@/core/errors";
-import { type EntryTimes, entryTimesOf, type PassDate, priceInZone, type SeatStatus, soldOn } from "@/core/events";
+import {
+  type EarlyInfo,
+  type EntryTimes,
+  entryTimesOf,
+  familySeats,
+  type PassDate,
+  priceInZone,
+  type SeatStatus,
+  soldOn,
+} from "@/core/events";
 import { type Locale } from "@/core/locale";
 import { type LocalizedText } from "@/core/text";
 import { holdDeadline, seatFree } from "@/core/orders";
-import { splitOverDates } from "@/core/subscriptions";
+import { splitCents } from "@/core/money";
 import { db, one, type Tx } from "@/db";
 import { event, order, orderLine, organization, payment, performance, performanceSeat, seat, venue } from "@/db/schema";
 import { recordChange } from "@/modules/audit";
 import { announcePlaces, announceSeatChanges } from "@/modules/events/live-seats";
 import { PERFORMANCE_LOCK } from "@/modules/events/locks";
 import { datesOfLines, passDatesOfTypes, placesTaken, shownPassDates } from "@/modules/events/places";
-import { listTicketTypes, subscriptionRates, type TicketType, ticketTypesForSale } from "@/modules/events/ticket-types";
+import { atCurrentPrice, listTicketTypes, subscriptionRates, type TicketType, ticketTypesForSale } from "@/modules/events/ticket-types";
 import { datesToSell, subscriptionDates } from "@/modules/subscriptions/read";
 import { seal, hashToken, newToken } from "@/server/seal";
-import { describe, nextOrderNumber } from "./checkout";
+import { describe, nextOrderNumber, refuseIncomplete } from "./checkout";
 import { confirmOrder } from "./confirm";
-import { dropHeldLines, refuseSingleSeats, singleSeatRuleOf, ticketsOfTypeAtPerformance } from "./holds";
+import { type ExtraChoice, extrasTotal, priceExtras, saveExtras } from "./extras";
+import { dropHeldLines, refuseSingleSeats, singleSeatRuleOf } from "./holds";
+import { overLimit } from "./limits";
 import { seatHoldMinutes } from "./cart";
-import { placesLeft } from "./places";
+import { openDates, placesLeft } from "./places";
 import { type OrderPrice, priceOrder, refuseBadCode, refuseOtherTotal, saveDiscounts } from "./discounts";
 import { liveAround, ORDER_TOKEN_PURPOSE } from "./shared";
 import { subscriptionForBoxOffice } from "./subscriptions";
@@ -40,13 +52,14 @@ export type BoxOfficeInput = {
   performanceId: string;
   /** Numbered seats, each with its ticket type. A name left out (here or below): the ticket is in the buyer's name. */
   seats: readonly { seatKey: string; ticketTypeId: string; attendeeName?: string }[];
-  /** Free places (no seat), per ticket type. */
+  /** Free places (no seat), per ticket type: a family ticket is one, with a name for each of its people. */
   places: readonly { ticketTypeId: string; quantity: number; attendeeNames?: readonly string[] }[];
   /** Without an e-mail address the buyer gets no mail: the tickets are shown or printed. */
   buyer: { firstName: string; lastName: string; email: string | null; phone: string | null };
   locale: Locale;
   /** How the buyer pays; not used when there is nothing to pay. */
   payment: BoxOfficePayment;
+  extras?: readonly ExtraChoice[];
   discountCode?: string | null;
   /** The total on the screen at the desk: another one is not sold (`price_changed`). */
   expectedTotalCents?: number;
@@ -146,13 +159,27 @@ export async function sellAtBoxOffice(input: BoxOfficeInput, actor: Actor, now =
       );
     if (rule && !input.allowSingles) await refuseSingleSeats(tx, rule, performanceId, keys, seats, NO_ORDER, now);
 
-    const seatLines = input.seats.map((choice) => {
+    // Known first: whoever sells one of the first tickets at the early price waits for this sale.
+    const used = new Set([...input.seats, ...places].map((l) => l.ticketTypeId));
+    for (const t of await atCurrentPrice(
+      tx,
+      [...types.values()].filter((t) => used.has(t.id)),
+      now,
+      true,
+    ))
+      types.set(t.id, t);
+    const seatChoices = input.seats.map((choice) => {
       const s = seats.find((x) => x.key === choice.seatKey)!;
       const type = typeOf(choice.ticketTypeId, choice.seatKey);
       const price = priceInZone(type, s.zoneKey);
       if (price === "unavailable") throw new DomainError("ticket_type_not_available", [{ path: choice.seatKey, message: "not_for_sale" }]);
-      return { seat: s, type, unit: price ?? 0, quantity: 1, names: [choice.attendeeName ?? ""] };
+      return { seat: s, type, price: price ?? 0, quantity: 1, names: [choice.attendeeName ?? ""] };
     });
+    const { units, incomplete } = familySeats(
+      seatChoices.map(({ type, price }) => ({ performanceId, ticketTypeId: type.id, persons: type.persons, price })),
+    );
+    refuseIncomplete(incomplete, [...types.values()]);
+    const seatLines = seatChoices.map((l, i) => ({ ...l, unit: units[i]!.unit, family: units[i]!.group }));
 
     // Places: only for a performance without a plan, and not more than are left.
     if (places.length > 0) {
@@ -161,7 +188,7 @@ export async function sellAtBoxOffice(input: BoxOfficeInput, actor: Actor, now =
       for (const date of lockedDates) {
         // The date itself, or another one that only the passes are for.
         const here = places.filter((p) => date.id === performanceId || (isPass(p) && soldOn(types.get(p.ticketTypeId)!, date.id)));
-        const wanted = here.reduce((sum, p) => sum + p.quantity, 0);
+        const wanted = here.reduce((sum, p) => sum + p.quantity * typeOf(p.ticketTypeId, p.ticketTypeId).persons, 0);
         const left = await placesLeft(tx, [date], now);
         if (wanted > left) throw new DomainError("places_not_available", [{ path: "places", message: String(Math.max(0, left)) }]);
       }
@@ -170,23 +197,34 @@ export async function sellAtBoxOffice(input: BoxOfficeInput, actor: Actor, now =
       const type = typeOf(p.ticketTypeId, p.ticketTypeId);
       const price = priceInZone(type, null);
       if (price === "unavailable") throw new DomainError("ticket_type_not_available", [{ path: p.ticketTypeId, message: "not_for_sale" }]);
-      return { seat: null, type, unit: price ?? 0, quantity: p.quantity, names: (p.attendeeNames ?? []).slice(0, p.quantity) };
+      return {
+        seat: null,
+        type,
+        unit: price ?? 0,
+        family: null,
+        quantity: p.quantity,
+        names: (p.attendeeNames ?? []).slice(0, p.quantity * type.persons),
+      };
     });
     const lines = [...seatLines, ...placeLines];
 
-    // A ticket type's cap for the whole performance (e.g. 20 free tickets) holds at the box office too.
-    for (const [typeId, group] of Map.groupBy(lines, (l) => l.type.id)) {
-      const { maxPerPerformance: max, passScan } = types.get(typeId)!;
-      if (max === null) continue;
-      const mine = group.reduce((sum, l) => sum + l.quantity, 0);
-      const others = await ticketsOfTypeAtPerformance(tx, passScan ? null : performanceId, typeId, now, NO_ORDER);
-      if (others + mine > max) throw new DomainError("ticket_type_limit", [{ path: typeId, message: `max:${Math.max(0, max - others)}` }]);
-    }
+    // The maximum of a ticket type (e.g. 20 free tickets), and one it shares with others, hold at the box office too.
+    const open = openDates(lockedDates, now);
+    const wanted = lines.map((l) => ({
+      type: l.type,
+      dates: open.filter((d) => (l.type.passScan ? soldOn(l.type, d.id) : d.id === performanceId)).map((d) => d.id),
+      places: l.seat ? 1 : l.quantity * l.type.persons,
+    }));
+    const over = await overLimit(tx, found.event.id, wanted, now);
+    if (over)
+      throw new DomainError("ticket_type_limit", [
+        { path: over.ticketTypeId, message: `max:${Math.floor(over.left / types.get(over.ticketTypeId)!.persons)}` },
+      ]);
 
     const sold = await placeOrder(
       tx,
       input,
-      found.event.title,
+      found.event,
       lines.map(({ seat: s, ...l }) => ({ ...l, performanceId, seatId: s?.seatId ?? null, seatKey: s?.key ?? null })),
       async (orderId, expiresAt) => {
         if (seats.length === 0) return;
@@ -215,7 +253,7 @@ export async function sellAtBoxOffice(input: BoxOfficeInput, actor: Actor, now =
 }
 
 /** What every sale at the desk has. */
-type DeskInput = Pick<BoxOfficeInput, "buyer" | "locale" | "payment" | "discountCode" | "expectedTotalCents">;
+type DeskInput = Pick<BoxOfficeInput, "buyer" | "locale" | "payment" | "extras" | "discountCode" | "expectedTotalCents">;
 
 type SoldLine = {
   performanceId: string;
@@ -223,6 +261,8 @@ type SoldLine = {
   seatKey: string | null;
   type: TicketType;
   unit: number;
+  /** Which family ticket the seat is of, with a number. */
+  family: number | null;
   quantity: number;
   names: readonly string[];
 };
@@ -231,7 +271,7 @@ type SoldLine = {
 async function placeOrder(
   tx: Tx,
   input: DeskInput,
-  title: LocalizedText,
+  { id: eventId, title }: { id: string | null; title: LocalizedText },
   lines: readonly SoldLine[],
   holdFor: (orderId: string, expiresAt: Date) => Promise<void>,
   actor: Actor,
@@ -240,12 +280,13 @@ async function placeOrder(
   const [org] = await tx.select().from(organization).limit(1);
   const fallback = org?.defaultLocale ?? "nl";
   const vatRate = org?.vatLiable ? String(org.settings.defaultVatRate ?? 6) : null;
+  const extras = await priceExtras(tx, eventId, input.extras ?? [], true);
   const price = await priceOrder(
     tx,
     lines.map((l) => ({ ...l, ticketTypeId: l.type.id })),
     input.discountCode,
     now,
-    true,
+    { placing: true, extrasCents: extrasTotal(extras) },
   );
   refuseBadCode(price);
   refuseOtherTotal(input.expectedTotalCents, price);
@@ -274,13 +315,15 @@ async function placeOrder(
       .returning(),
   );
   await saveDiscounts(tx, created.id, price);
+  const familyIds = new Map(lines.map((l) => [l.family, randomUUID()]));
   await tx.insert(orderLine).values(
     lines.map((l, i) => ({
       orderId: created.id,
       performanceId: l.performanceId,
       ticketTypeId: l.type.id,
       seatId: l.seatId,
-      quantity: l.quantity,
+      quantity: l.seatId ? 1 : l.quantity * l.type.persons,
+      familyId: l.family === null ? null : familyIds.get(l.family),
       unitPriceCents: l.unit,
       discountCents: price.perLine[i]!,
       totalCents: l.unit * l.quantity - price.perLine[i]!,
@@ -289,6 +332,7 @@ async function placeOrder(
       attendeeNames: l.type.requiresAttendeeName ? [...l.names] : [],
     })),
   );
+  await saveExtras(tx, created.id, extras, vatRate);
   await holdFor(created.id, expiresAt);
 
   // Paid in cash (or nothing to pay): confirmed on the spot, the same step a payment takes online.
@@ -327,13 +371,13 @@ export async function sellSubscription(input: SubscriptionSaleInput, actor: Acto
     throw new DomainError("invalid_request", [{ path: "seats", message: "duplicate" }]);
   return db().transaction(async (tx) => {
     const { title, lines, holdFor } = await subscriptionForBoxOffice(tx, input.subscriptionId, input.seats, now);
-    return placeOrder(tx, input, title, lines, holdFor, actor, now);
+    return placeOrder(tx, input, { id: null, title }, lines, holdFor, actor, now);
   });
 }
 
 /** What a sale at the desk costs with its discounts, before it is made. What is not for sale is left to the sale itself. */
 export async function quoteBoxOffice(
-  input: Pick<BoxOfficeInput, "seats" | "places" | "discountCode"> & { performanceId?: string; subscriptionId?: string },
+  input: Pick<BoxOfficeInput, "seats" | "places" | "extras" | "discountCode"> & { performanceId?: string; subscriptionId?: string },
   now = new Date(),
 ): Promise<OrderPrice> {
   const q = db();
@@ -343,7 +387,9 @@ export async function quoteBoxOffice(
   const at = dates[0]?.performanceId ?? input.performanceId;
   const [found] = at ? await q.select().from(performance).where(eq(performance.id, at)) : [];
   if (!found) throw new DomainError("performance_not_found");
-  const types = input.subscriptionId ? await subscriptionRates(input.subscriptionId, q) : await listTicketTypes(found.eventId, q);
+  const types = input.subscriptionId
+    ? await subscriptionRates(input.subscriptionId, q)
+    : await atCurrentPrice(q, await listTicketTypes(found.eventId, q), now);
   const keys = input.seats.map((s) => s.seatKey);
   const zones =
     keys.length && found.seatingPlanVersionId
@@ -352,19 +398,27 @@ export async function quoteBoxOffice(
           .from(seat)
           .where(and(eq(seat.seatingPlanVersionId, found.seatingPlanVersionId), inArray(seat.seatKey, keys)))
       : [];
-  const lines = [...input.seats.map((s) => ({ ...s, quantity: 1 })), ...input.places.map((p) => ({ ...p, seatKey: null }))]
+  const choices = [...input.seats.map((s) => ({ ...s, quantity: 1 })), ...input.places.map((p) => ({ ...p, seatKey: null }))]
     .filter((l) => l.quantity > 0)
-    .flatMap((l) => {
+    .map((l) => {
       const type = types.find((t) => t.id === l.ticketTypeId);
       const price = type ? priceInZone(type, zones.find((z) => z.key === l.seatKey)?.zoneKey ?? null) : "unavailable";
-      if (price === "unavailable")
+      if (!type || price === "unavailable")
         throw new DomainError("ticket_type_not_available", [{ path: l.seatKey ?? l.ticketTypeId, message: "not_for_sale" }]);
-      const line = { ticketTypeId: l.ticketTypeId, seatKey: l.seatKey, quantity: l.quantity };
-      if (dates.length === 0) return [{ ...line, performanceId: found.id, unit: price ?? 0 }];
-      const shares = splitOverDates(price ?? 0, dates.length);
-      return dates.map((d, i) => ({ ...line, performanceId: d.performanceId, unit: shares[i]! }));
+      const { ticketTypeId, seatKey, quantity } = l;
+      return { ticketTypeId, seatKey, quantity, performanceId: found.id, persons: seatKey === null ? 1 : type.persons, price: price ?? 0 };
     });
-  return priceOrder(q, lines, input.discountCode, now);
+  const { units, incomplete } = familySeats(choices);
+  refuseIncomplete(incomplete, types);
+  const lines = choices.flatMap(({ ticketTypeId, seatKey, quantity, performanceId }, i) => {
+    const { unit, group: family } = units[i]!;
+    const line = { ticketTypeId, seatKey, quantity, family };
+    if (dates.length === 0) return [{ ...line, performanceId, unit }];
+    const shares = splitCents(unit, dates.length);
+    return dates.map((d, n) => ({ ...line, performanceId: d.performanceId, unit: shares[n]! }));
+  });
+  const extras = await priceExtras(q, input.subscriptionId ? null : found.eventId, input.extras ?? []);
+  return priceOrder(q, lines, input.discountCode, now, { extrasCents: extrasTotal(extras) });
 }
 
 export type BoxOfficePerformance = {
@@ -412,6 +466,10 @@ export type BoxOfficeTicketType = {
   /** The price without a zone (places, or a seat in no zone with its own price); null = free, "unavailable" = not sold there. */
   priceCents: number | null;
   zonePrices: Record<string, number | null>;
+  /** What the price is until when, while an early one counts. */
+  early: EarlyInfo | null;
+  /** A family ticket: for this many people. */
+  persons: number;
   /** Staff can fill in a name per ticket. */
   requiresAttendeeName: boolean;
   /** A pass: all its dates. */
@@ -419,8 +477,12 @@ export type BoxOfficeTicketType = {
 } & EntryTimes;
 
 /** The ticket types the box office can sell for a date: public and box-office-only, in their order. */
-export async function boxOfficeTicketTypes(eventId: string, performanceId: string): Promise<BoxOfficeTicketType[]> {
-  const types = (await listTicketTypes(eventId)).filter((t) => soldOn(t, performanceId));
+export async function boxOfficeTicketTypes(eventId: string, performanceId: string, now = new Date()): Promise<BoxOfficeTicketType[]> {
+  const types = await atCurrentPrice(
+    db(),
+    (await listTicketTypes(eventId)).filter((t) => soldOn(t, performanceId)),
+    now,
+  );
   const passes = await passDatesOfTypes(
     db(),
     types.map((t) => t.id),
@@ -431,6 +493,8 @@ export async function boxOfficeTicketTypes(eventId: string, performanceId: strin
     boxOfficeOnly: t.visibility === "box_office_only",
     priceCents: t.priceCents,
     zonePrices: t.zonePrices,
+    early: t.early,
+    persons: t.persons,
     requiresAttendeeName: t.requiresAttendeeName,
     passDates: shownPassDates(passes.get(t.id)),
     ...entryTimesOf(t, performanceId),

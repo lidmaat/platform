@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
+import { resolveText } from "@/core/text";
 import { useEntryText, useScanDates } from "./format";
 import { resultToColor, type ApiScanResult } from "./scan-core";
 
@@ -17,6 +18,7 @@ export function useVerdict(): (
   const t = useTranslations("scanMode");
   const dates = useScanDates();
   const entryOf = useEntryText();
+  const locale = useLocale();
   return useCallback(
     (outcome, performanceStartsAt) => {
       const color = resultToColor(outcome.result);
@@ -46,13 +48,23 @@ export function useVerdict(): (
         case "cancelled":
           reason = outcome.ticketStatus === "valid" ? t("reason.performanceCancelled") : t("reason.cancelled");
           break;
+        case "extra_ok":
+        case "extra_cancelled":
+          reason = t(`reason.${outcome.result}`);
+          break;
+        case "extra_duplicate":
+          reason = t("reason.extra_duplicate", { day: dates.day(outcome.handedOut.at), time: dates.time(outcome.handedOut.at) });
+          break;
+        case "extra_other_event":
+          reason = t("reason.extra_other_event", { event: resolveText(outcome.eventTitle, locale, locale) });
+          break;
         case "invalid":
           reason = t("reason.invalid");
           break;
       }
       return { color, title, reason };
     },
-    [t, dates, entryOf],
+    [t, dates, entryOf, locale],
   );
 }
 
@@ -66,5 +78,9 @@ export const COLOR_CLASSES: Record<ScanColor, { solid: string; soft: string }> =
 /** The "what now?" hint for a result that is not a plain yes. */
 export function useWhatNow(): (outcome: ApiScanResult) => string | null {
   const t = useTranslations("scanMode");
-  return useCallback((outcome) => (outcome.result === "ok" || outcome.result === "reentry" ? null : t(`whatNow.${outcome.result}`)), [t]);
+  return useCallback(
+    (outcome) =>
+      outcome.result === "ok" || outcome.result === "reentry" || outcome.result === "extra_ok" ? null : t(`whatNow.${outcome.result}`),
+    [t],
+  );
 }

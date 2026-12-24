@@ -6,6 +6,13 @@ import { GivenDiscountsSchema, LocalizedTextSchema, orNull, PassDatesSchema } fr
 
 export const SeatSchema = orNull(z.object({ groupKind: z.string(), groupLabel: z.string(), label: z.string() }));
 
+/** The extras someone buys next to their tickets. */
+export const ExtraChoicesSchema = z
+  .array(z.object({ extraId: z.uuid(), quantity: z.number().int().min(0).max(100) }))
+  .max(50)
+  .default([])
+  .openapi({ description: "Extras of the event, next to the tickets. Not with a subscription." });
+
 /** What tickets cost before they are ordered or sold. */
 export const OrderPriceSchema = z
   .object({
@@ -64,6 +71,18 @@ export const OrderDetailSchema = z
       description:
         "The buyer's own page (tickets, PDF, paying). It holds the order's secret: do not share it beyond the buyer. Null without `orders.create`.",
     }),
+    extras: z
+      .array(
+        z.object({
+          id: z.uuid(),
+          name: LocalizedTextSchema,
+          quantity: z.number().int(),
+          unitPriceCents: z.number().int(),
+          totalCents: z.number().int(),
+          items: z.array(z.object({ id: z.uuid(), status: z.enum(TICKET_STATUSES), handedOutAt: orNull(z.iso.datetime()) })),
+        }),
+      )
+      .openapi({ description: "Bought next to the tickets; `items` holds each one, once the order is confirmed." }),
     lines: z.array(
       z.object({
         id: z.uuid(),
@@ -72,7 +91,8 @@ export const OrderDetailSchema = z
         startsAt: z.iso.datetime(),
         passDates: PassDatesSchema,
         ticketTypeName: LocalizedTextSchema,
-        quantity: z.number().int(),
+        quantity: z.number().int().openapi({ description: "Tickets; a family ticket for places without a seat is one." }),
+        persons: z.number().int().openapi({ description: "How many people one ticket of this type is for." }),
         seat: SeatSchema,
         unitPriceCents: z.number().int(),
         discountCents: z.number().int().openapi({ description: "Its part of `discounts`; already off `totalCents`." }),
@@ -89,6 +109,7 @@ export const OrderDetailSchema = z
         seat: SeatSchema,
         checkedInAt: orNull(z.iso.datetime()),
         priceCents: z.number().int().openapi({ description: "What the ticket cost: its share of its order line." }),
+        familyId: orNull(z.uuid()).openapi({ description: "The tickets of one family ticket share it: they are only cancelled together." }),
       }),
     ),
     payments: z.array(

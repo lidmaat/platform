@@ -103,6 +103,18 @@ export async function salesEnds(
   return ends;
 }
 
+/** How many tickets of each of these types are in orders (one that is cancelled does not count), over all dates. */
+export async function ticketsSold(q: Reader, ticketTypeIds: readonly string[]): Promise<Map<string, number>> {
+  if (ticketTypeIds.length === 0) return new Map();
+  const rows = await q
+    .select({ id: orderLine.ticketTypeId, n: sql<number>`coalesce(sum(${placesOfLine}), 0)::int` })
+    .from(orderLine)
+    .innerJoin(order, eq(order.id, orderLine.orderId))
+    .where(and(inArray(orderLine.ticketTypeId, [...ticketTypeIds]), inArray(order.status, ["pending_payment", "confirmed"])))
+    .groupBy(orderLine.ticketTypeId);
+  return new Map(rows.map((r) => [r.id!, r.n]));
+}
+
 /** Every date these lines (or tickets) take a place on, in the order their rows are locked. */
 export async function datesOfLines(
   q: Reader,

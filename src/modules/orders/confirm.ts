@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { type SeatStatus } from "@/core/events";
 import { type Tx } from "@/db";
@@ -9,6 +10,7 @@ import { queueEmail } from "@/modules/mail/send";
 import { announceSeatChanges } from "@/modules/events/live-seats";
 import { lockSeats } from "@/modules/events/locks";
 import { passDatesOfTypes } from "@/modules/events/places";
+import { makeExtraItems } from "./extras";
 import { announceOrder, newTicketCode, ORDER_TOKEN_PURPOSE } from "./shared";
 
 /**
@@ -62,25 +64,30 @@ export async function stillHeld(tx: Tx, orderId: string, paidCents: number): Pro
  */
 export async function confirmOrder(tx: Tx, orderId: string, now: Date): Promise<void> {
   const lines = await tx
-    .select({ line: orderLine, seatKey: seat.seatKey })
+    .select({ line: orderLine, seatKey: seat.seatKey, persons: ticketType.persons })
     .from(orderLine)
+    .innerJoin(ticketType, eq(ticketType.id, orderLine.ticketTypeId))
     .leftJoin(seat, eq(seat.id, orderLine.seatId))
     .where(and(eq(orderLine.orderId, orderId), eq(orderLine.kind, "ticket")))
     .orderBy(asc(orderLine.createdAt), asc(orderLine.id));
 
   await tx.update(order).set({ status: "confirmed", confirmedAt: now }).where(eq(order.id, orderId));
 
-  const tickets = lines.flatMap(({ line }) =>
-    Array.from({ length: line.quantity }, (_, i) => ({
+  const tickets = lines.flatMap(({ line, persons }) => {
+    // Without seats every so many tickets of the line are a family; seats know theirs already.
+    const families = line.seatId || persons === 1 ? [] : Array.from({ length: line.quantity / persons }, () => randomUUID());
+    return Array.from({ length: line.quantity }, (_, i) => ({
       orderLineId: line.id,
       performanceId: line.performanceId!,
       ticketTypeId: line.ticketTypeId!,
       seatId: line.seatId,
       attendeeName: line.attendeeNames[i] || null,
+      familyId: line.familyId ?? families[Math.floor(i / persons)] ?? null,
       code: newTicketCode(),
-    })),
-  );
+    }));
+  });
   if (tickets.length > 0) await tx.insert(ticket).values(tickets);
+  await makeExtraItems(tx, orderId);
 
   const heldSeats = and(eq(performanceSeat.orderId, orderId), eq(performanceSeat.status, "held"));
   await lockSeats(tx, heldSeats);

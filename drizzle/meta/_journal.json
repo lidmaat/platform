@@ -337,6 +337,13 @@
       "when": 1798141501255,
       "tag": "0047_discounts",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1798143421850,
+      "tag": "0048_early_family_extras",
+      "breakpoints": true
     }
   ]
 }

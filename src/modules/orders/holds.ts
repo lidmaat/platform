@@ -1,15 +1,15 @@
-import { and, asc, eq, inArray, isNull, lte, ne, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, lte, sql } from "drizzle-orm";
 import { performanceSale } from "@/core/availability";
 import { DomainError } from "@/core/errors";
 import { priceInZone, type SeatStatus, soldOn, soldUntil } from "@/core/events";
 import { seatFree, ticketLimit } from "@/core/orders";
-import { db, type Reader, type Tx } from "@/db";
+import { db, type Tx } from "@/db";
 import { event, order, orderDiscount, orderLine, payment, performance, performanceSeat, seat, subscription, ticketType } from "@/db/schema";
 import { announcePlaces, announceSeatChanges, announceSeats, freeSeats } from "@/modules/events/live-seats";
 import { lockSeats } from "@/modules/events/locks";
 import { frozenLayout } from "@/modules/events/frozen-layout";
-import { datesOfLines, placesOfLine, salesEnds } from "@/modules/events/places";
-import { listTicketTypes } from "@/modules/events/ticket-types";
+import { datesOfLines, salesEnds } from "@/modules/events/places";
+import { atCurrentPrice, listTicketTypes } from "@/modules/events/ticket-types";
 import { singleSeatRule } from "@/seating/singles";
 import { queueEmail } from "@/modules/mail/send";
 import { getRegional } from "@/modules/organization";
@@ -200,13 +200,14 @@ export async function holdSeats(input: HoldInput, now = new Date()): Promise<Car
 
     // A ticket type to start from: the first public one that sells now on this date in the seat's zone.
     const { timezone } = await getRegional(tx);
-    const types = (await listTicketTypes(found.event.id, tx)).filter(
-      (t) => t.visibility === "public" && soldOn(t, found.performance.id) && soldUntil(t, found.performance, timezone) > now,
-    );
+    const types = (await atCurrentPrice(tx, await listTicketTypes(found.event.id, tx), now))
+      .filter((t) => t.visibility === "public" && soldOn(t, found.performance.id) && soldUntil(t, found.performance, timezone) > now)
+      // One seat is no family yet: that ticket type is chosen at checkout, unless there is no other.
+      .sort((a, b) => Number(a.persons > 1) - Number(b.persons > 1));
     const lines = seats.map((s) => {
       for (const t of types) {
         const price = priceInZone(t, s.zoneKey);
-        if (price !== "unavailable") return { seat: s, type: t, price: price ?? 0 };
+        if (price !== "unavailable") return { seat: s, type: t, price: Math.round((price ?? 0) / t.persons) };
       }
       throw new DomainError("seat_not_for_sale", [{ path: s.key, message: "not_for_sale" }]);
     });
@@ -375,32 +376,4 @@ export async function expireCarts(now = new Date()): Promise<number> {
     for (const performanceId of await datesOfLines(tx, placeLines)) await announcePlaces(tx, performanceId, now);
     return ids.length;
   });
-}
-
-/**
- * How many tickets of a type are in other baskets (still running) and orders at a performance: what a
- * type's own cap for the performance (`maxPerPerformance`) counts. Without a performance: on all of them (a pass, which
- * is one ticket whatever date it was bought on). The caller holds the performance's lock.
- */
-export async function ticketsOfTypeAtPerformance(
-  q: Reader,
-  performanceId: string | null,
-  ticketTypeId: string,
-  now: Date,
-  exceptOrderId: string,
-): Promise<number> {
-  const [row] = await q
-    .select({ n: sql<number>`coalesce(sum(${placesOfLine}), 0)::int` })
-    .from(orderLine)
-    .innerJoin(order, eq(order.id, orderLine.orderId))
-    .where(
-      and(
-        performanceId ? eq(orderLine.performanceId, performanceId) : undefined,
-        eq(orderLine.ticketTypeId, ticketTypeId),
-        eq(orderLine.kind, "ticket"),
-        sql`(${order.status} in ('pending_payment', 'confirmed') or (${order.status} = 'cart' and ${order.expiresAt} > ${now}))`,
-        ne(order.id, exceptOrderId),
-      ),
-    );
-  return row!.n;
 }

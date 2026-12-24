@@ -1,11 +1,11 @@
 import { type Metadata } from "next";
 import { getFormatter, getLocale, getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
-import { entryText, passText } from "@/core/events";
+import { earlyText, entryText, passText } from "@/core/events";
 import { DEFAULT_LOCALE, isLocale } from "@/core/locale";
 import { resolveText } from "@/core/text";
 import { requireStaffPage } from "@/modules/auth/session";
-import { getPerformanceSeats } from "@/modules/events";
+import { extrasForSale, getPerformanceSeats } from "@/modules/events";
 import { boxOfficeTicketTypes, findBoxOfficePerformance } from "@/modules/orders";
 import { getLocaleSettings } from "@/modules/organization/request";
 import { loadDate } from "../../load";
@@ -23,10 +23,13 @@ export default async function DateSellPage({ params }: PageProps<"/dashboard/tic
   const { performance: found } = await loadDate(slug, date);
   const performance = await findBoxOfficePerformance(found.id);
   if (!performance) notFound();
-  const [types, seats, tEntry, format, localeName, { enabled, fallback, timeZone }] = await Promise.all([
+  const [types, seats, extras, t, tEntry, tEarly, format, localeName, { enabled, fallback, timeZone }] = await Promise.all([
     boxOfficeTicketTypes(performance.eventId, performance.id),
     performance.hasSeats ? getPerformanceSeats(performance.id) : null,
+    extrasForSale(performance.eventId),
+    getTranslations("boxOffice"),
     getTranslations("public.entry"),
+    getTranslations("public.early"),
     getFormatter(),
     getLocale(),
     getLocaleSettings(),
@@ -45,11 +48,14 @@ export default async function DateSellPage({ params }: PageProps<"/dashboard/tic
         ...ty,
         label: [
           resolveText(ty.name, locale, fallback),
+          ty.persons > 1 && t("persons", { count: ty.persons }),
           ty.passDates ? passText(ty.passDates, format, tEntry, timeZone) : entryText(ty, tEntry),
+          ty.early && earlyText(ty.early, null, format, tEarly, timeZone),
         ]
           .filter(Boolean)
           .join(" · "),
       }))}
+      extras={extras}
       locales={enabled}
       locale={locale}
       fallback={fallback}

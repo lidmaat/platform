@@ -10,7 +10,7 @@ import en from "@/i18n/messages/en.json";
 import nl from "@/i18n/messages/nl.json";
 import { displayName, getOrganization } from "@/modules/organization";
 import { pdfKey, renderPdf } from "./render-pdf";
-import { findOrder, type OrderTicketView } from "./view";
+import { findOrder, type OrderExtraView, type OrderTicketView } from "./view";
 
 // The tickets of a confirmed order as one PDF, a page per ticket (design doc 02 §2.12): what the buyer prints
 // or shows on a phone. Built here with react-pdf (no browser needed) and used by the download on the
@@ -19,6 +19,7 @@ import { findOrder, type OrderTicketView } from "./view";
 
 const MESSAGES = { nl, en };
 const QR_SIZE = 190;
+const EXTRA_QR_SIZE = 110;
 
 const styles = StyleSheet.create({
   page: { padding: 40, fontFamily: "Helvetica", fontSize: 11, color: PRINT_COLORS.ink },
@@ -30,15 +31,18 @@ const styles = StyleSheet.create({
   qr: { marginTop: 24, alignItems: "center" },
   code: { marginTop: 8, fontFamily: "Courier", fontSize: 9, color: PRINT_COLORS.muted },
   hint: { marginTop: 18, fontSize: 9, color: PRINT_COLORS.muted, textAlign: "center" },
+  extras: { flexDirection: "row", flexWrap: "wrap", marginTop: 10 },
+  extra: { width: "33%", alignItems: "center", marginBottom: 20, paddingHorizontal: 6 },
+  extraName: { marginTop: 6, textAlign: "center", fontFamily: "Helvetica-Bold" },
   footer: { marginTop: 14, fontSize: 9, color: PRINT_COLORS.muted },
 });
 
-function QrCode({ text }: { text: string }) {
+function QrCode({ text, width = QR_SIZE }: { text: string; width?: number }) {
   const { data, size } = encode(text, { ecc: "M", border: 0 });
-  const cell = QR_SIZE / size;
+  const cell = width / size;
   return (
-    <Svg width={QR_SIZE} height={QR_SIZE} viewBox={`0 0 ${QR_SIZE} ${QR_SIZE}`}>
-      <Rect x={0} y={0} width={QR_SIZE} height={QR_SIZE} fill="#fff" />
+    <Svg width={width} height={width} viewBox={`0 0 ${width} ${width}`}>
+      <Rect x={0} y={0} width={width} height={width} fill="#fff" />
       {data.flatMap((row, y) =>
         row.map((on, x) =>
           on ? <Rect key={`${x}-${y}`} x={x * cell} y={y * cell} width={cell + 0.2} height={cell + 0.2} fill="#000" /> : null,
@@ -58,9 +62,10 @@ type Content = {
   fallback: Locale;
   timeZone: string;
   tickets: OrderTicketView[];
+  extras: OrderExtraView[];
 };
 
-function TicketsDocument({ organization, brand, number, buyerName, locale, fallback, timeZone, tickets }: Content) {
+function TicketsDocument({ organization, brand, number, buyerName, locale, fallback, timeZone, tickets, extras }: Content) {
   const t = createTranslator({ locale, messages: MESSAGES[locale], namespace: "ticketPdf" });
   const tEntry = createTranslator({ locale, messages: MESSAGES[locale], namespace: "public.entry" });
   const format = createFormatter({ locale, timeZone });
@@ -103,12 +108,31 @@ function TicketsDocument({ organization, brand, number, buyerName, locale, fallb
           </Text>
         </Page>
       ))}
+      {extras.length > 0 && (
+        <Page size="A4" style={styles.page}>
+          <Text style={[styles.organization, { color: brand }]}>{organization}</Text>
+          <Text style={styles.title}>{t("extras")}</Text>
+          <Text style={styles.line}>{t("extrasHint")}</Text>
+          <View style={styles.extras}>
+            {extras.map((e) => (
+              <View key={e.code} style={styles.extra} wrap={false}>
+                <QrCode text={e.qr} width={EXTRA_QR_SIZE} />
+                <Text style={styles.extraName}>{resolveText(e.name, locale, fallback)}</Text>
+                <Text style={styles.code}>{e.code}</Text>
+              </View>
+            ))}
+          </View>
+          <Text style={styles.footer}>
+            {t("order", { number })} · {t("holder", { name: buyerName })}
+          </Text>
+        </Page>
+      )}
     </Document>
   );
 }
 
 /**
- * The PDF of the valid tickets of the order with this secret, or null when there are none (not paid yet, unknown).
+ * The PDF of the valid tickets (and extras) of the order with this secret, or null when there are none (not paid yet, unknown).
  * `download`: a buyer is waiting for it (refused with `pdf_busy` when too many are); else a mail, which waits its turn.
  */
 export async function renderTicketPdf(
@@ -118,7 +142,8 @@ export async function renderTicketPdf(
   const order = await findOrder(token);
   if (!order) return null;
   const tickets = order.tickets.filter((t) => t.valid);
-  if (order.status !== "confirmed" || tickets.length === 0) return null;
+  const extras = order.extras.flatMap((e) => e.items.filter((i) => i.valid));
+  if (order.status !== "confirmed" || tickets.length + extras.length === 0) return null;
   const org = await getOrganization();
   const props = {
     organization: displayName(org, order.locale),
@@ -129,6 +154,8 @@ export async function renderTicketPdf(
     fallback: org?.defaultLocale ?? order.locale,
     timeZone: org?.timezone ?? "Europe/Brussels",
     tickets,
+    // Only what the page shows: handing one out does not change it.
+    extras: extras.map((e) => ({ ...e, handedOutAt: null })),
   };
   // Keyed by everything it shows: a cancelled ticket or a new name draws a new one.
   const pdf = await renderPdf(<TicketsDocument {...props} />, { key: pdfKey("tickets", props), download: options.download });

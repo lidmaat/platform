@@ -1,6 +1,7 @@
 import { and, eq, inArray, isNotNull, ne, notInArray, sql, asc } from "drizzle-orm";
 import { db } from "@/db";
 import { order, orderLine, payment, performance, performanceSeat, refund, ticket, ticketType, event } from "@/db/schema";
+import { listExtras } from "@/modules/events/extras";
 import { placesTaken } from "@/modules/events/places";
 import { type LocalizedText } from "@/core/text";
 import { countNeedingAttention } from "./admin";
@@ -14,6 +15,8 @@ type PerformanceSales = { tickets: number; checkedIn: number; free: number | nul
 
 export type EventSales = {
   revenueCents: number;
+  /** The part of it that is for extras. */
+  extrasCents: number;
   tickets: number;
   orders: number;
   performances: Map<string, PerformanceSales>;
@@ -25,7 +28,7 @@ export async function eventSales(eventId: string, now = new Date()): Promise<Eve
     .from(performance)
     .where(eq(performance.eventId, eventId));
   const ids = performances.map((p) => p.id);
-  if (ids.length === 0) return { revenueCents: 0, tickets: 0, orders: 0, performances: new Map() };
+  if (ids.length === 0) return { revenueCents: 0, extrasCents: 0, tickets: 0, orders: 0, performances: new Map() };
 
   // The orders of this event: an order holds one event (design doc 05 §3), but one for a subscription may hold several.
   const ordersOfEvent = db().selectDistinct({ id: orderLine.orderId }).from(orderLine).where(inArray(orderLine.performanceId, ids));
@@ -42,7 +45,8 @@ export async function eventSales(eventId: string, now = new Date()): Promise<Eve
     ),
   );
 
-  const [ticketsOf, [tickets], freeSeats, taken, [orders], [paid], [back], [ofSubscriptions]] = await Promise.all([
+  const [extras, ticketsOf, [tickets], freeSeats, taken, [orders], [paid], [back], [ofSubscriptions]] = await Promise.all([
+    listExtras(eventId),
     ticketCounts(db(), ids),
     // Not the sum of the dates: a pass is one ticket for several.
     db()
@@ -95,6 +99,7 @@ export async function eventSales(eventId: string, now = new Date()): Promise<Eve
   }
   return {
     revenueCents: (paid?.cents ?? 0) - (back?.cents ?? 0) + (ofSubscriptions?.cents ?? 0),
+    extrasCents: extras.reduce((sum, e) => sum + e.revenueCents, 0),
     tickets: tickets?.n ?? 0,
     orders: orders?.n ?? 0,
     performances: result,

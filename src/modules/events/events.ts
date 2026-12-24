@@ -9,6 +9,8 @@ import { event, eventSlug, file, performance } from "@/db/schema";
 import { toFileView, type FileView } from "@/modules/files/view";
 import { type EventZone, zonesOf } from "./seating";
 import { performancesHaveOrders, refuseInSubscription } from "./places";
+import { copyExtras } from "./extras";
+import { copyTicketLimits } from "./ticket-limits";
 import { copyTicketTypes, listTicketTypes, type TicketType } from "./ticket-types";
 import { DomainError } from "@/core/errors";
 import { recordAudit, recordChange } from "@/modules/audit";
@@ -388,6 +390,8 @@ export async function duplicateEvent(id: string, actor: Actor): Promise<EventDet
         .returning(),
     );
     await copyTicketTypes(tx, source.id, copy.id);
+    await copyTicketLimits(tx, source.id, copy.id);
+    await copyExtras(tx, source.id, copy.id);
     await recordAudit(tx, actor, {
       action: "event.duplicate",
       entityType: "event",

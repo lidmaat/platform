@@ -1,7 +1,7 @@
 import { and, asc, eq, inArray, isNotNull, isNull, or, type SQL } from "drizzle-orm";
 import { chooseDiscounts, discountProblem, type DiscountProblem, type DiscountTicket, normalizeCode } from "@/core/discounts";
 import { DomainError } from "@/core/errors";
-import { splitOverDates } from "@/core/subscriptions";
+import { splitCents } from "@/core/money";
 import { type LocalizedText } from "@/core/text";
 import { type Reader, type Tx } from "@/db";
 import { discount, orderDiscount, ticketType } from "@/db/schema";
@@ -10,7 +10,16 @@ import { passDatesOfTypes } from "@/modules/events/places";
 
 // What an order costs with its discounts: the one place where basket, checkout and box office get their total from.
 
-export type PricedLine = { performanceId: string; ticketTypeId: string; seatKey: string | null; unit: number; quantity: number };
+export type PricedLine = {
+  performanceId: string;
+  ticketTypeId: string;
+  seatKey: string | null;
+  /** The seats of one family ticket have the same number; each has its share as `unit`. */
+  family?: number | null;
+  unit: number;
+  /** Tickets with this price: of a family ticket without seats the families, not the people. */
+  quantity: number;
+};
 
 /** What became of the code the buyer typed. `not_better`: it counts, but other discounts take off as much or more. */
 export type CodeResult = "applied" | "not_better" | "not_found" | DiscountProblem;
@@ -29,14 +38,14 @@ export type OrderPrice = {
 
 /**
  * The lines as the tickets a discount looks at, each with the lines it is made of: a seat of a subscription is one ticket,
- * with a line per date.
+ * with a line per date, and so are the seats of a family ticket.
  */
 async function ticketsOf(q: Reader, lines: readonly PricedLine[]): Promise<{ ticket: DiscountTicket; lines: number[] }[]> {
   const typeIds = [...new Set(lines.map((l) => l.ticketTypeId))];
   const types = new Map(
     (
       await q
-        .select({ id: ticketType.id, eventId: ticketType.eventId, subscriptionId: ticketType.subscriptionId })
+        .select({ id: ticketType.id, eventId: ticketType.eventId, subscriptionId: ticketType.subscriptionId, persons: ticketType.persons })
         .from(ticketType)
         .where(inArray(ticketType.id, typeIds))
     ).map((t) => [t.id, t]),
@@ -46,6 +55,7 @@ async function ticketsOf(q: Reader, lines: readonly PricedLine[]): Promise<{ tic
     lines.map((_, i) => i),
     (i) => {
       const line = lines[i]!;
+      if (line.family != null) return `family/${line.family}`;
       return types.get(line.ticketTypeId)!.subscriptionId ? `${line.ticketTypeId}/${line.seatKey}` : String(i);
     },
   );
@@ -60,6 +70,7 @@ async function ticketsOf(q: Reader, lines: readonly PricedLine[]): Promise<{ tic
         performanceIds: pass?.map((d) => d.performanceId) ?? own.map((i) => lines[i]!.performanceId),
         unitCents: own.reduce((sum, i) => sum + lines[i]!.unit, 0),
         quantity: line.quantity,
+        persons: type.persons,
       },
     };
   });
@@ -68,15 +79,16 @@ async function ticketsOf(q: Reader, lines: readonly PricedLine[]): Promise<{ tic
 /**
  * The price of these lines with the discounts that count for them now. `placing`: an order is being made with it, so whoever
  * else uses up the same discount waits here (take every other lock first), and the caller saves it with `saveDiscounts`.
+ * `extrasCents`: what the extras cost, which no discount counts for.
  */
 export async function priceOrder(
   q: Reader,
   lines: readonly PricedLine[],
   typed: string | null | undefined,
   now: Date,
-  placing = false,
+  { placing = false, extrasCents = 0 }: { placing?: boolean; extrasCents?: number } = {},
 ): Promise<OrderPrice> {
-  const subtotalCents = lines.reduce((sum, l) => sum + l.unit * l.quantity, 0);
+  const subtotalCents = lines.reduce((sum, l) => sum + l.unit * l.quantity, extrasCents);
   const wanted = typed?.trim() ? normalizeCode(typed) : null;
   const inUse = (more?: SQL) =>
     q
@@ -121,7 +133,7 @@ export async function priceOrder(
   );
 
   const perLine = none.perLine;
-  tickets.forEach((t, i) => splitOverDates(perItem[i]!, t.lines.length).forEach((cents, d) => (perLine[t.lines[d]!] = cents)));
+  tickets.forEach((t, i) => splitCents(perItem[i]!, t.lines.length).forEach((cents, d) => (perLine[t.lines[d]!] = cents)));
   const discounts = applied.map((a) => {
     const row = rows.find((r) => r.id === a.id)!;
     return { discountId: row.id, name: row.name, code: row.code, amountCents: a.amountCents };

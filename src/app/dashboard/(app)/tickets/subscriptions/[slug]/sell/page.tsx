@@ -48,6 +48,7 @@ export default async function SubscriptionSellPage({ params }: PageProps<"/dashb
             label: resolveText(r.name, locale, fallback),
             boxOfficeOnly: r.visibility === "box_office_only",
             requiresAttendeeName: r.requiresAttendeeName,
+            persons: 1,
             priceCents: r.priceCents,
             zonePrices: r.zonePrices,
           }))}

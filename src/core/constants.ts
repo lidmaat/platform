@@ -55,6 +55,7 @@ export const ROUTES = {
   // An event and its tabs (overview, orders, settings), and one date of it with its own tabs (design doc 05 §7).
   event: (slug: string) => `/dashboard/tickets/events/${slug}`,
   eventOrders: (slug: string) => `/dashboard/tickets/events/${slug}/orders`,
+  eventExtras: (slug: string) => `/dashboard/tickets/events/${slug}/extras`,
   eventSettings: (slug: string) => `/dashboard/tickets/events/${slug}/settings`,
   eventNameCard: (slug: string) => `/dashboard/tickets/events/${slug}/name-card`,
   eventDate: (slug: string, date: string) => `/dashboard/tickets/events/${slug}/${date}`,

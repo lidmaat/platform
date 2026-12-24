@@ -1,17 +1,21 @@
+import { randomUUID } from "node:crypto";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { DomainError } from "@/core/errors";
-import { passOnSale, priceInZone, soldOn, soldUntil } from "@/core/events";
+import { familySeats, passOnSale, priceInZone, soldOn, soldUntil } from "@/core/events";
 import { LOCALES, type Locale } from "@/core/locale";
 import { holdExpired, orderNumber } from "@/core/orders";
-import { splitOverDates } from "@/core/subscriptions";
+import { splitCents } from "@/core/money";
 import { resolveText, type LocalizedText } from "@/core/text";
 import { db, one, type Reader, type Tx } from "@/db";
 import { order, orderLine, organization, performance, sequenceCounter, seat } from "@/db/schema";
 import { PERFORMANCE_LOCK } from "@/modules/events/locks";
 import { datesOfLines, passDatesOfTypes } from "@/modules/events/places";
-import { listTicketTypes, subscriptionRates } from "@/modules/events/ticket-types";
+import { atCurrentPrice, listTicketTypes, subscriptionRates, type TicketType } from "@/modules/events/ticket-types";
 import { hashToken, seal } from "@/server/seal";
-import { ticketsOfTypeAtPerformance, sellablePerformance } from "./holds";
+import { type ExtraChoice, extrasTotal, priceExtras, saveExtras } from "./extras";
+import { sellablePerformance } from "./holds";
+import { hasLimits, overLimit } from "./limits";
+import { openDates } from "./places";
 import { cartSubscriptionId, openCart } from "./cart";
 import { confirmOrder } from "./confirm";
 import { type OrderPrice, priceOrder, refuseBadCode, refuseOtherTotal, saveDiscounts } from "./discounts";
@@ -35,6 +39,8 @@ export type CheckoutInput = {
   placeNames?: readonly { performanceId: string; ticketTypeId: string; names: readonly string[] }[];
   /** A subscription in the basket: the rate and the name per seat, for all its dates. */
   subscriptionSeats?: readonly SubscriptionChoice[];
+  /** Bought next to the tickets (not next to a subscription). */
+  extras?: readonly ExtraChoice[];
   /** The discount code the buyer typed. One that does not count: `discount_code_rejected`, nothing placed. */
   discountCode?: string | null;
   /** The total the buyer saw, discounts included. When today's prices add up to something else: `price_changed`, nothing placed. */
@@ -119,17 +125,15 @@ async function priceTickets(tx: Tx, cartId: string, lines: Lines, input: Checkou
     chosen.set(`${c.performanceId}/${c.seatKey}`, c);
   }
 
-  // Every line with its ticket type and today's price.
-  const priced = lines.map((l) => {
+  // Every line with its ticket type.
+  const typed = lines.map((l) => {
     const choice = l.seatKey ? chosen.get(`${l.line.performanceId}/${l.seatKey}`) : undefined;
     const typeId = choice?.ticketTypeId ?? l.line.ticketTypeId;
     const type = typeId ? types.get(typeId) : undefined;
     const date = { id: l.line.performanceId!, startsAt: l.startsAt, endsAt: l.endsAt };
     const onSale = type?.passScan ? passOnSale(type, passes.get(type.id) ?? [], now) : !!type && soldUntil(type, date, timeZone) > now;
-    const price = type && onSale && type.visibility === "public" && soldOn(type, date.id) ? priceInZone(type, l.zoneKey) : "unavailable";
-    if (!type || price === "unavailable") {
+    if (!type || !onSale || type.visibility !== "public" || !soldOn(type, date.id))
       throw new DomainError("ticket_type_not_available", [{ path: l.seatKey ?? typeId ?? "", message: "not_for_sale" }]);
-    }
     // A name per ticket, only when the ticket type asks for them.
     const given = l.seatKey
       ? [choice?.attendeeName ?? ""]
@@ -137,45 +141,78 @@ async function priceTickets(tx: Tx, cartId: string, lines: Lines, input: Checkou
     const names = type.requiresAttendeeName ? given.slice(0, l.line.quantity).map((n) => n.trim()) : [];
     if (type.requiresAttendeeName && names.filter(Boolean).length < l.line.quantity)
       throw new DomainError("attendee_names_required", [{ path: l.seatKey ?? type.id, message: "name_required" }]);
-    return { ...l, type, names, unit: price ?? 0 };
+    return { ...l, type, names };
   });
 
   // Limits of a ticket type: per order (here) and per performance (over everyone's baskets and orders).
-  const perType = Map.groupBy(priced, (p) => p.type.id);
-  for (const [typeId, group] of perType) {
-    const type = types.get(typeId)!;
-    const count = group.reduce((sum, p) => sum + p.line.quantity, 0);
-    if (type.minPerOrder !== null && count < type.minPerOrder) {
-      throw new DomainError("ticket_type_limit", [{ path: typeId, message: `min:${type.minPerOrder}` }]);
+  for (const [typeId, group] of Map.groupBy(typed, (p) => p.type.id)) {
+    const { persons, minPerOrder, maxPerOrder } = group[0]!.type;
+    const count = group.reduce((sum, p) => sum + p.line.quantity, 0) / persons;
+    if (minPerOrder !== null && count < minPerOrder) {
+      throw new DomainError("ticket_type_limit", [{ path: typeId, message: `min:${minPerOrder}` }]);
     }
-    if (type.maxPerOrder !== null && count > type.maxPerOrder) {
-      throw new DomainError("ticket_type_limit", [{ path: typeId, message: `max:${type.maxPerOrder}` }]);
+    if (maxPerOrder !== null && count > maxPerOrder) {
+      throw new DomainError("ticket_type_limit", [{ path: typeId, message: `max:${maxPerOrder}` }]);
     }
   }
-  const capped = [...perType].filter(([typeId]) => types.get(typeId)!.maxPerPerformance !== null);
-  // Cancelling a performance waits for this order, or this order sees the cancel. With a cap, everyone counting tickets
+  const used = [...new Map(typed.map((p) => [p.type.id, p.type])).values()];
+  // Cancelling a performance waits for this order, or this order sees the cancel. With a maximum, everyone counting tickets
   // of the performance waits here too (like `setPlaces`).
   const locked = await tx
-    .select({ id: performance.id, status: performance.status })
+    .select({ id: performance.id, status: performance.status, startsAt: performance.startsAt, endsAt: performance.endsAt })
     .from(performance)
     .where(inArray(performance.id, performanceIds))
     .orderBy(asc(performance.id))
-    .for(capped.length > 0 ? PERFORMANCE_LOCK : "share");
+    .for((await hasLimits(tx, theEvent.id, used)) ? PERFORMANCE_LOCK : "share");
   const cancelled = new Set(locked.filter((p) => p.status === "cancelled").map((p) => p.id));
   if (lines.some((l) => datesOf(l.line).every((id) => cancelled.has(id)))) throw new DomainError("performance_not_on_sale");
-  if (capped.length > 0) {
-    for (const [typeId, group] of capped) {
-      const max = types.get(typeId)!.maxPerPerformance!;
-      for (const id of new Set(group.map((p) => p.line.performanceId!))) {
-        const mine = group.filter((p) => p.line.performanceId === id).reduce((sum, p) => sum + p.line.quantity, 0);
-        const others = await ticketsOfTypeAtPerformance(tx, passes.has(typeId) ? null : id, typeId, now, cartId);
-        if (others + mine > max) {
-          throw new DomainError("ticket_type_limit", [{ path: typeId, message: `max:${Math.max(0, max - others)}` }]);
-        }
-      }
-    }
-  }
-  return { title: theEvent.title, priced };
+  const open = new Set(openDates(locked, now).map((p) => p.id));
+  const wanted = typed.map((p) => ({
+    type: p.type,
+    dates: (passes.get(p.type.id)?.map((d) => d.performanceId) ?? [p.line.performanceId!]).filter((id) => open.has(id)),
+    places: p.line.quantity,
+  }));
+  const over = await overLimit(tx, theEvent.id, wanted, now, eq(order.id, cartId));
+  if (over)
+    throw new DomainError("ticket_type_limit", [
+      { path: over.ticketTypeId, message: `max:${Math.floor(over.left / types.get(over.ticketTypeId)!.persons)}` },
+    ]);
+
+  const atPrice = new Map((await atCurrentPrice(tx, used, now, true)).map((t) => [t.id, t]));
+  return { title: theEvent.title, eventId: theEvent.id, priced: priceLines(typed.map((p) => ({ ...p, type: atPrice.get(p.type.id)! }))) };
+}
+
+/** Today's price of each line: seats of a family ticket share it, so there must be enough of them. */
+function priceLines<
+  T extends { line: { performanceId: string | null; quantity: number }; seatKey: string | null; zoneKey: string | null; type: TicketType },
+>(lines: readonly T[]) {
+  const seats = familySeats(
+    lines.map((l) => {
+      const price = priceInZone(l.type, l.zoneKey);
+      if (price === "unavailable")
+        throw new DomainError("ticket_type_not_available", [{ path: l.seatKey ?? l.type.id, message: "not_for_sale" }]);
+      // Places without a seat come as whole families already.
+      return { performanceId: l.line.performanceId!, ticketTypeId: l.type.id, persons: l.seatKey ? l.type.persons : 1, price: price ?? 0 };
+    }),
+  );
+  refuseIncomplete(
+    seats.incomplete,
+    lines.map((l) => l.type),
+  );
+  return lines.map((l, i) => ({
+    ...l,
+    unit: seats.units[i]!.unit,
+    family: seats.units[i]!.group,
+    quantity: l.seatKey ? 1 : l.line.quantity / l.type.persons,
+  }));
+}
+
+/** Seats of a family ticket that do not make a whole family (`familySeats`). */
+export function refuseIncomplete(ticketTypeId: string | null, types: readonly TicketType[]) {
+  if (ticketTypeId)
+    throw new DomainError("family_ticket_incomplete", [
+      { path: ticketTypeId, message: String(types.find((t) => t.id === ticketTypeId)!.persons) },
+    ]);
 }
 
 /**
@@ -183,7 +220,7 @@ async function priceTickets(tx: Tx, cartId: string, lines: Lines, input: Checkou
  * checked but that the types sell there, and nothing is kept for the buyer.
  */
 export async function quoteCheckout(
-  input: Pick<CheckoutInput, "token" | "choices" | "subscriptionSeats" | "discountCode">,
+  input: Pick<CheckoutInput, "token" | "choices" | "subscriptionSeats" | "extras" | "discountCode">,
   now = new Date(),
 ): Promise<OrderPrice> {
   const q = db();
@@ -195,21 +232,34 @@ export async function quoteCheckout(
   const lines = await linesOf(q, cart.id);
   if (lines.length === 0) throw new DomainError("cart_empty");
   const subscriptionId = await cartSubscriptionId(q, cart.id);
-  const types = subscriptionId ? await subscriptionRates(subscriptionId, q) : await listTicketTypes(lines[0]!.eventId, q);
+  const eventId = lines[0]!.eventId;
+  const types = subscriptionId
+    ? await subscriptionRates(subscriptionId, q)
+    : await atCurrentPrice(q, await listTicketTypes(eventId, q), now);
   const dates = subscriptionId ? Map.groupBy(lines, (l) => l.seatKey) : null;
-  const priced = lines.map((l) => {
+  const typed = lines.map((l) => {
     const choice = dates
       ? input.subscriptionSeats?.find((c) => c.seatKey === l.seatKey)
       : input.choices.find((c) => c.performanceId === l.line.performanceId && c.seatKey === l.seatKey);
     const type = types.find((t) => t.id === (choice?.ticketTypeId ?? l.line.ticketTypeId));
-    const price = type?.visibility === "public" ? priceInZone(type, l.zoneKey) : "unavailable";
-    if (!type || price === "unavailable")
+    if (type?.visibility !== "public")
       throw new DomainError("ticket_type_not_available", [{ path: l.seatKey ?? type?.id ?? "", message: "not_for_sale" }]);
-    const own = dates?.get(l.seatKey);
-    const unit = own ? splitOverDates(price ?? 0, own.length)[own.indexOf(l)]! : (price ?? 0);
-    return { performanceId: l.line.performanceId!, ticketTypeId: type.id, seatKey: l.seatKey, unit, quantity: l.line.quantity };
+    return { ...l, type };
   });
-  return priceOrder(q, priced, input.discountCode, now);
+  const priced = priceLines(typed).map((l, i) => {
+    const own = dates?.get(l.seatKey);
+    const unit = own ? splitCents(l.unit, own.length)[own.indexOf(lines[i]!)]! : l.unit;
+    return {
+      performanceId: l.line.performanceId!,
+      ticketTypeId: l.type.id,
+      seatKey: l.seatKey,
+      family: l.family,
+      unit,
+      quantity: l.quantity,
+    };
+  });
+  const extras = await priceExtras(q, subscriptionId ? null : eventId, input.extras ?? []);
+  return priceOrder(q, priced, input.discountCode, now, { extrasCents: extrasTotal(extras) });
 }
 
 export async function checkout(input: CheckoutInput, now = new Date()): Promise<PlacedOrder> {
@@ -224,9 +274,10 @@ export async function checkout(input: CheckoutInput, now = new Date()): Promise<
     const fallback = org?.defaultLocale ?? "nl";
     const timeZone = org?.timezone ?? "Europe/Brussels";
     const subscriptionId = await cartSubscriptionId(tx, cart.id);
-    const { title, priced } = subscriptionId
+    const { title, eventId, priced } = subscriptionId
       ? await priceSubscription(tx, cart.id, subscriptionId, lines, input.subscriptionSeats ?? [], now)
       : await priceTickets(tx, cart.id, lines, input, timeZone, now);
+    const extras = await priceExtras(tx, eventId, input.extras ?? [], true);
 
     // After every other lock: discounts with a maximum are counted one order at a time.
     const price = await priceOrder(
@@ -235,12 +286,13 @@ export async function checkout(input: CheckoutInput, now = new Date()): Promise<
         performanceId: p.line.performanceId!,
         ticketTypeId: p.type.id,
         seatKey: p.seatKey,
+        family: p.family,
         unit: p.unit,
-        quantity: p.line.quantity,
+        quantity: p.quantity,
       })),
       input.discountCode,
       now,
-      true,
+      { placing: true, extrasCents: extrasTotal(extras) },
     );
     refuseBadCode(price);
     refuseOtherTotal(input.expectedTotalCents, price);
@@ -248,6 +300,7 @@ export async function checkout(input: CheckoutInput, now = new Date()): Promise<
     // The lines, with their snapshots.
     const vatRate = org?.vatLiable ? String(org.settings.defaultVatRate ?? 6) : null;
     const total = price.totalCents;
+    const familyIds = new Map(priced.map((p) => [p.family, randomUUID()]));
     for (const [i, p] of priced.entries()) {
       await tx
         .update(orderLine)
@@ -255,13 +308,16 @@ export async function checkout(input: CheckoutInput, now = new Date()): Promise<
           ticketTypeId: p.type.id,
           unitPriceCents: p.unit,
           discountCents: price.perLine[i]!,
-          totalCents: p.unit * p.line.quantity - price.perLine[i]!,
+          totalCents: p.unit * p.quantity - price.perLine[i]!,
+          familyId: p.family === null ? null : familyIds.get(p.family),
           vatRate,
           description: describe(title, p.type.name, fallback),
           attendeeNames: p.names,
         })
         .where(eq(orderLine.id, p.line.id));
     }
+
+    await saveExtras(tx, cart.id, extras, vatRate);
 
     const number = await nextOrderNumber(tx, now, timeZone);
 

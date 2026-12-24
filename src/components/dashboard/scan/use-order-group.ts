@@ -81,7 +81,8 @@ export function useOrderGroup(result: ScanResult | null, related: ScanSearchHit[
     });
     // Only this order: the search matches order numbers that merely contain the text too.
     for (const hit of related) {
-      if (hit.orderNumber !== ticket.orderNumber || hit.ticketId === ticket.ticketId) continue;
+      // An extra is handed out with its own code, not let in.
+      if (hit.isExtra || hit.orderNumber !== ticket.orderNumber || hit.ticketId === ticket.ticketId) continue;
       members.push({
         ticketId: hit.ticketId,
         name: hit.attendeeName,

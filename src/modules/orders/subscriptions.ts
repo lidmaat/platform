@@ -2,7 +2,8 @@ import { and, asc, eq, gt, inArray, ne, or } from "drizzle-orm";
 import { DomainError } from "@/core/errors";
 import { priceInZone, type SeatStatus } from "@/core/events";
 import { holdExpired, seatFree, ticketLimit } from "@/core/orders";
-import { renewalBlock, splitOverDates, subscriptionSale, subscriptionStarted } from "@/core/subscriptions";
+import { splitCents } from "@/core/money";
+import { renewalBlock, subscriptionSale, subscriptionStarted } from "@/core/subscriptions";
 import { type LocalizedText } from "@/core/text";
 import { db, type Tx } from "@/db";
 import { order, orderLine, performance, performanceSeat, seat, subscription, subscriptionRenewal } from "@/db/schema";
@@ -198,7 +199,7 @@ export async function holdSubscription(input: SubscriptionHold, now = new Date()
       // To start from: the first rate for buyers that sells in this zone. They choose another at checkout.
       const rate = rates.find((r) => r.visibility === "public" && priceInZone(r, seats[0]!.zoneKey) !== "unavailable");
       if (!rate) throw new DomainError("seat_not_for_sale", [{ path: key, message: "not_for_sale" }]);
-      const shares = splitOverDates(priceOf(rate, seats, key), seats.length);
+      const shares = splitCents(priceOf(rate, seats, key), seats.length);
       return seats.map((s, i) => ({
         performanceId: s.performanceId,
         ticketTypeId: rate.id,
@@ -254,7 +255,8 @@ export async function priceSubscription(
   now: Date,
 ): Promise<{
   title: LocalizedText;
-  priced: { line: CartLine["line"]; seatKey: string; type: TicketType; names: string[]; unit: number }[];
+  eventId: null;
+  priced: { line: CartLine["line"]; seatKey: string; type: TicketType; names: string[]; family: null; unit: number; quantity: number }[];
 }> {
   const { row, dates, rates } = await forSale(tx, subscriptionId);
   const [renewal] = await tx
@@ -275,7 +277,7 @@ export async function priceSubscription(
       throw new DomainError("subscription_not_on_sale");
     const choice = choices.find((c) => c.seatKey === key);
     const type = rates.find((r) => r.id === (choice?.ticketTypeId ?? own[0]!.line.ticketTypeId) && r.visibility === "public");
-    const shares = splitOverDates(priceOf(type, own, key), own.length);
+    const shares = splitCents(priceOf(type, own, key), own.length);
     const name = choice?.attendeeName?.trim() ?? "";
     if (type!.requiresAttendeeName && !name) throw new DomainError("attendee_names_required", [{ path: key, message: "name_required" }]);
     return own.map((l, i) => ({
@@ -283,10 +285,12 @@ export async function priceSubscription(
       seatKey: key,
       type: type!,
       names: type!.requiresAttendeeName ? [name] : [],
+      family: null,
       unit: shares[i]!,
+      quantity: 1,
     }));
   });
-  return { title: row.name, priced };
+  return { title: row.name, eventId: null, priced };
 }
 
 /**
@@ -305,12 +309,13 @@ export async function subscriptionForBoxOffice(
   const chosen = onEveryDate(await lockOnDates(tx, dates, keys), dates, keys, (s) => s.status === "blocked" || seatFree(s, now));
   const lines = choices.flatMap((c, i) => {
     const type = rates.find((r) => r.id === c.ticketTypeId);
-    const shares = splitOverDates(priceOf(type, chosen[i]!, c.seatKey), dates.length);
+    const shares = splitCents(priceOf(type, chosen[i]!, c.seatKey), dates.length);
     return chosen[i]!.map((s, d) => ({
       performanceId: s.performanceId,
       seatId: s.seatId,
       seatKey: c.seatKey,
       type: type!,
+      family: null,
       unit: shares[d]!,
       quantity: 1,
       names: [c.attendeeName ?? ""],

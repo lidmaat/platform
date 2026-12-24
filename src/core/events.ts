@@ -1,6 +1,6 @@
 import type { createFormatter } from "use-intl/core";
 import { nextDay, zonedParts, zonedTime } from "./time";
-import { MAX_PRICE_CENTS } from "./money";
+import { MAX_PRICE_CENTS, splitCents } from "./money";
 
 // Events and performances (design doc 03 §event, §performance, design doc 05 §2).
 
@@ -200,10 +200,18 @@ export type TicketTypeRules = {
   zonePrices?: ZonePrices;
   passScan?: PassScan | null;
   dates?: readonly TicketTypeDate[] | null;
-};
+  persons?: number;
+} & Partial<EarlyPrice>;
 
 export type TicketTypeProblem =
-  "pass_dates_invalid" | "price_required" | "price_not_allowed" | "price_too_high" | "min_above_max" | "zone_price_invalid";
+  | "early_price_invalid"
+  | "persons_invalid"
+  | "pass_dates_invalid"
+  | "price_required"
+  | "price_not_allowed"
+  | "price_too_high"
+  | "min_above_max"
+  | "zone_price_invalid";
 
 /** What is wrong with a ticket type, or null. */
 export function ticketTypeProblem(t: TicketTypeRules): TicketTypeProblem | null {
@@ -218,7 +226,142 @@ export function ticketTypeProblem(t: TicketTypeRules): TicketTypeProblem | null 
     if (price === null) continue;
     if (t.pricing === "free" || !Number.isInteger(price) || price < 1 || price > MAX_PRICE_CENTS) return "zone_price_invalid";
   }
-  return null;
+  const persons = t.persons ?? 1;
+  if (!Number.isInteger(persons) || persons < 1 || persons > MAX_PERSONS) return "persons_invalid";
+  return earlyPriceValid(t) ? null : "early_price_invalid";
+}
+
+// Early bird ("vroegboekprijs"): a lower price until a date, for the first tickets, or both (whichever comes first).
+
+export type EarlyPrice = {
+  /** Null = no early price. */
+  earlyPriceCents: number | null;
+  /** The early price in the zones with a price of their own; one that is not listed has none. */
+  earlyZonePrices: Record<string, number>;
+  earlyUntil: Date | null;
+  /** For the first this many tickets sold, over all dates. */
+  earlyQuantity: number | null;
+};
+
+function earlyPriceValid(t: TicketTypeRules): boolean {
+  const zones = Object.entries(t.earlyZonePrices ?? {});
+  const early = t.earlyPriceCents ?? null;
+  if (early === null) return zones.length === 0 && !t.earlyUntil && (t.earlyQuantity ?? null) === null;
+  const lower = (price: number, regular: number | null | undefined) =>
+    Number.isInteger(price) && price >= 1 && regular != null && price < regular;
+  return (
+    (!!t.earlyUntil || (t.earlyQuantity ?? 0) > 0) &&
+    lower(early, t.priceCents) &&
+    zones.every(([zone, price]) => lower(price, t.zonePrices?.[zone]))
+  );
+}
+
+/** Whether the early price counts now, `sold` being the tickets that were already sold. */
+export const earlyPriceOn = (t: Omit<EarlyPrice, "earlyZonePrices">, sold: number, now: Date): boolean =>
+  t.earlyPriceCents !== null && (!t.earlyUntil || now < t.earlyUntil) && (t.earlyQuantity === null || sold < t.earlyQuantity);
+
+/** What a buyer sees next to an early price: until when it counts, whether it is only for the first tickets, and what comes after. */
+export type EarlyInfo = { until: Date | null; limited: boolean; regularCents: number };
+
+/**
+ * "Vroegboekprijs tot 1 maart, daarna € 15,00". `regular`: the price after it, already formatted; left out where it differs
+ * per zone. `format`: next-intl's formatter, `t`: the texts of `public.early`.
+ */
+export function earlyText(
+  early: EarlyInfo,
+  regular: string | null,
+  format: Pick<ReturnType<typeof createFormatter>, "dateTime">,
+  t: (key: "until" | "limited" | "both", values: { date: string; regular: string }) => string,
+  timeZone?: string,
+): string {
+  const date = early.until
+    ? format.dateTime(early.until, { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone })
+    : "";
+  return t(early.until ? (early.limited ? "both" : "until") : "limited", { date, regular: regular ?? "none" });
+}
+
+/** A ticket type at the price of now: everything that sells works with this one. */
+export type AtPriceNow<T> = T & { early: EarlyInfo | null };
+
+export function atPriceNow<T extends EarlyPrice & { priceCents: number | null; zonePrices: ZonePrices }>(
+  t: T,
+  sold: number,
+  now: Date,
+): AtPriceNow<T> {
+  if (!earlyPriceOn(t, sold, now)) return { ...t, early: null };
+  return {
+    ...t,
+    priceCents: t.earlyPriceCents,
+    zonePrices: { ...t.zonePrices, ...t.earlyZonePrices },
+    early: { until: t.earlyUntil, limited: t.earlyQuantity !== null, regularCents: t.priceCents! },
+  };
+}
+
+// A family ticket: one price for `persons` people. It takes that many places and gives that many tickets.
+
+export const MAX_PERSONS = 20;
+
+type FamilySeat = { performanceId: string; ticketTypeId: string; persons: number; price: number };
+
+/**
+ * Seats with their ticket types, as what each costs: the seats of a family ticket share its price and get the same `group`
+ * number, in the order they come in and only at one price (a zone) and on one date. `incomplete`: a family ticket type whose
+ * seats do not make whole families.
+ */
+export function familySeats(seats: readonly FamilySeat[]): { units: { group: number | null; unit: number }[]; incomplete: string | null } {
+  const units = seats.map((s) => ({ group: null as number | null, unit: s.price }));
+  const open = new Map<string, number[]>();
+  let groups = 0;
+  seats.forEach((s, i) => {
+    if (s.persons === 1) return;
+    const key = `${s.performanceId}/${s.ticketTypeId}/${s.price}`;
+    const own = [...(open.get(key) ?? []), i];
+    open.set(key, own.length === s.persons ? [] : own);
+    if (own.length < s.persons) return;
+    const shares = splitCents(s.price, s.persons);
+    own.forEach((seat, n) => (units[seat] = { group: groups, unit: shares[n]! }));
+    groups++;
+  });
+  const left = [...open.values()].find((own) => own.length > 0);
+  return { units, incomplete: left ? seats[left[0]!]!.ticketTypeId : null };
+}
+
+/**
+ * Every seat's ticket type after someone picks `typeId` for the seat at `index`, or null when that cannot be. A family ticket
+ * takes the seats after it along (or, at the end, those before it); leaving one takes its other seats out of it too.
+ */
+export function chooseSeatType(
+  seats: readonly { performanceId: string; ticketTypeId: string }[],
+  index: number,
+  typeId: string,
+  typeIds: readonly string[],
+  personsOf: (typeId: string) => number,
+  /** What a seat costs with a ticket type; null when it does not sell there. */
+  priceOf: (index: number, typeId: string) => number | null,
+): string[] | null {
+  const chosen = seats.map((s) => s.ticketTypeId);
+  const { units } = familySeats(
+    seats.map((s, i) => ({ ...s, persons: personsOf(s.ticketTypeId), price: priceOf(i, s.ticketTypeId) ?? 0 })),
+  );
+  const loose = (i: number) => (units[i]!.group !== null && units[i]!.group === units[index]!.group) || personsOf(chosen[i]!) === 1;
+  const persons = personsOf(typeId);
+  const price = priceOf(index, typeId);
+  if (price === null) return null;
+  const order = seats.map((_, n) => (index + n) % seats.length);
+  const together = order.filter(
+    (i) => i === index || (loose(i) && seats[i]!.performanceId === seats[index]!.performanceId && priceOf(i, typeId) === price),
+  );
+  if (together.length < persons) return null;
+  const own = new Set(together.slice(0, persons));
+  for (const i of order) {
+    if (own.has(i)) chosen[i] = typeId;
+    else if (units[i]!.group !== null && units[i]!.group === units[index]!.group) {
+      const single = [typeId, ...typeIds].find((id) => personsOf(id) === 1 && priceOf(i, id) !== null);
+      if (!single) return null;
+      chosen[i] = single;
+    }
+  }
+  return chosen;
 }
 
 /**

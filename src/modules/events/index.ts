@@ -26,6 +26,8 @@ export {
   type TicketTypeInput,
   updateTicketType,
 } from "./ticket-types";
+export { createExtra, deleteExtra, type Extra, type ExtraForSale, type ExtraInput, extrasForSale, listExtras, updateExtra } from "./extras";
+export { listTicketLimits, saveTicketLimits, type TicketLimit } from "./ticket-limits";
 export { findPublicEvent, findPublicPerformanceId, listPublicEvents, type PublicEvent, type PublicPerformance } from "./public";
 export { blockSeats, getPerformanceSeats, MAX_BLOCK_REASON, type PerformanceSeats, renewSeating, unblockSeats } from "./seating";
 export { findPublicPerformance, type PublicPerformancePage, seatStateSnapshot, type ZonePrice } from "./public-performance";

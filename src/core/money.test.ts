@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { centsToInput, parseEuros } from "./money";
+import { centsToInput, parseEuros, splitCents } from "./money";
 
 describe("parseEuros", () => {
   it("reads the ways people type an amount", () => {
@@ -28,5 +28,13 @@ describe("centsToInput", () => {
   it("writes cents the Belgian way", () => {
     expect(centsToInput(1250)).toBe("12,50");
     expect(centsToInput(5)).toBe("0,05");
+  });
+});
+
+describe("splitCents", () => {
+  it("adds up to the price, with the rest on the first dates", () => {
+    expect(splitCents(10000, 3)).toEqual([3334, 3333, 3333]);
+    expect(splitCents(9000, 3)).toEqual([3000, 3000, 3000]);
+    expect(splitCents(2, 3)).toEqual([1, 1, 0]);
   });
 });

@@ -27,6 +27,7 @@ export {
   type BoxOfficeInput,
   type BoxOfficeOrder,
 } from "./box-office";
+export { type ExtraBuyer, extraBuyers } from "./extras";
 export { getHall } from "./hall";
 export { guestsCsv } from "./guests";
 export { renderNameCards } from "./name-cards-pdf";

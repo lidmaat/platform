@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, index, integer, jsonb, pgEnum, pgTable, primaryKey, text, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, index, integer, jsonb, pgEnum, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { type LocalizedText } from "@/core/text";
 import { PASS_SALES, PASS_SCANS, TICKET_PRICINGS, TICKET_VISIBILITIES, type ZonePrices } from "@/core/events";
 import { id, timestamps } from "./columns";
@@ -28,6 +28,13 @@ export const ticketType = pgTable(
     pricing: ticketPricing("pricing").notNull(),
     priceCents: integer("price_cents"),
     zonePrices: jsonb("zone_prices").$type<ZonePrices>().notNull().default({}),
+    /** Until a date, for the first tickets, or both: a lower price (atPriceNow in src/core/events.ts). */
+    earlyPriceCents: integer("early_price_cents"),
+    earlyZonePrices: jsonb("early_zone_prices").$type<Record<string, number>>().notNull().default({}),
+    earlyUntil: timestamp("early_until", { withTimezone: true }),
+    earlyQuantity: integer("early_quantity"),
+    /** A family ticket: the price is for this many people, and each gets a ticket. */
+    persons: integer("persons").notNull().default(1),
     /** Sold on every date, also those added later; false = only on those in `ticket_type_performance`. */
     allDates: boolean("all_dates").notNull().default(true),
     /** Set = a pass: one ticket for all its (chosen) dates, and how often the door lets it in. */
@@ -38,7 +45,7 @@ export const ticketType = pgTable(
     visibility: ticketVisibility("visibility").notNull().default("public"),
     minPerOrder: integer("min_per_order"),
     maxPerOrder: integer("max_per_order"),
-    // E.g. at most 20 free tickets per performance. Shared limits over several types: later.
+    // E.g. at most 20 free tickets per performance. Over several types together: `ticket_limit`.
     maxPerPerformance: integer("max_per_performance"),
     requiresAttendeeName: boolean("requires_attendee_name").notNull().default(false),
     /** The buyer may change those names on the order page; staff always may. */
@@ -57,6 +64,12 @@ export const ticketType = pgTable(
     check(
       "ticket_type_limits_positive",
       sql`coalesce(${t.minPerOrder}, 1) > 0 and coalesce(${t.maxPerOrder}, 1) > 0 and coalesce(${t.maxPerPerformance}, 1) > 0`,
+    ),
+    check("ticket_type_persons", sql`${t.persons} > 0`),
+    check(
+      "ticket_type_early",
+      sql`case when ${t.earlyPriceCents} is null then ${t.earlyUntil} is null and ${t.earlyQuantity} is null
+        else ${t.earlyPriceCents} > 0 and ${t.earlyPriceCents} < ${t.priceCents} and (${t.earlyUntil} is not null or ${t.earlyQuantity} is not null) and coalesce(${t.earlyQuantity}, 1) > 0 end`,
     ),
     check("ticket_type_pass_dates", sql`${t.passScan} is null or not ${t.allDates}`),
     check("ticket_type_min_max", sql`${t.minPerOrder} is null or ${t.maxPerOrder} is null or ${t.minPerOrder} <= ${t.maxPerOrder}`),
@@ -85,4 +98,31 @@ export const ticketTypePerformance = pgTable(
       sql`coalesce(${t.entryFrom}, '00:00') ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$' and coalesce(${t.entryUntil}, '00:00') ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'`,
     ),
   ],
+);
+
+// Ticket types of an event that share a maximum per date, e.g. wheelchair places and their companions: 20 together.
+export const ticketLimit = pgTable(
+  "ticket_limit",
+  {
+    id: id(),
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => event.id, { onDelete: "cascade" }),
+    maxPerPerformance: integer("max_per_performance").notNull(),
+    ...timestamps,
+  },
+  (t) => [index("ticket_limit_event_idx").on(t.eventId), check("ticket_limit_positive", sql`${t.maxPerPerformance} > 0`)],
+);
+
+export const ticketLimitType = pgTable(
+  "ticket_limit_type",
+  {
+    limitId: uuid("limit_id")
+      .notNull()
+      .references(() => ticketLimit.id, { onDelete: "cascade" }),
+    ticketTypeId: uuid("ticket_type_id")
+      .notNull()
+      .references(() => ticketType.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.limitId, t.ticketTypeId] }), index("ticket_limit_type_ticket_type_idx").on(t.ticketTypeId)],
 );

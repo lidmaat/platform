@@ -37,3 +37,9 @@ export function parseEuros(input: string): number | null {
 export function centsToInput(cents: number): string {
   return (cents / 100).toFixed(2).replace(".", ",");
 }
+
+/** An amount in equal parts, exact to the cent: what does not divide goes on the first ones. */
+export function splitCents(totalCents: number, parts: number): number[] {
+  const share = Math.floor(totalCents / parts);
+  return Array.from({ length: parts }, (_, i) => share + (i < totalCents - share * parts ? 1 : 0));
+}

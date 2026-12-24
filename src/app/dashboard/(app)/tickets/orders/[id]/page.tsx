@@ -62,14 +62,45 @@ export default async function OrderPage({ params }: PageProps<"/dashboard/ticket
   const refundDue = order.payments.some((p) => p.refundableCents > 0);
   const mailName = (template: string) => (MAIL_TEMPLATES.has(template) ? t(`mailTemplates.${template as MailTemplate}`) : template);
   const cancellable = order.status === "confirmed" || order.status === "pending_payment";
-  const cancellableTickets = order.tickets
-    .filter((tk) => tk.status === "valid")
-    .map((tk) => ({
-      id: tk.id,
-      label: tk.seat ? seatName(tk.seat) : name(tk.ticketTypeName),
-      detail: [tk.seat && name(tk.ticketTypeName), tk.attendeeName].filter(Boolean).join(" · "),
-      priceCents: tk.priceCents,
-    }));
+  // A family ticket is one: it is only cancelled as a whole.
+  const units = [
+    ...Map.groupBy(
+      order.tickets.filter((tk) => tk.status === "valid"),
+      (tk) => tk.familyId ?? tk.id,
+    ).entries(),
+  ];
+  const cancellableItems = [
+    ...units.map(([key, own]) => {
+      const [first] = own as [(typeof own)[number]];
+      const seats = own.flatMap((tk) => (tk.seat ? [seatName(tk.seat)] : [])).join(", ");
+      return {
+        id: key,
+        ticketIds: own.map((tk) => tk.id),
+        extraItemIds: [],
+        label: seats || name(first.ticketTypeName),
+        detail: [
+          seats && name(first.ticketTypeName),
+          first.familyId && t("persons", { count: own.length }),
+          own.flatMap((tk) => tk.attendeeName ?? []).join(", "),
+        ]
+          .filter(Boolean)
+          .join(" · "),
+        priceCents: own.reduce((sum, tk) => sum + tk.priceCents, 0),
+      };
+    }),
+    ...order.extras.flatMap((e) =>
+      e.items
+        .filter((i) => i.status === "valid")
+        .map((i) => ({
+          id: i.id,
+          ticketIds: [],
+          extraItemIds: [i.id],
+          label: name(e.name),
+          detail: i.handedOutAt ? t("handedOut", { time: when(i.handedOutAt) }) : t("extras"),
+          priceCents: e.unitPriceCents,
+        })),
+    ),
+  ];
   const paidLeftCents = order.payments.reduce((sum, p) => sum + (p.status === "paid" ? p.amountCents - p.refundedCents : 0), 0);
 
   return (
@@ -168,9 +199,18 @@ export default async function OrderPage({ params }: PageProps<"/dashboard/ticket
                   </span>
                   <span className="block text-muted-foreground">
                     {l.seat ? seatName(l.seat) : `${l.quantity} ×`} · {name(l.ticketTypeName)}
+                    {l.persons > 1 && ` (${t("persons", { count: l.persons })})`}
                   </span>
                 </span>
                 <span className="tabular-nums">{euros(l.totalCents + l.discountCents)}</span>
+              </li>
+            ))}
+            {order.extras.map((e) => (
+              <li key={e.id} className="flex justify-between gap-3 p-3">
+                <span>
+                  {e.quantity} × {name(e.name)}
+                </span>
+                <span className="tabular-nums">{euros(e.totalCents)}</span>
               </li>
             ))}
             {order.discounts.map((d, i) => (
@@ -214,6 +254,24 @@ export default async function OrderPage({ params }: PageProps<"/dashboard/ticket
           </ul>
         )}
       </Section>
+
+      {order.extras.some((e) => e.items.length > 0) && (
+        <Section title={t("extras")}>
+          <ul className="divide-y rounded-xl border bg-card text-sm">
+            {order.extras.flatMap((e) =>
+              e.items.map((i) => (
+                <li key={i.id} className="flex items-center justify-between gap-3 p-3">
+                  <span>
+                    {name(e.name)}
+                    {i.handedOutAt && <span className="block text-muted-foreground">{t("handedOut", { time: when(i.handedOutAt) })}</span>}
+                  </span>
+                  <Badge variant={i.status === "valid" ? "default" : "outline"}>{t(`ticketStatus.${i.status}`)}</Badge>
+                </li>
+              )),
+            )}
+          </ul>
+        </Section>
+      )}
 
       <Section title={t("payments")}>
         {order.payments.length === 0 ? (
@@ -309,7 +367,7 @@ export default async function OrderPage({ params }: PageProps<"/dashboard/ticket
             <CancelOrder
               id={order.id}
               number={order.number}
-              tickets={cancellableTickets}
+              items={cancellableItems}
               paidLeftCents={paidLeftCents}
               refundableCents={order.payments.reduce((sum, p) => sum + p.refundableCents, 0)}
               canRefundViaProvider={order.payments.some((p) => p.status === "paid" && p.providerRefunds && p.amountCents > p.refundedCents)}

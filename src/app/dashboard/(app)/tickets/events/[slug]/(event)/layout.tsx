@@ -27,13 +27,20 @@ export default async function EventLayout({ params, children }: LayoutProps<"/da
     staffCan("events.manage"),
     staffCan("reports.view"),
   ]);
-  const numbers = [
+  const euros = (cents: number) => format.number(cents / 100, { style: "currency", currency: CURRENCY });
+  const numbers: [string, string, string?][] = [
     ...(showMoney
-      ? ([[t("numbers.revenue"), format.number(sales.revenueCents / 100, { style: "currency", currency: CURRENCY })]] as const)
+      ? ([
+          [
+            t("numbers.revenue"),
+            euros(sales.revenueCents),
+            sales.extrasCents > 0 ? t("numbers.ofExtras", { amount: euros(sales.extrasCents) }) : undefined,
+          ],
+        ] as [string, string, string?][])
       : []),
     [t("numbers.tickets"), format.number(sales.tickets)],
     [t("numbers.orders"), format.number(sales.orders)],
-  ] as const;
+  ];
 
   return (
     <div className="space-y-6">
@@ -47,10 +54,11 @@ export default async function EventLayout({ params, children }: LayoutProps<"/da
             <Badge variant={found.status === "draft" ? "outline" : "default"}>{t(`status.${found.status}`)}</Badge>
           </div>
           <dl className="flex gap-6 text-right">
-            {numbers.map(([label, value]) => (
+            {numbers.map(([label, value, detail]) => (
               <div key={label}>
                 <dt className="text-xs text-muted-foreground uppercase">{label}</dt>
                 <dd className="text-xl font-semibold tabular-nums">{value}</dd>
+                {detail && <dd className="text-xs text-muted-foreground tabular-nums">{detail}</dd>}
               </div>
             ))}
           </dl>
@@ -61,6 +69,7 @@ export default async function EventLayout({ params, children }: LayoutProps<"/da
         tabs={[
           { href: ROUTES.event(found.slug), label: t("tabs.overview"), exact: true },
           { href: ROUTES.eventOrders(found.slug), label: t("tabs.orders") },
+          { href: ROUTES.eventExtras(found.slug), label: t("tabs.extras") },
           ...(canManage
             ? [
                 { href: ROUTES.eventNameCard(found.slug), label: t("tabs.nameCard") },

@@ -9,7 +9,7 @@ import { KEY } from "@/seating/layout";
 import type { Context } from "hono";
 import { AttendeeNameSchema, defineRoute, LocaleSchema, safeText, TypedCodeSchema } from "../kit";
 import { countPerIp, PUBLIC_LIMITS, limitPerIp } from "../middleware";
-import { OrderPriceSchema, priceView } from "./order-schemas";
+import { ExtraChoicesSchema, OrderPriceSchema, priceView } from "./order-schemas";
 
 // Checking out (design doc 05 §3): the basket of this browser becomes an order. The basket's secret is
 // in the cookie; the answer gives it back as the order's secret (`/t/<token>`), because the page
@@ -47,6 +47,7 @@ const tickets = {
     .max(MAX_CHOICES)
     .default([])
     .openapi({ description: "For a basket with a subscription, instead of `choices`: the rate (and name) per seat, for all its dates." }),
+  extras: ExtraChoicesSchema,
   discountCode: TypedCodeSchema.default(null),
 };
 
@@ -71,7 +72,7 @@ const CheckoutBody = z
       .default([])
       .openapi({
         description:
-          "For places without a seat: a name per ticket. Needed (here, or `attendeeName` for a seat) for ticket types with " +
+          "For places without a seat: a name per ticket (for a family ticket one per person). Needed (here, or `attendeeName` for a seat) for ticket types with " +
           "`requiresAttendeeName`, else `attendee_names_required`; names for other ticket types are not kept.",
       }),
     expectedTotalCents: z.number().int().min(0).optional().openapi({
@@ -113,6 +114,8 @@ const checkoutRoute = defineRoute({
     "seat_not_found",
     "ticket_type_not_available",
     "ticket_type_limit",
+    "family_ticket_incomplete",
+    "extra_not_available",
     "price_changed",
     "discount_code_rejected",
     "attendee_names_required",
@@ -131,7 +134,15 @@ const priceRoute = defineRoute({
     "with a maximum number of uses for the buyer: that happens when the order is placed.",
   body: PriceBody,
   ok: [200, "The price", OrderPriceSchema],
-  errors: ["invalid_request", "cart_not_found", "cart_empty", "performance_not_found", "ticket_type_not_available"],
+  errors: [
+    "invalid_request",
+    "cart_not_found",
+    "cart_empty",
+    "performance_not_found",
+    "ticket_type_not_available",
+    "family_ticket_incomplete",
+    "extra_not_available",
+  ],
 });
 
 const wrongCodes = countPerIp("wrong-discount-code", PUBLIC_LIMITS.wrongDiscountCode);
@@ -183,9 +194,9 @@ function cartToken(c: Context): string {
 
 export const checkoutRoutes = new OpenAPIHono()
   .openapi(priceRoute, async (c) => {
-    const { choices, subscriptionSeats, discountCode } = c.req.valid("json");
+    const { choices, subscriptionSeats, extras, discountCode } = c.req.valid("json");
     const token = cartToken(c);
-    const input = { token, choices: await choicesOf(choices, performanceIds()), subscriptionSeats, discountCode };
+    const input = { token, choices: await choicesOf(choices, performanceIds()), subscriptionSeats, extras, discountCode };
     const price = await countingGuesses(
       c,
       discountCode,
@@ -216,6 +227,7 @@ export const checkoutRoutes = new OpenAPIHono()
       choices,
       placeNames,
       subscriptionSeats: body.subscriptionSeats,
+      extras: body.extras,
       discountCode: body.discountCode,
       expectedTotalCents: body.expectedTotalCents,
     };

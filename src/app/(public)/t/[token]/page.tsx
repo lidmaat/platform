@@ -32,8 +32,9 @@ export default async function OrderPage({ params }: PageProps<"/t/[token]">) {
   const { token } = await params;
   const order = TOKEN_PATTERN.test(token) ? await findOrder(token) : null;
   if (!order) notFound();
-  const [t, tMap, tEntry, localeName, format, { fallback, timeZone }] = await Promise.all([
+  const [t, tPublic, tMap, tEntry, localeName, format, { fallback, timeZone }] = await Promise.all([
     getTranslations("public.order"),
+    getTranslations("public"),
     getTranslations("seatMap"),
     getTranslations("public.entry"),
     getLocale(),
@@ -60,6 +61,7 @@ export default async function OrderPage({ params }: PageProps<"/t/[token]">) {
     cancelled: t("cancelled"),
     cart: "",
   }[order.status];
+  const extraItems = order.extras.flatMap((e) => e.items);
   const [line] = order.lines;
   const page = line && (line.subscriptionSlug ? ROUTES.publicSubscription(line.subscriptionSlug) : ROUTES.publicEvent(line.eventSlug));
   const paymentProblem = (
@@ -115,9 +117,18 @@ export default async function OrderPage({ params }: PageProps<"/t/[token]">) {
                     {l.seat ? seatName(l.seat) : `${l.quantity} ×`}
                     {" · "}
                     {name(l.ticketTypeName)}
+                    {l.persons > 1 && ` (${tPublic("persons", { count: l.persons })})`}
                   </span>
                 </span>
                 <span>{euros(l.priceCents)}</span>
+              </li>
+            ))}
+            {order.extras.map((e, i) => (
+              <li key={`extra-${i}`} className="flex justify-between gap-3 p-3">
+                <span>
+                  {e.quantity} × {name(e.name)}
+                </span>
+                <span>{euros(e.priceCents)}</span>
               </li>
             ))}
             {order.discounts.map((d, i) => (
@@ -174,6 +185,34 @@ export default async function OrderPage({ params }: PageProps<"/t/[token]">) {
                   </p>
                   {!ticket.passDates && entryText(ticket, tEntry) && <p>{entryText(ticket, tEntry)}</p>}
                   <p className="font-mono text-xs text-muted-foreground">{t("code", { code: ticket.code })}</p>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {extraItems.length > 0 && (
+          <section aria-labelledby="extras" className="space-y-3">
+            <h2 id="extras" className="text-xl font-semibold">
+              {t("extras")}
+            </h2>
+            <p className="text-sm text-muted-foreground">{t("extrasHint")}</p>
+            <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              {extraItems.map((e) => (
+                <li key={e.code} className={cn("space-y-1 rounded-xl border bg-card p-4 text-sm", !e.valid && "text-muted-foreground")}>
+                  {e.valid && !e.handedOutAt && (
+                    // eslint-disable-next-line @next/next/no-img-element -- a data: URL, nothing to optimize
+                    <img
+                      src={qrImage(e.qr)}
+                      alt={t("extraQr", { name: name(e.name) })}
+                      width={112}
+                      height={112}
+                      className="mx-auto mb-2 size-28 rounded bg-white"
+                    />
+                  )}
+                  <p className="font-semibold">{name(e.name)}</p>
+                  {!e.valid ? <p className="text-destructive">{t("extraCancelled")}</p> : e.handedOutAt && <p>{t("extraHandedOut")}</p>}
+                  <p className="font-mono text-xs text-muted-foreground">{t("code", { code: e.code })}</p>
                 </li>
               ))}
             </ul>

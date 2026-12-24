@@ -8,7 +8,7 @@ import { SaleBadge } from "@/components/public/availability";
 import { buttonVariants } from "@/components/ui/button";
 import { formatAddress, routeUrl } from "@/core/address";
 import { ROUTES, orderHref } from "@/core/constants";
-import { passText } from "@/core/events";
+import { earlyText, passText } from "@/core/events";
 import { resolveText } from "@/core/text";
 import { findPublicEvent, type PublicEvent } from "@/modules/events";
 import { getLocaleSettings } from "@/modules/organization/request";
@@ -32,9 +32,10 @@ export async function generateMetadata({ params }: PageProps<"/e/[slug]">): Prom
 // each other: title, photo and information, description.
 export default async function EventPage({ params }: PageProps<"/e/[slug]">) {
   const event = await load((await params).slug);
-  const [t, tEntry, locale, format, { fallback, timeZone }] = await Promise.all([
+  const [t, tEntry, tEarly, locale, format, { fallback, timeZone }] = await Promise.all([
     getTranslations("public"),
     getTranslations("public.entry"),
+    getTranslations("public.early"),
     getLocale(),
     getFormatter(),
     getLocaleSettings(),
@@ -111,6 +112,11 @@ export default async function EventPage({ params }: PageProps<"/e/[slug]">) {
                         <span className="tabular-nums">{p.priceCents === null ? t("free") : euros(p.priceCents)}</span>
                       </span>
                       <span className="block text-muted-foreground">{passText(p.dates, format, tEntry, timeZone)}</span>
+                      {p.early && (
+                        <span className="block text-muted-foreground">
+                          {earlyText(p.early, euros(p.early.regularCents), format, tEarly, timeZone)}
+                        </span>
+                      )}
                       {!p.performanceSlug && <span className="block">{t("passes.unavailable")}</span>}
                     </li>
                   );

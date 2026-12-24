@@ -278,9 +278,10 @@ export const networkHolds = {
   record(
     headers: Headers,
     token: string,
-    cart: { seats: unknown[]; places: { quantity: number }[]; subscription: { seats: unknown[] } | null; expiresAt: Date },
+    cart: { seats: unknown[]; places: { quantity: number; persons: number }[]; subscription: { seats: unknown[] } | null; expiresAt: Date },
   ) {
-    const tickets = cart.seats.length + (cart.subscription?.seats.length ?? 0) + cart.places.reduce((sum, p) => sum + p.quantity, 0);
+    const tickets =
+      cart.seats.length + (cart.subscription?.seats.length ?? 0) + cart.places.reduce((sum, p) => sum + p.quantity * p.persons, 0);
     holdTracker.record(ipOf(headers), token, tickets, cart.expiresAt);
   },
   /** The basket became an order whose payment holds its seats until `until`. */

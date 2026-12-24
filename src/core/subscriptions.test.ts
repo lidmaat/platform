@@ -1,13 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isRenewalBlock, renewalBlock, splitOverDates, subscriptionSale } from "./subscriptions";
-
-describe("splitOverDates", () => {
-  it("adds up to the price, with the rest on the first dates", () => {
-    expect(splitOverDates(10000, 3)).toEqual([3334, 3333, 3333]);
-    expect(splitOverDates(9000, 3)).toEqual([3000, 3000, 3000]);
-    expect(splitOverDates(2, 3)).toEqual([1, 1, 0]);
-  });
-});
+import { isRenewalBlock, renewalBlock, subscriptionSale } from "./subscriptions";
 
 describe("subscriptionSale", () => {
   const at = (day: number) => new Date(Date.UTC(2027, 0, day));

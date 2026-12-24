@@ -61,20 +61,16 @@ export function refundNeedsAttention(
   return now.getTime() - (r.checkedAt ?? r.createdAt).getTime() > REFUND_ATTENTION_AFTER_MS;
 }
 
-/** One line of an order, to know what it is still worth: a ticket line loses the value of its cancelled tickets. */
-export type KeptLine = { kind: string; quantity: number; totalCents: number; cancelledTickets: number };
+/** One line of an order, to know what it is still worth: it loses the value of its cancelled tickets (or extras). */
+export type KeptLine = { quantity: number; totalCents: number; cancelled: number };
 
 /**
  * What an order keeps of the money paid for it (design doc 03 §10, invariant 4): for a confirmed order what it cost less
- * its cancelled tickets, for any other order nothing.
+ * its cancelled tickets and extras, for any other order nothing.
  */
 export function keptCents(confirmed: boolean, lines: readonly KeptLine[]): number {
   if (!confirmed) return 0;
-  return lines.reduce(
-    (sum, l) =>
-      sum + (l.kind === "ticket" ? Math.round((l.totalCents * Math.max(0, l.quantity - l.cancelledTickets)) / l.quantity) : l.totalCents),
-    0,
-  );
+  return lines.reduce((sum, l) => sum + Math.round((l.totalCents * Math.max(0, l.quantity - l.cancelled)) / l.quantity), 0);
 }
 
 /**

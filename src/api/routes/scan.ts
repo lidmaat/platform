@@ -26,6 +26,13 @@ const ScannedTicketSchema = z.object({
     .openapi({ description: "A pass, and how often it goes in; null for a ticket for one performance." }),
 });
 
+const ScannedExtraSchema = z.object({
+  itemId: z.uuid(),
+  orderNumber: z.string(),
+  buyerName: z.string(),
+  name: LocalizedTextSchema,
+});
+
 const ScanResultSchema = z
   .discriminatedUnion("result", [
     z.object({ result: z.literal("invalid").openapi({ description: "Not a signed ticket (or an unknown code): not stored." }) }),
@@ -62,6 +69,14 @@ const ScanResultSchema = z
         .openapi({ description: "When this ticket type gives entry on this date; null = no limit on that side." }),
     }),
     z.object({ result: z.literal("cancelled"), ticket: ScannedTicketSchema, counts: CountsSchema, ticketStatus: z.enum(TICKET_STATUSES) }),
+    z.object({ result: z.literal("extra_ok"), extra: ScannedExtraSchema, handedOutAt: z.iso.datetime() }),
+    z.object({
+      result: z.literal("extra_duplicate"),
+      extra: ScannedExtraSchema,
+      handedOut: z.object({ at: z.iso.datetime(), by: orNull(z.string()) }),
+    }),
+    z.object({ result: z.literal("extra_cancelled"), extra: ScannedExtraSchema }),
+    z.object({ result: z.literal("extra_other_event"), extra: ScannedExtraSchema, eventTitle: LocalizedTextSchema }),
   ])
   .openapi("ScanResult");
 
@@ -96,6 +111,13 @@ const scanJson = (o: ScanOutcome) => {
       };
     case "cancelled":
       return { result: "cancelled" as const, ticket: o.ticket, counts: o.counts, ticketStatus: o.ticketStatus };
+    case "extra_ok":
+      return { result: "extra_ok" as const, extra: o.extra, handedOutAt: iso(o.handedOutAt) };
+    case "extra_duplicate":
+      return { result: "extra_duplicate" as const, extra: o.extra, handedOut: { at: iso(o.handedOut.at), by: o.handedOut.by } };
+    case "extra_cancelled":
+    case "extra_other_event":
+      return o;
   }
 };
 
@@ -136,7 +158,8 @@ const scanRoute = defineRoute({
   description:
     "One scan: the signed QR text (`qr`) or a typed `code`, for the chosen performance, at the device's time (`scannedAt`). " +
     "The answer is the result: `ok` (first scan), `duplicate`, `reentry` (in already, and its ticket type may come back in), `wrong_performance`, `outside_hours` (the ticket type gives no entry now), `cancelled`, or `invalid` (not a signed ticket; not stored). " +
-    "Every result except `invalid` is recorded in `check_in`.",
+    "Every result except `invalid` is recorded in `check_in`. The code of an extra hands it out, once: `extra_ok`, `extra_duplicate`, " +
+    "`extra_cancelled` or `extra_other_event`.",
   limit: limitPerStaff("scan"),
   body: z
     .object({
@@ -160,7 +183,8 @@ const searchRoute = defineRoute({
   method: "get",
   path: "/scan/performances/{id}/search",
   summary: "Search the tickets of a performance",
-  description: "The manual lookup at the door: part of the attendee's name, the order number or the ticket code (case-insensitive).",
+  description:
+    "The manual lookup at the door: part of the attendee's name, the order number or the ticket code (case-insensitive). The extras of those buyers come after the tickets.",
   params: IdParams,
   query: z.object({ q: z.string().trim().min(1).max(100) }),
   ok: [
@@ -176,7 +200,8 @@ const searchRoute = defineRoute({
           ticketTypeName: LocalizedTextSchema,
           seat: SeatSchema,
           status: z.enum(TICKET_STATUSES),
-          checkedInAt: orNull(z.iso.datetime()),
+          checkedInAt: orNull(z.iso.datetime()).openapi({ description: "For an extra: when it was handed out." }),
+          isExtra: z.boolean(),
         }),
       )
       .openapi("ScanSearchHit"),

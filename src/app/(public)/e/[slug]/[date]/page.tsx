@@ -8,7 +8,7 @@ import { SeatPicker } from "@/components/public/seat-picker";
 import { PriceTable } from "@/components/public/price-table";
 import { SaleBadge } from "@/components/public/availability";
 import { ROUTES } from "@/core/constants";
-import { entryText, passText } from "@/core/events";
+import { earlyText, entryText, passText } from "@/core/events";
 import { resolveText } from "@/core/text";
 import { findPublicPerformance, type PublicPerformancePage, type ZonePrice } from "@/modules/events";
 import { getLocaleSettings } from "@/modules/organization/request";
@@ -31,9 +31,10 @@ export async function generateMetadata({ params }: PageProps<"/e/[slug]/[date]">
 export default async function PerformancePage({ params }: PageProps<"/e/[slug]/[date]">) {
   const { slug, date } = await params;
   const page = await load(slug, date);
-  const [t, tEntry, locale, format, { fallback, timeZone }] = await Promise.all([
+  const [t, tEntry, tEarly, locale, format, { fallback, timeZone }] = await Promise.all([
     getTranslations("public"),
     getTranslations("public.entry"),
+    getTranslations("public.early"),
     getLocale(),
     getFormatter(),
     getLocaleSettings(),
@@ -45,12 +46,14 @@ export default async function PerformancePage({ params }: PageProps<"/e/[slug]/[
   const euros = (cents: number) => format.number(cents / 100, { style: "currency", currency: "EUR" });
   const price = (value: number | null | "unavailable") =>
     value === "unavailable" ? t("notForSale") : value === null ? t("free") : euros(value);
+  // A price per person first: a family ticket is chosen at checkout, for seats that were held at another price (holds.ts).
+  const single = ticketTypes.some((tt) => tt.persons === 1) ? ticketTypes.map((tt) => tt.persons === 1) : ticketTypes.map(() => true);
   const showPrices = ticketTypes.length > 0;
   const canOrder = p.sale === "open" && showPrices;
   // Per zone, what the cheapest ticket costs: for the "choose seats for me" dialog on the plan.
   const zonePrices = Object.fromEntries(
     zones.flatMap((z) => {
-      const cents = z.prices.filter((v) => v !== "unavailable").map((v) => v ?? 0);
+      const cents = z.prices.filter((v, i) => single[i] && v !== "unavailable").map((v) => (v as number | null) ?? 0);
       if (cents.length === 0) return [];
       const lowest = Math.min(...cents);
       const label = lowest === 0 ? t("free") : euros(lowest);
@@ -61,8 +64,8 @@ export default async function PerformancePage({ params }: PageProps<"/e/[slug]/[
   // type that sells in the zone — the same choice the server makes when holding (holds.ts). Shown on
   // hover over a seat, so the buyer sees the price before choosing.
   const seatPrices: Record<string, ZonePrice> = Object.fromEntries([
-    ...zones.map((z) => [z.key, z.prices.find((v) => v !== "unavailable") ?? ("unavailable" as const)]),
-    ["", ticketTypes[0] ? ticketTypes[0].priceCents : "unavailable"],
+    ...zones.map((z) => [z.key, z.prices.find((v, i) => single[i] && v !== "unavailable") ?? ("unavailable" as const)]),
+    ["", ticketTypes[single.indexOf(true)]?.priceCents ?? (ticketTypes.length ? null : "unavailable")],
   ]);
 
   return (
@@ -135,8 +138,13 @@ export default async function PerformancePage({ params }: PageProps<"/e/[slug]/[
           <PriceTable
             types={ticketTypes.map((tt, i) => ({
               id: tt.id,
-              name: name(tt.name),
-              entry: entryOf(tt),
+              name: tt.persons > 1 ? `${name(tt.name)} (${t("persons", { count: tt.persons })})` : name(tt.name),
+              entry: [
+                entryOf(tt),
+                tt.early && earlyText(tt.early, zones.length ? null : euros(tt.early.regularCents), format, tEarly, timeZone),
+              ]
+                .filter(Boolean)
+                .join(" · "),
               description: name(tt.description),
               price: price(page.freePrices[i]!),
             }))}

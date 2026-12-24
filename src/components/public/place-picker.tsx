@@ -15,7 +15,7 @@ import {
 } from "@/components/public/cart-summary";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { type EntryTimes, entryText, type PassDate, passText } from "@/core/events";
+import { type EarlyInfo, earlyText, type EntryTimes, entryText, type PassDate, passText } from "@/core/events";
 import type { Locale } from "@/core/locale";
 import { resolveText, type LocalizedText } from "@/core/text";
 import { apiRequest } from "@/lib/api-client";
@@ -27,6 +27,8 @@ export type PlaceTicketType = {
   id: string;
   name: LocalizedText;
   priceCents: number | null;
+  early: EarlyInfo | null;
+  persons: number;
   maxPerOrder: number | null;
   passDates: PassDate[] | null;
 } & EntryTimes;
@@ -56,7 +58,9 @@ export function PlacePicker({
 }) {
   const t = useTranslations("public.cart");
   const tp = useTranslations("public.places");
+  const tPublic = useTranslations("public");
   const tEntry = useTranslations("public.entry");
+  const tEarly = useTranslations("public.early");
   const format = useFormatter();
   const { announce, region } = useAnnouncer();
   const seatName = useSeatName();
@@ -129,15 +133,23 @@ export function PlacePicker({
             const canAdd =
               canOrder &&
               !pending &&
-              freePlaces !== 0 &&
-              inBasket < ticketLimit &&
+              (freePlaces === null || freePlaces >= type.persons) &&
+              inBasket + type.persons <= ticketLimit &&
               (type.maxPerOrder === null || quantity < type.maxPerOrder);
             return (
               <li key={type.id} className="flex items-center justify-between gap-3 p-3">
                 <span>
                   <span className="block font-medium">{name}</span>
                   {entry && <span className="block text-sm">{entry}</span>}
-                  <span className="text-sm text-muted-foreground">{type.priceCents === null ? tp("free") : euros(type.priceCents)}</span>
+                  <span className="block text-sm text-muted-foreground">
+                    {type.priceCents === null ? tp("free") : euros(type.priceCents)}
+                    {type.persons > 1 && ` · ${tPublic("persons", { count: type.persons })}`}
+                  </span>
+                  {type.early && (
+                    <span className="block text-sm text-muted-foreground">
+                      {earlyText(type.early, euros(type.early.regularCents), format, tEarly, timeZone)}
+                    </span>
+                  )}
                 </span>
                 <span className="flex items-center gap-2">
                   <Button

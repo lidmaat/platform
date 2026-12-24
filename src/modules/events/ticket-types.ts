@@ -4,6 +4,10 @@ import { recordAudit, recordChange } from "@/modules/audit";
 import type { Actor } from "@/core/audit";
 import { type LocalizedText } from "@/core/text";
 import {
+  atPriceNow,
+  type AtPriceNow,
+  type EarlyPrice,
+  earlyPriceOn,
   type PassSale,
   type PassScan,
   type TicketPricing,
@@ -14,7 +18,7 @@ import {
 } from "@/core/events";
 import { db, type Reader, type Tx, one } from "@/db";
 import { ticketType, ticketTypePerformance, orderLine, performance } from "@/db/schema";
-import { hasOrderLines } from "./places";
+import { hasOrderLines, ticketsSold } from "./places";
 import { lockEvent, lockTicketType } from "./locks";
 
 // Ticket types of an event ("tarieven", design doc 03 §ticket_type). Rules in src/core/events/ticket-type.ts.
@@ -39,9 +43,11 @@ export type TicketType = {
   passScan: PassScan | null;
   passSaleUntil: PassSale;
   reentry: boolean;
-};
+  /** A family ticket: the price is for this many people. */
+  persons: number;
+} & EarlyPrice;
 
-type Optional = "zonePrices" | "buyerCanRename" | "dates" | "passScan" | "passSaleUntil" | "reentry";
+type Optional = keyof EarlyPrice | "persons" | "zonePrices" | "buyerCanRename" | "dates" | "passScan" | "passSaleUntil" | "reentry";
 
 export type TicketTypeInput = Omit<TicketType, "id" | Optional> & Partial<Pick<TicketType, Optional>>;
 
@@ -64,6 +70,11 @@ const toTicketType = (r: Row, dates: TicketTypeDate[]): TicketType => ({
   passScan: r.passScan,
   passSaleUntil: r.passSaleUntil,
   reentry: r.reentry,
+  persons: r.persons,
+  earlyPriceCents: r.earlyPriceCents,
+  earlyZonePrices: r.earlyZonePrices,
+  earlyUntil: r.earlyUntil,
+  earlyQuantity: r.earlyQuantity,
 });
 
 /** The rows with their dates; most ticket types are sold on all dates, and then nothing more is read. */
@@ -168,6 +179,28 @@ export async function ticketTypesForSale(tx: Tx, eventId: string, ids: readonly 
   return listTicketTypes(eventId, tx);
 }
 
+/**
+ * These ticket types at the price of now, their early price while it lasts. `placing`: an order is being made with it, so
+ * whoever else orders one of the first tickets waits here (after the performances and seats, before the discounts).
+ */
+export async function atCurrentPrice(
+  q: Reader,
+  types: readonly TicketType[],
+  now: Date,
+  placing = false,
+): Promise<AtPriceNow<TicketType>[]> {
+  const counted = types.filter((t) => t.earlyQuantity !== null && earlyPriceOn(t, 0, now)).map((t) => t.id);
+  if (placing && counted.length)
+    await q
+      .select({ id: ticketType.id })
+      .from(ticketType)
+      .where(inArray(ticketType.id, counted))
+      .orderBy(asc(ticketType.id))
+      .for("no key update");
+  const sold = await ticketsSold(q, counted);
+  return types.map((t) => atPriceNow(t, (sold.get(t.id) ?? 0) / t.persons, now));
+}
+
 /** The ticket types of several events at once, by event id (each list in order). */
 export async function ticketTypesByEvent(eventIds: readonly string[], q: Reader = db()): Promise<Map<string, TicketType[]>> {
   const result = new Map<string, TicketType[]>(eventIds.map((id) => [id, []]));
@@ -221,11 +254,17 @@ export async function updateTicketType(id: string, patch: Partial<TicketTypeInpu
     const before = one(await withDates(tx, [current]));
     const next = { ...before, ...patch };
     // Switching to free drops the price, also per zone ("not for sale" stays).
-    if (next.pricing === "free") next.priceCents = null;
+    if (next.pricing === "free") {
+      next.priceCents = null;
+      Object.assign(next, { earlyPriceCents: null, earlyZonePrices: {}, earlyUntil: null, earlyQuantity: null });
+    }
     if (next.pricing === "free" && before.pricing !== "free") {
       next.zonePrices = Object.fromEntries(Object.entries(next.zonePrices).filter(([, price]) => price === null));
     }
     check(next);
+    // The people of a sold family ticket have their places, tickets and shares of the price.
+    if (next.persons !== before.persons && (await hasOrderLines(tx, eq(orderLine.ticketTypeId, id))))
+      throw new DomainError("ticket_type_persons_sold");
     const row = one(
       await tx
         .update(ticketType)
@@ -283,12 +322,12 @@ export async function reorderTicketTypes(eventId: string, ids: string[], actor: 
   return listTicketTypes(eventId);
 }
 
-/** Copies the ticket types of one event to another (duplicating an event). Not their chosen dates: the copy has none yet. */
+/** Copies the ticket types of one event to another (duplicating an event). Not their chosen dates and early prices: those were for that time. */
 export async function copyTicketTypes(tx: Tx, fromEventId: string, toEventId: string): Promise<void> {
   await tx.execute(sql`
-    insert into ${ticketType} (event_id, name, description, pricing, price_cents, zone_prices, all_dates, pass_scan, pass_sale_until, reentry, visibility, min_per_order,
+    insert into ${ticketType} (event_id, name, description, pricing, price_cents, zone_prices, all_dates, pass_scan, pass_sale_until, reentry, persons, visibility, min_per_order,
       max_per_order, max_per_performance, requires_attendee_name, buyer_can_rename, sort_order)
-    select ${toEventId}, name, description, pricing, price_cents, zone_prices, all_dates, pass_scan, pass_sale_until, reentry, visibility, min_per_order,
+    select ${toEventId}, name, description, pricing, price_cents, zone_prices, all_dates, pass_scan, pass_sale_until, reentry, persons, visibility, min_per_order,
       max_per_order, max_per_performance, requires_attendee_name, buyer_can_rename, sort_order
     from ${ticketType} where event_id = ${fromEventId}`);
 }

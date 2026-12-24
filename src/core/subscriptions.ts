@@ -10,12 +10,6 @@ export const MIN_SUBSCRIPTION_DATES = 2;
 export const MAX_SUBSCRIPTION_DATES = 40;
 export const MAX_SUBSCRIPTION_RATES = 20;
 
-/** The price of a seat over its dates, exact to the cent: what does not divide goes on the first ones. */
-export function splitOverDates(totalCents: number, dates: number): number[] {
-  const share = Math.floor(totalCents / dates);
-  return Array.from({ length: dates }, (_, i) => share + (i < totalCents - share * dates ? 1 : 0));
-}
-
 /** What a seat in this zone costs until the buyer chooses another rate at checkout: the first one that sells there. */
 export function startingPrice(rates: readonly Parameters<typeof priceInZone>[0][], zone: string | null): number | null {
   for (const rate of rates) {

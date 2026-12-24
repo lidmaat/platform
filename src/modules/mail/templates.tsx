@@ -192,25 +192,41 @@ export const templates = {
     data: z.object({
       firstName: name,
       number: z.string().min(1).max(40),
-      count: z.number().int().positive(),
+      count: z.number().int().min(0),
+      /** Extras that were cancelled, with the tickets or on their own (`count` 0). */
+      extras: z.number().int().min(0).optional(),
       refundCents: z.number().int().positive().optional(),
       refundSoon: z.boolean().optional(),
       performanceCancelled: z.boolean().optional(),
       token: token.optional(),
     }),
     subject: ({ t, data }) =>
-      t(data.performanceCancelled ? "performanceCancelled.subject" : "ticketsCancelled.subject", { number: data.number }),
+      t(
+        data.performanceCancelled
+          ? "performanceCancelled.subject"
+          : data.count
+            ? "ticketsCancelled.subject"
+            : "ticketsCancelled.extrasSubject",
+        { number: data.number },
+      ),
     preview: ({ t, data }) =>
-      data.performanceCancelled ? t("performanceCancelled.preview") : t("ticketsCancelled.preview", { count: data.count }),
+      data.performanceCancelled
+        ? t("performanceCancelled.preview")
+        : data.count
+          ? t("ticketsCancelled.preview", { count: data.count })
+          : t("ticketsCancelled.extras", { number: data.number, count: data.extras ?? 0 }),
     body: ({ brand, t, data, locale, appUrl }) => (
       <>
-        <Heading>{t("ticketsCancelled.heading")}</Heading>
+        <Heading>{t(data.count ? "ticketsCancelled.heading" : "ticketsCancelled.extrasHeading")}</Heading>
         <Paragraph>{t("greeting", { name: data.firstName })}</Paragraph>
-        <Paragraph>
-          {data.performanceCancelled
-            ? t("performanceCancelled.partBody", { number: data.number, count: data.count })
-            : t("ticketsCancelled.body", { number: data.number, count: data.count })}
-        </Paragraph>
+        {data.count > 0 && (
+          <Paragraph>
+            {data.performanceCancelled
+              ? t("performanceCancelled.partBody", { number: data.number, count: data.count })
+              : t("ticketsCancelled.body", { number: data.number, count: data.count })}
+          </Paragraph>
+        )}
+        {!!data.extras && <Paragraph>{t("ticketsCancelled.extras", { number: data.number, count: data.extras })}</Paragraph>}
         <Paragraph>
           {data.refundCents
             ? t(data.refundSoon ? "refundSoon" : "refunded", { amount: euros(locale, data.refundCents) })

@@ -64,8 +64,9 @@ export function useSeatName() {
 /** The seats in the basket; one of a subscription is there once, for all its dates. */
 export const seatsIn = (cart: Cart | null): CartSeat[] => cart?.subscription?.seats ?? cart?.seats ?? [];
 
-/** How many tickets the basket holds: one per seat, plus the places. */
-export const ticketCount = (cart: Cart | null) => seatsIn(cart).length + (cart?.places.reduce((n, p) => n + p.quantity, 0) ?? 0);
+/** How many tickets the basket holds: one per seat, plus one per person for the places. */
+export const ticketCount = (cart: Cart | null) =>
+  seatsIn(cart).length + (cart?.places.reduce((n, p) => n + p.quantity * p.persons, 0) ?? 0);
 
 /** Where this basket is ordered; null while it is empty. */
 export function checkoutOf(cart: Cart | null): string | null {
@@ -178,6 +179,7 @@ export function CartSummary({
   const locale = useLocale();
   const euros = (cents: number) => format.number(cents / 100, { style: "currency", currency: "EUR" });
   const seatName = useSeatName();
+  const tPublic = useTranslations("public");
   const tEntry = useTranslations("public.entry");
   const list = useRef<HTMLUListElement>(null);
   const refocus = useRefocusAfterRemove(list, cart, pending);
@@ -228,7 +230,7 @@ export function CartSummary({
           </li>
         ))}
         {places.map((p) => {
-          const name = `${p.quantity} × ${resolveText(p.ticketTypeName, locale, fallback)}`;
+          const name = `${p.quantity} × ${resolveText(p.ticketTypeName, locale, fallback)}${p.persons > 1 ? ` (${tPublic("persons", { count: p.persons })})` : ""}`;
           return (
             <li key={`${p.performanceSlug}/${p.ticketTypeId}`} className="flex items-center justify-between gap-2 py-2">
               <span>

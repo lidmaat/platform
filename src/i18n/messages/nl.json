@@ -153,7 +153,13 @@
       "namesHint": "Deze organisatie vraagt een naam per ticket. Vul in wie met elk ticket komt.",
       "myName": "Mijn naam gebruiken",
       "subscriptionBack": "Terug naar het abonnement",
-      "codeApplied": "We hebben je kortingscode nagekeken. Controleer het totaal en bevestig opnieuw."
+      "codeApplied": "We hebben je kortingscode nagekeken. Controleer het totaal en bevestig opnieuw.",
+      "seatsOfFamily": "{ticket} ({count} plaatsen samen)",
+      "familyHint": "Een gezinsticket geldt voor meerdere plaatsen samen. Kies je het bij één plaats, dan gaan de volgende plaatsen mee.",
+      "extras": "Extra's",
+      "extrasHint": "Niet verplicht. Je krijgt per extra een code bij je tickets.",
+      "extraLeft": "nog {count}",
+      "extraSoldOut": "Uitverkocht"
     },
     "order": {
       "metaTitle": "Je bestelling",
@@ -187,7 +193,12 @@
       "ticketName": "Naam op het ticket",
       "renameSave": "Opslaan",
       "renameCancel": "Annuleren",
-      "backToSubscription": "Terug naar het abonnement"
+      "backToSubscription": "Terug naar het abonnement",
+      "extras": "Extra's",
+      "extrasHint": "Toon de code om je extra op te halen. Elke code werkt één keer.",
+      "extraQr": "QR-code van {name}",
+      "extraCancelled": "Geannuleerd",
+      "extraHandedOut": "Al opgehaald"
     },
     "passes": {
       "title": "Passen",
@@ -233,7 +244,13 @@
         "min_tickets": "Deze code geldt vanaf {count, plural, one {# ticket} other {# tickets}} waarvoor ze bedoeld is.",
         "min_dates": "Deze code geldt als je op minstens {count, plural, one {# datum} other {# verschillende datums}} komt."
       }
-    }
+    },
+    "early": {
+      "until": "Vroegboekprijs tot {date}{regular, select, none {} other {, daarna {regular}}}",
+      "limited": "Vroegboekprijs voor de eerste tickets{regular, select, none {} other {, daarna {regular}}}",
+      "both": "Vroegboekprijs voor de eerste tickets, ten laatste tot {date}{regular, select, none {} other {, daarna {regular}}}"
+    },
+    "persons": "{count} personen"
   },
   "testPayment": {
     "title": "Testbetaling",
@@ -397,14 +414,20 @@
       "invalid": "Ongeldig ticket",
       "cancelled": "Geannuleerd ticket",
       "outside_hours": "Buiten de toegangsuren",
-      "reentry": "Opnieuw binnen"
+      "reentry": "Opnieuw binnen",
+      "extra_ok": "Extra uitgeven",
+      "extra_duplicate": "Extra al uitgegeven",
+      "extra_cancelled": "Geannuleerde extra",
+      "extra_other_event": "Extra van een ander evenement"
     },
     "resultDetails": {
       "duplicate": "Eerste scan: {when} door {by}",
       "wrong_performance": "Correcte datum: {date}",
       "performanceCancelled": "Deze voorstelling is geannuleerd."
     },
-    "scanFailed": "Niet gescand. {reason} Hou het ticket opnieuw voor de camera."
+    "scanFailed": "Niet gescand. {reason} Hou het ticket opnieuw voor de camera.",
+    "extra": "extra",
+    "handedOut": "uitgegeven"
   },
   "scanMode": {
     "verdict": {
@@ -414,7 +437,11 @@
       "cancelled": "Niet binnen",
       "invalid": "Niet binnen",
       "outside_hours": "Niet binnen",
-      "reentry": "Mag binnen"
+      "reentry": "Mag binnen",
+      "extra_ok": "Extra uitgeven",
+      "extra_duplicate": "Al uitgegeven",
+      "extra_cancelled": "Niet uitgeven",
+      "extra_other_event": "Niet uitgeven"
     },
     "reason": {
       "ok": "Juist ticket · {day} {time}",
@@ -425,14 +452,21 @@
       "performanceCancelled": "Deze voorstelling is geannuleerd",
       "invalid": "Geen geldig ticket herkend",
       "reentry": "Opnieuw binnen · eerste scan {day} {time}",
-      "okOnce": "Pas voor alle datums · geef het bandje, dit ticket wordt niet opnieuw gescand"
+      "okOnce": "Pas voor alle datums · geef het bandje, dit ticket wordt niet opnieuw gescand",
+      "extra_ok": "Dit is geen toegangsticket",
+      "extra_duplicate": "Uitgegeven op {day} om {time}",
+      "extra_cancelled": "Deze extra is geannuleerd",
+      "extra_other_event": "Hoort bij {event}"
     },
     "whatNow": {
       "duplicate": "Vraag of iemand anders dit ticket toonde (bv. een screenshot).",
       "wrong_performance": "Verwijs naar de kassa om om te wisselen. Niet binnenlaten voor deze voorstelling.",
       "cancelled": "Dit ticket is niet meer geldig. Verwijs naar de kassa.",
       "invalid": "Deze code is geen ticket van ons, of hij is beschadigd. Zoek de bezoeker op naam of bestelnummer.",
-      "outside_hours": "Het ticket is geldig, maar niet op dit uur. Laat de bezoeker terugkomen of verwijs naar de kassa."
+      "outside_hours": "Het ticket is geldig, maar niet op dit uur. Laat de bezoeker terugkomen of verwijs naar de kassa.",
+      "extra_duplicate": "Deze code werkt maar één keer. Vraag of iemand anders de extra al ophaalde.",
+      "extra_cancelled": "Deze extra is niet meer geldig. Verwijs naar de kassa.",
+      "extra_other_event": "Kies het juiste evenement om te scannen, of verwijs naar de kassa."
     },
     "firstScanAt": "Eerste scan om",
     "by": "door {name}",
@@ -839,7 +873,10 @@
       "heading": "Tickets geannuleerd",
       "body": "Bij bestelling {number} hebben we {count, plural, one {# ticket} other {# tickets}} geannuleerd. Die zijn niet meer geldig; je andere tickets blijven geldig en je kan ze gewoon gebruiken.",
       "refund": "Heb je al betaald, dan krijg je je geld terug. We nemen contact met je op over hoe en wanneer. Heb je vragen? Antwoord gewoon op deze mail.",
-      "button": "Bekijk je tickets"
+      "button": "Bekijk je tickets",
+      "extrasSubject": "Extra's van je bestelling {number} geannuleerd",
+      "extrasHeading": "Extra's geannuleerd",
+      "extras": "Bij bestelling {number} hebben we {count, plural, one {# extra} other {# extra's}} geannuleerd."
     },
     "refunded": "We hebben {amount} teruggestort. Het kan enkele dagen duren voor je het op je rekening ziet. Heb je vragen? Antwoord gewoon op deze mail.",
     "refundSoon": "We betalen {amount} aan je terug, op de manier waarop je betaald hebt. Het kan enkele dagen duren voor je het op je rekening ziet. Heb je vragen? Antwoord gewoon op deze mail.",
@@ -960,7 +997,11 @@
         "performance_seating_renew": "vernieuwde het zaalplan van voorstelling {entity}",
         "seats_block": "blokkeerde plaatsen voor voorstelling {entity}",
         "seats_unblock": "gaf plaatsen vrij voor voorstelling {entity}",
-        "name_card_update": "wijzigde de naamkaartjes van {entity}"
+        "name_card_update": "wijzigde de naamkaartjes van {entity}",
+        "ticket_limits_update": "wijzigde de gedeelde limieten van {entity}",
+        "extra_create": "voegde extra {entity} toe",
+        "extra_update": "wijzigde extra {entity}",
+        "extra_delete": "verwijderde extra {entity}"
       },
       "payment_provider": {
         "update": "wijzigde de betalingsinstellingen van {entity}"
@@ -1067,7 +1108,13 @@
       "maxTicketsPerOrder": "Hoogstens tickets per bestelling",
       "maxUses": "Hoogstens bestellingen",
       "validFrom": "Geldig vanaf",
-      "validUntil": "Geldig tot"
+      "validUntil": "Geldig tot",
+      "limits": "Gedeelde limieten",
+      "stock": "Voorraad",
+      "persons": "Aantal personen",
+      "earlyPriceCents": "Vroegboekprijs",
+      "earlyUntil": "Vroegboekprijs tot",
+      "earlyQuantity": "Vroegboekprijs voor de eerste"
     },
     "values": {
       "empty": "leeg",
@@ -1428,7 +1475,17 @@
       "reentryHint": "De scanner laat een ticket dat al binnen is opnieuw toe en toont de eerste scan. Let op: wie een kopie van het ticket heeft, komt zo ook binnen.",
       "reentryShort": "opnieuw binnen mag",
       "buyerCanRename": "Koper mag de naam zelf nog wijzigen",
-      "buyerCanRenameHint": "Op de bestelpagina, tot het ticket gescand is of de toegang begint. Medewerkers kunnen het altijd."
+      "buyerCanRenameHint": "Op de bestelpagina, tot het ticket gescand is of de toegang begint. Medewerkers kunnen het altijd.",
+      "persons": "Voor hoeveel personen?",
+      "personsHint": "Meer dan 1 maakt er een gezinsticket van: één prijs, een plaats en een QR-code per persoon. Na de eerste bestelling ligt dit vast. Min. en max. per bestelling en per voorstelling tellen gezinstickets, geen personen.",
+      "personsBadge": "{count} personen",
+      "early": "Vroegboekprijs",
+      "earlyHint": "Geldt tot de datum en/of voor de eerste tickets, wat eerst komt. Een bestelling die begint terwijl er nog minstens één ticket aan deze prijs is, krijgt hem voor alle tickets.",
+      "earlyUntil": "Tot (optioneel)",
+      "earlyQuantity": "Voor de eerste (aantal tickets, optioneel)",
+      "earlyZone": "Vroegboekprijs in zone {zone}",
+      "earlyZonesHint": "Enkel voor zones met een eigen prijs. Leeg: daar geldt geen vroegboekprijs.",
+      "earlyShort": "vroegboek {price}{until, select, none {} other { tot {until}}}{count, select, none {} other { voor de eerste {count}}}"
     },
     "publish": {
       "publish": "Publiceren",
@@ -1506,14 +1563,16 @@
       "orders": "Bestellingen",
       "checkedIn": "Binnen",
       "free": "Vrij",
-      "unlimited": "Onbeperkt"
+      "unlimited": "Onbeperkt",
+      "ofExtras": "waarvan extra's {amount}"
     },
     "tabs": {
       "label": "Onderdelen",
       "overview": "Overzicht",
       "orders": "Bestellingen",
       "settings": "Instellingen",
-      "nameCard": "Naamkaartje"
+      "nameCard": "Naamkaartje",
+      "extras": "Extra's"
     },
     "overview": {
       "dates": "Speeldata",
@@ -1531,6 +1590,55 @@
       "exportGuests": "Gastenlijst (CSV)",
       "exportNameCards": "Naamkaartjes (PDF)",
       "designNameCards": "Naamkaartje ontwerpen"
+    },
+    "limits": {
+      "title": "Gedeelde limieten",
+      "description": "Een maximum per datum voor meerdere tarieven samen, bv. hoogstens 50 kinderen en studenten. Geldt online en aan de kassa, naast het maximum van elk tarief zelf. Een gezinsticket telt voor al zijn personen.",
+      "empty": "Geen gedeelde limieten.",
+      "limit": "Limiet {n}",
+      "max": "Hoogstens per datum",
+      "types": "Voor deze tarieven samen",
+      "add": "Limiet toevoegen",
+      "remove": "Limiet {n} weghalen",
+      "save": "Limieten opslaan",
+      "saved": "Opgeslagen.",
+      "incomplete": "Vul bij elke limiet een aantal in en kies minstens twee tarieven."
+    },
+    "extras": {
+      "title": "Extra's",
+      "description": "Wat kopers bij hun tickets kunnen bestellen, bv. een drankbon of parking. Elke gekochte extra krijgt een eigen QR-code, die de scanner één keer aanvaardt.",
+      "empty": "Nog geen extra's.",
+      "add": "Extra toevoegen",
+      "createTitle": "Extra toevoegen",
+      "editTitle": "Extra bewerken",
+      "name": "Naam",
+      "nameIn": "Naam ({language})",
+      "optional": "optioneel",
+      "namePlaceholder": "Drankbon",
+      "descriptionIn": "Uitleg ({language}, optioneel)",
+      "price": "Prijs",
+      "priceInvalid": "Vul een bedrag in, bv. 2,50 (0 voor gratis).",
+      "stock": "Voorraad (leeg: onbeperkt)",
+      "maxPerOrder": "Max. per bestelling (optioneel)",
+      "active": "Te koop",
+      "activeHint": "Zet je dit uit, dan stopt de verkoop. Wat al gekocht is, blijft geldig.",
+      "inactive": "Niet te koop",
+      "sold": "Verkocht",
+      "soldOf": "{sold} van {stock}",
+      "handedOut": "Uitgegeven",
+      "revenue": "Omzet",
+      "actions": "Acties",
+      "edit": "Bewerken",
+      "delete": "Verwijderen",
+      "save": "Opslaan",
+      "deleteTitle": "{name} verwijderen?",
+      "deleteDescription": "Dit kan enkel zolang niemand ze besteld heeft.",
+      "buyers": "Wie kocht wat?",
+      "noBuyers": "Nog niets verkocht.",
+      "buyer": "Koper",
+      "order": "Bestelling",
+      "extra": "Extra",
+      "quantity": "Aantal"
     }
   },
   "seatMap": {
@@ -2067,7 +2175,16 @@
     "discount_not_found": "Deze korting bestaat niet meer. Herlaad de pagina.",
     "discount_code_taken": "Een andere korting heeft deze code al.",
     "discount_target_not_found": "Een evenement, abonnement of tickettype waar de korting voor geldt, bestaat niet meer. Herlaad de pagina.",
-    "discount_code_rejected": "Deze kortingscode geldt niet (meer) voor je bestelling. Controleer het totaal en probeer opnieuw."
+    "discount_code_rejected": "Deze kortingscode geldt niet (meer) voor je bestelling. Controleer het totaal en probeer opnieuw.",
+    "early_price_invalid": "Een vroegboekprijs heeft een einde nodig (een datum of een aantal) en is lager dan de gewone prijs. Per zone kan hij enkel waar de zone een eigen prijs heeft.",
+    "persons_invalid": "Kies 1 tot 20 personen. Een pas is altijd voor één persoon.",
+    "ticket_type_persons_sold": "Dit tarief is al besteld. Voor hoeveel personen het is, kun je niet meer wijzigen.",
+    "ticket_limit_types_invalid": "Kies voor een gedeelde limiet minstens twee verschillende tarieven van dit evenement.",
+    "extra_not_found": "Deze extra bestaat niet meer. Herlaad de pagina.",
+    "extra_has_orders": "Deze extra is al besteld en kan niet weg. Zet ze uit om de verkoop te stoppen.",
+    "extra_not_available": "Van een gekozen extra zijn er niet genoeg meer (nog {value}). Pas het aantal aan.",
+    "family_ticket_incomplete": "Een gezinsticket geldt voor {value} personen. Kies het voor precies zoveel plaatsen.",
+    "family_ticket_whole": "Een gezinsticket kun je enkel als geheel annuleren."
   },
   "ticketPdf": {
     "document": "Tickets bestelling {number}",
@@ -2078,7 +2195,9 @@
     "hint": "Toon deze QR-code aan de ingang. Deel hem met niemand: wie hem eerst toont, gaat binnen.",
     "order": "Bestelling {number}",
     "holder": "Op naam van {name}",
-    "page": "Ticket {n} van {total}"
+    "page": "Ticket {n} van {total}",
+    "extras": "Extra's",
+    "extrasHint": "Toon deze codes om je extra's op te halen. Elke code werkt één keer."
   },
   "orders": {
     "metaTitle": "Bestellingen",
@@ -2203,9 +2322,9 @@
       "cancelOrder": "Annuleren",
       "cancelTitle": "Annuleren bij bestelling {number}",
       "cancelBody": "De bestelling wordt geannuleerd, de plaatsen komen weer vrij en de koper krijgt een mail.",
-      "cancelBodyTickets": "De gekozen tickets worden ongeldig, hun plaatsen komen weer vrij en de koper krijgt een mail. Kies je alle tickets, dan wordt de hele bestelling geannuleerd.",
-      "cancelWhich": "Welke tickets?",
-      "cancelNoTickets": "Kies minstens één ticket.",
+      "cancelBodyTickets": "Wat je kiest, wordt ongeldig. De plaatsen komen weer vrij en de koper krijgt een mail. Kies je alles, dan wordt de hele bestelling geannuleerd.",
+      "cancelWhich": "Wat annuleren?",
+      "cancelNoTickets": "Kies minstens één ticket of extra.",
       "cancelRefundLegend": "Geld terug?",
       "cancelRefundModes": {
         "provider": "Meteen terugbetalen via de betaalprovider",
@@ -2251,7 +2370,10 @@
       "renameTitle": "Naam op het ticket wijzigen",
       "renameBody": "De QR-code blijft dezelfde. De koper krijgt geen mail; de bestelpagina en de PDF tonen meteen de nieuwe naam.",
       "ticketName": "Naam",
-      "discount": "Korting: {name}"
+      "discount": "Korting: {name}",
+      "extras": "Extra's",
+      "handedOut": "Uitgegeven op {time}",
+      "persons": "{count} personen"
     }
   },
   "failedMails": {
@@ -2302,7 +2424,10 @@
     "ticketNames": "Namen op de tickets",
     "ticketNamesHint": "Niet verplicht. Laat je een naam leeg, dan geldt de naam van de koper.",
     "ticketNameOf": "Naam voor {ticket}",
-    "codeApplied": "De kortingscode is nagekeken. Controleer het totaal en verkoop opnieuw."
+    "codeApplied": "De kortingscode is nagekeken. Controleer het totaal en verkoop opnieuw.",
+    "extras": "Extra's",
+    "extraLeft": "nog {count}",
+    "persons": "{count} personen"
   },
   "hall": {
     "pickHint": "Klik op een stoel om te zien wie er zit.",

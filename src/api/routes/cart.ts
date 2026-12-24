@@ -40,7 +40,8 @@ const CartPlaceSchema = z
     ticketTypeId: z.uuid(),
     ticketTypeName: LocalizedTextSchema,
     passDates: PassDatesSchema,
-    quantity: z.number().int().positive(),
+    quantity: z.number().int().positive().openapi({ description: "Tickets; a family ticket is one." }),
+    persons: z.number().int().openapi({ description: "How many people (and places) one ticket is for." }),
     unitPriceCents: z.number().int(),
   })
   .openapi("CartPlace");
@@ -94,6 +95,7 @@ const view = (cart: Cart) => ({
     ticketTypeName: p.ticketTypeName,
     passDates: p.passDates && p.passDates.map((d) => ({ ...d, startsAt: iso(d.startsAt) })),
     quantity: p.quantity,
+    persons: p.persons,
     unitPriceCents: p.unitPriceCents,
   })),
   seats: cart.seats.map(seatView),
@@ -125,12 +127,10 @@ const PlacesBody = z
   .object({
     ...performanceAddress,
     ticketTypeId: z.uuid(),
-    quantity: z
-      .number()
-      .int()
-      .min(0)
-      .max(MAX_SEATS_PER_REQUEST)
-      .openapi({ description: "How many the basket should hold of this ticket type; 0 removes them." }),
+    quantity: z.number().int().min(0).max(MAX_SEATS_PER_REQUEST).openapi({
+      description:
+        "How many tickets of this type the basket should hold; 0 removes them. A family ticket is one, and holds a place for each of its people.",
+    }),
   })
   .openapi("CartPlaces");
 

@@ -36,6 +36,7 @@ import { performanceSeatsRoutes } from "./routes/performance-seats";
 import { ticketTypesRoutes } from "./routes/ticket-types";
 import { filesRoutes, mailRoutes, settingsRoutes } from "./routes/settings";
 import { exportRoutes } from "./routes/exports";
+import { extrasRoutes } from "./routes/extras";
 import { nameCardRoutes } from "./routes/name-cards";
 import { roleRoutes } from "./routes/roles";
 import { healthRoutes, setupRoutes } from "./routes/setup";
@@ -216,6 +217,7 @@ export function createApi(options: { docs?: () => ApiDocsMode } = {}) {
   api.route("/", eventsRoutes);
   api.route("/", nameCardRoutes);
   api.route("/", ticketTypesRoutes);
+  api.route("/", extrasRoutes);
   api.route("/", performanceSeatsRoutes);
   api.route("/", cartRoutes);
   api.route("/", checkoutRoutes);

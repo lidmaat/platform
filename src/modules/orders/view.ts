@@ -20,6 +20,7 @@ import {
 } from "@/db/schema";
 import { type PaymentStatus } from "@/core/payments";
 import { discountsOfOrder } from "./discounts";
+import { extrasOfOrder } from "./extras";
 import { ticketQr } from "./ticket-code";
 import { fullName, seatColumns, type SeatLabel, seatOf } from "./shared";
 import { getRegional } from "@/modules/organization";
@@ -37,7 +38,9 @@ type OrderLineView = {
   /** Set: this seat is for a whole subscription, which `eventTitle` then names. */
   subscriptionSlug: string | null;
   ticketTypeName: LocalizedText;
+  /** Tickets: a family ticket without seats is one, for `persons` people. */
   quantity: number;
+  persons: number;
   seat: SeatLabel;
   /** Before discounts. */
   priceCents: number;
@@ -62,6 +65,9 @@ export type OrderTicketView = {
   seat: SeatLabel;
 } & EntryTimes;
 
+/** One bought extra, with the code it is handed out with. */
+export type OrderExtraView = { code: string; qr: string; name: LocalizedText; valid: boolean; handedOutAt: Date | null };
+
 /** The latest attempt to pay: what the page says about paying. */
 type OrderPaymentView = { status: PaymentStatus; checkoutUrl: string | null; qrPayload: string | null; expiresAt: Date | null };
 
@@ -80,6 +86,8 @@ export type OrderView = {
   payment: OrderPaymentView | null;
   /** Made when the order is confirmed; empty before. */
   tickets: OrderTicketView[];
+  /** What was bought next to the tickets; `items` are made with the tickets. */
+  extras: { name: LocalizedText; quantity: number; priceCents: number; items: OrderExtraView[] }[];
 };
 
 /** The order with this secret, or null. A basket (not ordered yet) is no order. */
@@ -98,7 +106,8 @@ export async function findOrder(token: string, now = new Date()): Promise<OrderV
       startsAt: performance.startsAt,
       ticketTypeId: orderLine.ticketTypeId,
       ticketTypeName: ticketType.name,
-      quantity: orderLine.quantity,
+      quantity: sql<number>`case when ${orderLine.seatId} is null then ${orderLine.quantity} / ${ticketType.persons} else 1 end`,
+      persons: ticketType.persons,
       seatKey: seat.seatKey,
       ...seatColumns,
       priceCents: sql<number>`${orderLine.totalCents} + ${orderLine.discountCents}`,
@@ -173,6 +182,7 @@ export async function findOrder(token: string, now = new Date()): Promise<OrderV
       subscriptionSlug: l!.subscriptionSlug,
       ticketTypeName: l!.ticketTypeName,
       quantity: l!.quantity,
+      persons: l!.persons,
       seat: seatOf(l!),
       priceCents: others.reduce((sum, o) => sum + o.priceCents, l!.priceCents),
     })),
@@ -196,6 +206,18 @@ export async function findOrder(token: string, now = new Date()): Promise<OrderV
       entryFrom: t.entryFrom,
       entryUntil: t.entryUntil,
       seat: seatOf(t),
+    })),
+    extras: (await extrasOfOrder(db(), row.id)).map((e) => ({
+      name: e.name,
+      quantity: e.quantity,
+      priceCents: e.totalCents,
+      items: e.items.map((i) => ({
+        code: i.code,
+        qr: ticketQr(i.code),
+        name: e.name,
+        valid: i.status === "valid",
+        handedOutAt: i.handedOutAt,
+      })),
     })),
   };
 }

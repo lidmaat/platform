@@ -24,6 +24,7 @@ import {
   IdParams,
   LocalizedTextSchema,
   RequiredLocalizedTextSchema,
+  ticketTypeJson,
   TicketTypeSchema,
   actorOf,
   defineRoute,
@@ -192,7 +193,12 @@ const performanceJson = (p: Performance) => ({
   endsAt: iso(p.endsAt),
   doorsOpenAt: iso(p.doorsOpenAt),
 });
-const eventJson = (e: EventDetail) => ({ ...e, publishedAt: iso(e.publishedAt), performances: e.performances.map(performanceJson) });
+const eventJson = (e: EventDetail) => ({
+  ...e,
+  publishedAt: iso(e.publishedAt),
+  performances: e.performances.map(performanceJson),
+  ticketTypes: e.ticketTypes.map(ticketTypeJson),
+});
 const date = (v: string | null | undefined) => (v === undefined ? undefined : v === null ? null : new Date(v));
 
 /** What creating or changing an event or a performance can refuse with. */

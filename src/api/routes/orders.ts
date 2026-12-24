@@ -33,7 +33,7 @@ import { KEY } from "@/seating/layout";
 import { actorOf, AttendeeNameSchema, defineRoute, IdParams, iso, LocaleSchema, orNull, safeText, TypedCodeSchema } from "../kit";
 import { limitPerStaff, type StaffEnv } from "../middleware";
 import { PLACED_STATUSES } from "@/core/orders";
-import { OrderRowSchema, OrderDetailSchema, OrderPriceSchema, priceView } from "./order-schemas";
+import { ExtraChoicesSchema, OrderRowSchema, OrderDetailSchema, OrderPriceSchema, priceView } from "./order-schemas";
 
 // Orders for the staff (design doc 05 §5): finding, reading, cancelling, recording refunds, a note and sending the tickets again.
 // Reading needs orders.view; cancelling, refunds and settling late payments orders.refund (money is involved);
@@ -98,17 +98,27 @@ const cancelRoute = defineRoute({
   summary: "Cancel an order or some of its tickets",
   description:
     "For an order that is confirmed or waits for payment: its tickets stop being valid, its seats are free again and the buyer gets a mail. " +
-    "With `ticketIds` (a confirmed order) only those tickets; the order stays confirmed while it has valid tickets. " +
+    "With `ticketIds` and/or `extraItemIds` (a confirmed order) only those; the order stays confirmed while something of it is valid. A family ticket goes as a whole. " +
     "With `refund`, money paid back is recorded with it; with `refund.viaProvider` Lidmaat asks the payment provider to pay it back once the cancelling is done " +
     "(what the provider cannot pay back stays due on the order, see POST /orders/{id}/refunds).",
   params: IdParams,
-  body: z.object({
-    ticketIds: z.array(z.uuid()).min(1).max(500).optional(),
-    refund: CancelRefundBody.optional(),
-  }),
+  body: z
+    .object({
+      ticketIds: z.array(z.uuid()).max(500).optional(),
+      extraItemIds: z.array(z.uuid()).max(500).optional(),
+      refund: CancelRefundBody.optional(),
+    })
+    .refine((b) => (!b.ticketIds && !b.extraItemIds) || !!b.ticketIds?.length || !!b.extraItemIds?.length, "Nothing is chosen"),
   bodyOptional: true,
   ok: [204, "Cancelled"],
-  errors: ["invalid_request", "order_not_found", "order_not_cancellable", "ticket_not_cancellable", "refund_too_high"],
+  errors: [
+    "invalid_request",
+    "order_not_found",
+    "order_not_cancellable",
+    "ticket_not_cancellable",
+    "family_ticket_whole",
+    "refund_too_high",
+  ],
 });
 
 const PerformanceIdParams = IdParams;
@@ -233,11 +243,19 @@ const boxOfficePriceRoute = defineRoute({
         .array(z.object({ ticketTypeId: z.uuid(), quantity: z.number().int().min(0).max(MAX_BOX_OFFICE_TICKETS) }))
         .max(20)
         .default([]),
+      extras: ExtraChoicesSchema,
       discountCode: TypedCodeSchema.default(null),
     })
     .refine((b) => !b.performanceId !== !b.subscriptionId, "Give `performanceId` or `subscriptionId`"),
   ok: [200, "The price", OrderPriceSchema],
-  errors: ["invalid_request", "performance_not_found", "subscription_not_on_sale", "ticket_type_not_available"],
+  errors: [
+    "invalid_request",
+    "performance_not_found",
+    "subscription_not_on_sale",
+    "ticket_type_not_available",
+    "family_ticket_incomplete",
+    "extra_not_available",
+  ],
 });
 
 const SoldSchema = z.object({
@@ -268,12 +286,14 @@ const sellRoute = defineRoute({
           ticketTypeId: z.uuid(),
           quantity: z.number().int().min(0).max(MAX_BOX_OFFICE_TICKETS),
           attendeeNames: z.array(AttendeeNameSchema).max(MAX_BOX_OFFICE_TICKETS).optional().openapi({
-            description: "A name per ticket, for ticket types that ask for it. Empty or left out: in the buyer's name.",
+            description:
+              "A name per ticket (for a family ticket one per person), for ticket types that ask for it. Empty or left out: in the buyer's name.",
           }),
         }),
       )
       .max(20)
       .default([]),
+    extras: ExtraChoicesSchema,
     ...boxOfficeBuyer,
     allowSingles: z.boolean().default(false),
   }),
@@ -290,6 +310,8 @@ const sellRoute = defineRoute({
     "places_not_available",
     "ticket_type_not_available",
     "ticket_type_limit",
+    "family_ticket_incomplete",
+    "extra_not_available",
     "price_changed",
     "discount_code_rejected",
     "payments_unavailable",
@@ -489,6 +511,7 @@ export const ordersRoutes = new OpenAPIHono<StaffEnv>()
           passDates: l.passDates && l.passDates.map((d) => ({ ...d, startsAt: iso(d.startsAt) })),
         })),
         tickets: found.tickets.map((t) => ({ ...t, checkedInAt: t.checkedInAt ? iso(t.checkedInAt) : null })),
+        extras: found.extras.map((e) => ({ ...e, items: e.items.map((i) => ({ ...i, handedOutAt: iso(i.handedOutAt) })) })),
         payments: found.payments.map((p) => ({
           ...p,
           createdAt: iso(p.createdAt),

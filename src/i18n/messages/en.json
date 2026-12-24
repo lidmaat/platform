@@ -153,7 +153,13 @@
       "namesHint": "This organisation asks for a name per ticket. Fill in who comes with each ticket.",
       "myName": "Use my name",
       "subscriptionBack": "Back to the subscription",
-      "codeApplied": "We checked your discount code. Check the total and confirm again."
+      "codeApplied": "We checked your discount code. Check the total and confirm again.",
+      "seatsOfFamily": "{ticket} ({count} seats together)",
+      "familyHint": "A family ticket is for several seats together. Choose it at one seat and the next ones go along.",
+      "extras": "Extras",
+      "extrasHint": "Optional. You get a code for each extra with your tickets.",
+      "extraLeft": "{count} left",
+      "extraSoldOut": "Sold out"
     },
     "order": {
       "metaTitle": "Your order",
@@ -187,7 +193,12 @@
       "ticketName": "Name on the ticket",
       "renameSave": "Save",
       "renameCancel": "Cancel",
-      "backToSubscription": "Back to the subscription"
+      "backToSubscription": "Back to the subscription",
+      "extras": "Extras",
+      "extrasHint": "Show the code to collect your extra. Each code works once.",
+      "extraQr": "QR code of {name}",
+      "extraCancelled": "Cancelled",
+      "extraHandedOut": "Already collected"
     },
     "passes": {
       "title": "Passes",
@@ -233,7 +244,13 @@
         "min_tickets": "This code counts from {count, plural, one {# ticket} other {# tickets}} it is meant for.",
         "min_dates": "This code counts when you come on at least {count, plural, one {# date} other {# different dates}}."
       }
-    }
+    },
+    "early": {
+      "until": "Early price until {date}{regular, select, none {} other {, then {regular}}}",
+      "limited": "Early price for the first tickets{regular, select, none {} other {, then {regular}}}",
+      "both": "Early price for the first tickets, until {date} at the latest{regular, select, none {} other {, then {regular}}}"
+    },
+    "persons": "{count} people"
   },
   "testPayment": {
     "title": "Test payment",
@@ -397,14 +414,20 @@
       "invalid": "Invalid ticket",
       "cancelled": "Cancelled ticket",
       "outside_hours": "Outside the entry times",
-      "reentry": "Back in"
+      "reentry": "Back in",
+      "extra_ok": "Hand out extra",
+      "extra_duplicate": "Extra already handed out",
+      "extra_cancelled": "Cancelled extra",
+      "extra_other_event": "Extra of another event"
     },
     "resultDetails": {
       "duplicate": "First scan: {when} by {by}",
       "wrong_performance": "Correct date: {date}",
       "performanceCancelled": "This performance was cancelled."
     },
-    "scanFailed": "Not scanned. {reason} Hold the ticket in front of the camera again."
+    "scanFailed": "Not scanned. {reason} Hold the ticket in front of the camera again.",
+    "extra": "extra",
+    "handedOut": "handed out"
   },
   "scanMode": {
     "verdict": {
@@ -414,7 +437,11 @@
       "cancelled": "Not in",
       "invalid": "Not in",
       "outside_hours": "Not in",
-      "reentry": "Let in"
+      "reentry": "Let in",
+      "extra_ok": "Hand out extra",
+      "extra_duplicate": "Already handed out",
+      "extra_cancelled": "Do not hand out",
+      "extra_other_event": "Do not hand out"
     },
     "reason": {
       "ok": "Right ticket · {day} {time}",
@@ -425,14 +452,21 @@
       "performanceCancelled": "This performance was cancelled",
       "invalid": "No valid ticket recognised",
       "reentry": "Coming back in · first scan {day} {time}",
-      "okOnce": "Pass for all dates · hand out the wristband, this ticket is not scanned again"
+      "okOnce": "Pass for all dates · hand out the wristband, this ticket is not scanned again",
+      "extra_ok": "This is not an entry ticket",
+      "extra_duplicate": "Handed out on {day} at {time}",
+      "extra_cancelled": "This extra was cancelled",
+      "extra_other_event": "Belongs to {event}"
     },
     "whatNow": {
       "duplicate": "Ask whether someone else showed this ticket (e.g. a screenshot).",
       "wrong_performance": "Send them to the box office to exchange it. Do not let them in for this performance.",
       "cancelled": "This ticket is no longer valid. Send them to the box office.",
       "invalid": "This code is not one of our tickets, or it is damaged. Look the visitor up by name or order number.",
-      "outside_hours": "The ticket is valid, but not at this time. Let the visitor come back or send them to the box office."
+      "outside_hours": "The ticket is valid, but not at this time. Let the visitor come back or send them to the box office.",
+      "extra_duplicate": "This code works only once. Ask whether someone else already collected the extra.",
+      "extra_cancelled": "This extra is no longer valid. Send them to the box office.",
+      "extra_other_event": "Choose the right event to scan for, or send them to the box office."
     },
     "firstScanAt": "First scanned at",
     "by": "by {name}",
@@ -839,7 +873,10 @@
       "heading": "Tickets cancelled",
       "body": "In order {number} we cancelled {count, plural, one {# ticket} other {# tickets}}. They are no longer valid; your other tickets stay valid and you can use them as usual.",
       "refund": "If you already paid, you get your money back. We will contact you about how and when. Questions? Just reply to this mail.",
-      "button": "View your tickets"
+      "button": "View your tickets",
+      "extrasSubject": "Extras of your order {number} cancelled",
+      "extrasHeading": "Extras cancelled",
+      "extras": "In order {number} we cancelled {count, plural, one {# extra} other {# extras}}."
     },
     "refunded": "We paid back {amount}. It may take a few days before you see it on your account. Questions? Just reply to this mail.",
     "refundSoon": "We are paying back {amount}, the way you paid. It may take a few days before you see it on your account. Questions? Just reply to this mail.",
@@ -960,7 +997,11 @@
         "performance_seating_renew": "renewed the seating plan of performance {entity}",
         "seats_block": "blocked seats for performance {entity}",
         "seats_unblock": "released seats for performance {entity}",
-        "name_card_update": "changed the name cards of {entity}"
+        "name_card_update": "changed the name cards of {entity}",
+        "ticket_limits_update": "changed the shared limits of {entity}",
+        "extra_create": "added extra {entity}",
+        "extra_update": "changed extra {entity}",
+        "extra_delete": "deleted extra {entity}"
       },
       "payment_provider": {
         "update": "changed the payment settings of {entity}"
@@ -1067,7 +1108,13 @@
       "maxTicketsPerOrder": "Tickets per order at most",
       "maxUses": "Orders at most",
       "validFrom": "Valid from",
-      "validUntil": "Valid until"
+      "validUntil": "Valid until",
+      "limits": "Shared limits",
+      "stock": "Stock",
+      "persons": "Number of people",
+      "earlyPriceCents": "Early price",
+      "earlyUntil": "Early price until",
+      "earlyQuantity": "Early price for the first"
     },
     "values": {
       "empty": "empty",
@@ -1428,7 +1475,17 @@
       "reentryHint": "The scanner lets a ticket that is already in through again and shows the first scan. Note: someone with a copy of the ticket gets in too.",
       "reentryShort": "may come back in",
       "buyerCanRename": "The buyer may still change the name",
-      "buyerCanRenameHint": "On the order page, until the ticket is scanned or its entry begins. Staff always can."
+      "buyerCanRenameHint": "On the order page, until the ticket is scanned or its entry begins. Staff always can.",
+      "persons": "For how many people?",
+      "personsHint": "More than 1 makes it a family ticket: one price, a place and a QR code per person. It is fixed after the first order. Min. and max. per order and per performance count family tickets, not people.",
+      "personsBadge": "{count} people",
+      "early": "Early price",
+      "earlyHint": "Counts until the date and/or for the first tickets, whichever comes first. An order made while at least one ticket at this price is left gets it for all of its tickets.",
+      "earlyUntil": "Until (optional)",
+      "earlyQuantity": "For the first (number of tickets, optional)",
+      "earlyZone": "Early price in zone {zone}",
+      "earlyZonesHint": "Only for zones with a price of their own. Empty: no early price there.",
+      "earlyShort": "early {price}{until, select, none {} other { until {until}}}{count, select, none {} other { for the first {count}}}"
     },
     "publish": {
       "publish": "Publish",
@@ -1506,14 +1563,16 @@
       "orders": "Orders",
       "checkedIn": "In",
       "free": "Free",
-      "unlimited": "Unlimited"
+      "unlimited": "Unlimited",
+      "ofExtras": "of which extras {amount}"
     },
     "tabs": {
       "label": "Sections",
       "overview": "Overview",
       "orders": "Orders",
       "settings": "Settings",
-      "nameCard": "Name card"
+      "nameCard": "Name card",
+      "extras": "Extras"
     },
     "overview": {
       "dates": "Dates",
@@ -1531,6 +1590,55 @@
       "exportGuests": "Guest list (CSV)",
       "exportNameCards": "Name cards (PDF)",
       "designNameCards": "Design the name card"
+    },
+    "limits": {
+      "title": "Shared limits",
+      "description": "A maximum per date for several ticket types together, e.g. at most 50 children and students. Holds online and at the box office, next to each ticket type's own maximum. A family ticket counts all of its people.",
+      "empty": "No shared limits.",
+      "limit": "Limit {n}",
+      "max": "At most per date",
+      "types": "For these ticket types together",
+      "add": "Add limit",
+      "remove": "Remove limit {n}",
+      "save": "Save limits",
+      "saved": "Saved.",
+      "incomplete": "Fill in a number and choose at least two ticket types for each limit."
+    },
+    "extras": {
+      "title": "Extras",
+      "description": "What buyers can order with their tickets, e.g. a drink voucher or parking. Every extra that is bought gets its own QR code, which the scanner accepts once.",
+      "empty": "No extras yet.",
+      "add": "Add extra",
+      "createTitle": "Add extra",
+      "editTitle": "Edit extra",
+      "name": "Name",
+      "nameIn": "Name ({language})",
+      "optional": "optional",
+      "namePlaceholder": "Drink voucher",
+      "descriptionIn": "Explanation ({language}, optional)",
+      "price": "Price",
+      "priceInvalid": "Enter an amount, e.g. 2.50 (0 for free).",
+      "stock": "Stock (empty: unlimited)",
+      "maxPerOrder": "Max. per order (optional)",
+      "active": "For sale",
+      "activeHint": "Switch it off to stop selling. What was bought stays valid.",
+      "inactive": "Not for sale",
+      "sold": "Sold",
+      "soldOf": "{sold} of {stock}",
+      "handedOut": "Handed out",
+      "revenue": "Revenue",
+      "actions": "Actions",
+      "edit": "Edit",
+      "delete": "Delete",
+      "save": "Save",
+      "deleteTitle": "Delete {name}?",
+      "deleteDescription": "Only possible while nobody has ordered it.",
+      "buyers": "Who bought what?",
+      "noBuyers": "Nothing sold yet.",
+      "buyer": "Buyer",
+      "order": "Order",
+      "extra": "Extra",
+      "quantity": "Number"
     }
   },
   "seatMap": {
@@ -2067,7 +2175,16 @@
     "discount_not_found": "This discount no longer exists. Reload the page.",
     "discount_code_taken": "Another discount already has this code.",
     "discount_target_not_found": "An event, subscription or ticket type the discount is for no longer exists. Reload the page.",
-    "discount_code_rejected": "This discount code does not count for your order (any more). Check the total and try again."
+    "discount_code_rejected": "This discount code does not count for your order (any more). Check the total and try again.",
+    "early_price_invalid": "An early price needs an end (a date or a number) and is lower than the regular price. Per zone it is only possible where the zone has its own price.",
+    "persons_invalid": "Choose 1 to 20 people. A pass is always for one person.",
+    "ticket_type_persons_sold": "This ticket type has been ordered. You can no longer change how many people it is for.",
+    "ticket_limit_types_invalid": "Choose at least two different ticket types of this event for a shared limit.",
+    "extra_not_found": "This extra no longer exists. Reload the page.",
+    "extra_has_orders": "This extra has been ordered and cannot be deleted. Switch it off to stop selling it.",
+    "extra_not_available": "There are not enough left of an extra you chose ({value} left). Change the number.",
+    "family_ticket_incomplete": "A family ticket is for {value} people. Choose it for exactly that many seats.",
+    "family_ticket_whole": "A family ticket can only be cancelled as a whole."
   },
   "ticketPdf": {
     "document": "Tickets for order {number}",
@@ -2078,7 +2195,9 @@
     "hint": "Show this QR code at the entrance. Do not share it: whoever shows it first gets in.",
     "order": "Order {number}",
     "holder": "In the name of {name}",
-    "page": "Ticket {n} of {total}"
+    "page": "Ticket {n} of {total}",
+    "extras": "Extras",
+    "extrasHint": "Show these codes to collect your extras. Each code works once."
   },
   "orders": {
     "metaTitle": "Orders",
@@ -2203,9 +2322,9 @@
       "cancelOrder": "Cancel",
       "cancelTitle": "Cancel in order {number}",
       "cancelBody": "The order is cancelled, the seats are free again and the buyer gets a mail.",
-      "cancelBodyTickets": "The chosen tickets stop being valid, their seats are free again and the buyer gets a mail. Choose all tickets to cancel the whole order.",
-      "cancelWhich": "Which tickets?",
-      "cancelNoTickets": "Choose at least one ticket.",
+      "cancelBodyTickets": "What you choose stops being valid. The seats are free again and the buyer gets a mail. Choose everything to cancel the whole order.",
+      "cancelWhich": "What to cancel?",
+      "cancelNoTickets": "Choose at least one ticket or extra.",
       "cancelRefundLegend": "Money back?",
       "cancelRefundModes": {
         "provider": "Pay back now through the payment provider",
@@ -2251,7 +2370,10 @@
       "renameTitle": "Change the name on the ticket",
       "renameBody": "The QR code stays the same. The buyer gets no mail; the order page and the PDF show the new name at once.",
       "ticketName": "Name",
-      "discount": "Discount: {name}"
+      "discount": "Discount: {name}",
+      "extras": "Extras",
+      "handedOut": "Handed out on {time}",
+      "persons": "{count} people"
     }
   },
   "failedMails": {
@@ -2302,7 +2424,10 @@
     "ticketNames": "Names on the tickets",
     "ticketNamesHint": "Not required. A name left empty means the ticket is in the buyer's name.",
     "ticketNameOf": "Name for {ticket}",
-    "codeApplied": "The discount code was checked. Check the total and sell again."
+    "codeApplied": "The discount code was checked. Check the total and sell again.",
+    "extras": "Extras",
+    "extraLeft": "{count} left",
+    "persons": "{count} people"
   },
   "hall": {
     "pickHint": "Click a seat to see who sits there.",

@@ -5,6 +5,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
+import { type ChosenExtras, extraChoices, ExtraFields, extrasCents } from "@/components/common/extra-fields";
 import { DiscountCodeField, DiscountLines, useOrderPrice } from "@/components/common/order-price";
 import { SeatMap } from "@/components/seating/seat-map";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -14,12 +15,13 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { ROUTES } from "@/core/constants";
 import { type Problem } from "@/core/errors";
-import { priceInZone, type SeatStatus } from "@/core/events";
+import { chooseSeatType, familySeats, priceInZone, type SeatStatus } from "@/core/events";
 import { type Locale } from "@/core/locale";
 import { CURRENCY } from "@/core/money";
 import { MAX_ATTENDEE_NAME_LENGTH } from "@/core/orders";
 import { apiRequest } from "@/lib/api-client";
 import { useProblemText } from "@/lib/forms";
+import type { ExtraForSale } from "@/modules/events";
 import { type Layout, listSeats } from "@/seating/layout";
 
 // The box office's sale form (design doc 05 §7). The server decides again: a seat someone else took in the meantime
@@ -32,6 +34,8 @@ type SaleType = {
   requiresAttendeeName: boolean;
   priceCents: number | null;
   zonePrices: Record<string, number | null>;
+  /** A family ticket: for this many people. */
+  persons: number;
 };
 type Sold = { id: string; number: string; status: "pending_payment" | "confirmed"; totalCents: number; orderPage: string };
 
@@ -47,6 +51,7 @@ export function BoxOfficeSale({
   seats,
   placesLeft,
   types,
+  extras = [],
   locales,
   locale,
   fallback,
@@ -58,6 +63,7 @@ export function BoxOfficeSale({
   seats: { layout: Layout; planName: string; states: Record<string, SeatStatus> } | null;
   placesLeft: number | null;
   types: SaleType[];
+  extras?: ExtraForSale[];
   locales: readonly Locale[];
   locale: Locale;
   fallback: Locale;
@@ -72,6 +78,7 @@ export function BoxOfficeSale({
   const seatInfo = useMemo(() => new Map(seats ? listSeats(seats.layout).map((s) => [s.key, s]) : []), [seats]);
   const [picked, setPicked] = useState<Map<string, string>>(new Map());
   const [places, setPlaces] = useState<Record<string, number>>({});
+  const [chosenExtras, setChosenExtras] = useState<ChosenExtras>({});
   const [payment, setPayment] = useState<"cash" | "online">("cash");
   const [email, setEmail] = useState("");
   const [pending, setPending] = useState(false);
@@ -92,13 +99,42 @@ export function BoxOfficeSale({
     if (!s) return key;
     return s.groupKind === "table" ? tMap("tableSeat", { seat: s.label }) : tMap("rowSeat", { row: s.groupLabel, seat: s.label });
   };
+  const zoneOf = (key: string) => seatInfo.get(key)?.zone ?? null;
+  const personsOf = (typeId: string) => types.find((x) => x.id === typeId)?.persons ?? 1;
+  const picks = [...picked];
+  /** The ticket type of every picked seat when seat `i` gets this one: a family ticket takes other seats along. Null: not possible. */
+  const choose = (i: number, typeId: string, now = picks) =>
+    chooseSeatType(
+      now.map(([, ticketTypeId]) => ({ performanceId: "", ticketTypeId })),
+      i,
+      typeId,
+      types.map((ty) => ty.id),
+      personsOf,
+      (n, id) => {
+        const price = priceInZone(
+          types.find((ty) => ty.id === id)!,
+          zoneOf(now[n]![0]),
+        );
+        return price === "unavailable" ? null : (price ?? 0);
+      },
+    );
+  const bought = extraChoices(chosenExtras);
   const fullPrice =
-    [...picked].reduce((sum, [key, typeId]) => sum + priceOf(typeId, seatInfo.get(key)?.zone ?? null), 0) +
+    familySeats(
+      picks.map(([key, typeId]) => ({
+        performanceId: "",
+        ticketTypeId: typeId,
+        persons: personsOf(typeId),
+        price: priceOf(typeId, zoneOf(key)),
+      })),
+    ).units.reduce((sum, u) => sum + u.unit, 0) +
+    extrasCents(extras, chosenExtras) +
     Object.entries(places).reduce((sum, [typeId, n]) => sum + priceOf(typeId, null) * n, 0);
-  const count = picked.size + Object.values(places).reduce((sum, n) => sum + n, 0);
+  const count = picked.size + Object.entries(places).reduce((sum, [typeId, n]) => sum + n * personsOf(typeId), 0);
   const chosen = {
     seats: [...picked].map(([seatKey, ticketTypeId]) => ({ seatKey, ticketTypeId })),
     places: Object.entries(places).map(([ticketTypeId, quantity]) => ({ ticketTypeId, quantity })),
+    ...(subscriptionId ? {} : { extras: bought }),
   };
   const discount = useOrderPrice(count > 0 ? { performanceId, subscriptionId, ...chosen } : null, null, (body) =>
     apiRequest("POST", "/box-office/price", { body }),
@@ -114,7 +150,7 @@ export function BoxOfficeSale({
       field: `name-${typeId}`,
       typeId,
       label: types.find((ty) => ty.id === typeId)?.label ?? "",
-      count: n,
+      count: n * personsOf(typeId),
     })),
   ].filter((f) => f.count > 0 && types.find((ty) => ty.id === f.typeId)?.requiresAttendeeName);
 
@@ -123,11 +159,24 @@ export function BoxOfficeSale({
     setSingles(false);
     setPicked((now) => {
       const next = new Map(now);
-      if (next.has(key)) next.delete(key);
-      else {
+      if (next.has(key)) {
+        // Out of a family ticket: its other seats go back to a ticket type of their own.
+        const seatsNow = [...now];
+        const single = typesFor(zoneOf(key)).find((ty) => ty.persons === 1);
+        const without =
+          personsOf(now.get(key)!) > 1 &&
+          single &&
+          choose(
+            seatsNow.findIndex(([k]) => k === key),
+            single.id,
+            seatsNow,
+          );
+        if (without) seatsNow.forEach(([k], n) => next.set(k, without[n]!));
+        next.delete(key);
+      } else {
         // Start from a ticket type everyone can buy, the box office's own ones after that.
         const options = typesFor(seatInfo.get(key)?.zone ?? null);
-        const first = options.find((ty) => !ty.boxOfficeOnly) ?? options[0];
+        const first = options.find((ty) => !ty.boxOfficeOnly && ty.persons === 1) ?? options.find((ty) => ty.persons === 1) ?? options[0];
         if (first) next.set(key, first.id);
       }
       return next;
@@ -161,6 +210,7 @@ export function BoxOfficeSale({
           quantity,
           attendeeNames: form.getAll(`name-${ticketTypeId}`).map((n) => String(n).trim()),
         })),
+      extras: bought,
       allowSingles,
     });
     const result = subscriptionId
@@ -172,6 +222,8 @@ export function BoxOfficeSale({
       if (problem.code === "single_seat") setSingles(true);
       else setError(problemText(problem));
       if (problem.code === "price_changed" || problem.code === "discount_code_rejected") discount.refresh();
+      // An early price that ended, or an extra that sold out: the page has the new ones.
+      if (problem.code === "price_changed" || problem.code === "extra_not_available") router.refresh();
       // Someone else was faster: show the plan as it is now, without the seats that went (the map no longer lets go of them).
       if (problem.code === "seat_taken") {
         const gone = new Set(problem.errors?.map((e) => e.path));
@@ -189,6 +241,7 @@ export function BoxOfficeSale({
     setSold(null);
     setPicked(new Map());
     setPlaces({});
+    setChosenExtras({});
     setPayment("cash");
     setEmail("");
     discount.clear();
@@ -274,7 +327,7 @@ export function BoxOfficeSale({
           <section className="space-y-2">
             <h2 className="text-sm font-medium">{picked.size ? t("pickedSeats", { count: picked.size }) : t("pickHint")}</h2>
             <ul className="space-y-2">
-              {[...picked].map(([key, typeId]) => {
+              {picks.map(([key, typeId], i) => {
                 const zone = seatInfo.get(key)?.zone ?? null;
                 return (
                   <li key={key} className="flex items-center gap-2 text-sm">
@@ -282,10 +335,13 @@ export function BoxOfficeSale({
                     <NativeSelect
                       aria-label={t("typeOf", { seat: seatName(key) })}
                       value={typeId}
-                      onChange={(e) => setPicked((now) => new Map(now).set(key, e.target.value))}
+                      onChange={(e) => {
+                        const next = choose(i, e.target.value);
+                        if (next) setPicked(new Map(picks.map(([k], n) => [k, next[n]!])));
+                      }}
                     >
                       {typesFor(zone).map((ty) => (
-                        <option key={ty.id} value={ty.id}>
+                        <option key={ty.id} value={ty.id} disabled={ty.persons > 1 && ty.id !== typeId && !choose(i, ty.id)}>
                           {ty.label} · {euros(priceOf(ty.id, zone))}
                         </option>
                       ))}
@@ -294,6 +350,19 @@ export function BoxOfficeSale({
                 );
               })}
             </ul>
+          </section>
+        )}
+
+        {extras.length > 0 && (
+          <section className="space-y-2">
+            <h2 className="text-sm font-medium">{t("extras")}</h2>
+            <ExtraFields
+              extras={extras}
+              chosen={chosenExtras}
+              onChange={setChosenExtras}
+              fallback={fallback}
+              texts={{ left: (n) => t("extraLeft", { count: n }), soldOut: t("extraLeft", { count: 0 }), free: euros(0) }}
+            />
           </section>
         )}
 

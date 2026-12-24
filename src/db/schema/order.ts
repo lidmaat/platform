@@ -6,6 +6,7 @@ import type { Locale } from "@/core/locale";
 import { user } from "./auth";
 import { id, timestamps } from "./columns";
 import { performance } from "./event";
+import { extra } from "./extra";
 import { seat } from "./seating-plan";
 import { subscription } from "./subscription";
 import { ticketType } from "./ticket-type";
@@ -78,9 +79,15 @@ export const orderLine = pgTable(
     ticketTypeId: uuid("ticket_type_id").references(() => ticketType.id),
     // Numbered seats: one seat, one line.
     seatId: uuid("seat_id").references(() => seat.id),
+    // An extra (kind `product`): no performance, it is for the order's event.
+    extraId: uuid("extra_id").references(() => extra.id),
     description: jsonb("description").$type<LocalizedText>().notNull().default({}),
+    // How many people it lets in (or how many extras). Places of a family ticket: all of its people, and the unit price is
+    // for the whole family.
     quantity: integer("quantity").notNull().default(1),
     unitPriceCents: integer("unit_price_cents").notNull(),
+    // Numbered seats of one family ticket have the same one; each line has its share of the price.
+    familyId: uuid("family_id"),
     discountCents: integer("discount_cents").notNull().default(0),
     vatRate: numeric("vat_rate", { precision: 5, scale: 2 }),
     totalCents: integer("total_cents").notNull(),
@@ -95,8 +102,10 @@ export const orderLine = pgTable(
     index("order_line_performance_seat_idx").on(t.performanceId, t.seatId),
     // The places of a pass are found by its ticket type.
     index("order_line_ticket_type_idx").on(t.ticketTypeId),
+    index("order_line_extra_idx").on(t.extraId),
     check("order_line_quantity", sql`${t.quantity} > 0 and (${t.seatId} is null or ${t.quantity} = 1)`),
     check("order_line_amounts", sql`${t.unitPriceCents} >= 0 and ${t.discountCents} >= 0 and ${t.totalCents} >= 0`),
+    check("order_line_extra", sql`(${t.kind} = 'product') = (${t.extraId} is not null)`),
     check("order_line_ticket_needs_performance", sql`${t.kind} <> 'ticket' or ${t.performanceId} is not null`),
   ],
 );
@@ -153,6 +162,8 @@ export const ticket = pgTable(
       .references(() => ticketType.id),
     seatId: uuid("seat_id").references(() => seat.id),
     attendeeName: text("attendee_name"),
+    // The tickets of one family ticket have the same one: they are only cancelled together.
+    familyId: uuid("family_id"),
     status: ticketStatus("status").notNull().default("valid"),
     // Unguessable; the signed code for the QR comes with the PDF (design doc 02 §2.12).
     code: text("code").notNull(),
@@ -169,6 +180,23 @@ export const ticket = pgTable(
       .on(t.performanceId, t.seatId)
       .where(sql`${t.seatId} is not null and ${t.status} = 'valid'`),
   ],
+);
+
+// One bought extra, with its own code to hand it out with. Made when the order is confirmed, like a ticket.
+export const extraItem = pgTable(
+  "extra_item",
+  {
+    id: id(),
+    orderLineId: uuid("order_line_id")
+      .notNull()
+      .references(() => orderLine.id),
+    status: ticketStatus("status").notNull().default("valid"),
+    code: text("code").notNull().unique(),
+    handedOutAt: timestamp("handed_out_at", { withTimezone: true }),
+    handedOutByUserId: uuid("handed_out_by_user_id").references(() => user.id, { onDelete: "set null" }),
+    ...timestamps,
+  },
+  (t) => [index("extra_item_order_line_idx").on(t.orderLineId)],
 );
 
 export const checkInResult = pgEnum("check_in_result", CHECK_IN_RESULTS);

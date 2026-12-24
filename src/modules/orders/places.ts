@@ -7,9 +7,10 @@ import { order, orderLine, performance } from "@/db/schema";
 import { announcePlaces } from "@/modules/events/live-seats";
 import { PERFORMANCE_LOCK } from "@/modules/events/locks";
 import { placesTaken } from "@/modules/events/places";
-import { ticketTypesForSale } from "@/modules/events/ticket-types";
+import { atCurrentPrice, ticketTypesForSale } from "@/modules/events/ticket-types";
 import { getRegional } from "@/modules/organization";
-import { sellablePerformance, ticketsOfTypeAtPerformance } from "./holds";
+import { sellablePerformance } from "./holds";
+import { overLimit } from "./limits";
 import { openCart, recalculate, restartIfEmpty, refuseOtherEvent, startCart, ticketsInCart, toCart, type Cart } from "./cart";
 
 // Places without a seat (free seating, design doc 05 §3): the buyer says how many of a ticket type they
@@ -22,9 +23,15 @@ export type PlacesInput = {
   token: string | null;
   performanceId: string;
   ticketTypeId: string;
-  /** How many of this ticket type the basket should hold for this performance (0 removes them). */
+  /** How many tickets of this type the basket should hold for this performance (0 removes them). A family ticket is one. */
   quantity: number;
 };
+
+/** Those that still take places: not over, not cancelled. */
+export const openDates = <T extends Pick<typeof performance.$inferSelect, "status" | "startsAt" | "endsAt">>(
+  performances: readonly T[],
+  now: Date,
+) => performances.filter((p) => p.status === "scheduled" && !isOver(p, now));
 
 /** The fewest places left on one of these (locked) performances; one that is over or cancelled does not count. */
 export async function placesLeft(
@@ -33,7 +40,7 @@ export async function placesLeft(
   now: Date,
   exceptLine?: string,
 ): Promise<number> {
-  const open = performances.filter((p) => p.status === "scheduled" && !isOver(p, now));
+  const open = openDates(performances, now);
   const taken = await placesTaken(
     tx,
     open.map((p) => p.id),
@@ -51,11 +58,16 @@ export async function setPlaces(input: PlacesInput, now = new Date()): Promise<C
   const { quantity } = input;
   return db().transaction(async (tx) => {
     const found = await sellablePerformance(tx, input.performanceId, now);
-    const type = (await ticketTypesForSale(tx, found.event.id, [input.ticketTypeId])).find(
-      (t) => t.id === input.ticketTypeId && t.visibility === "public",
+    const [type] = await atCurrentPrice(
+      tx,
+      (await ticketTypesForSale(tx, found.event.id, [input.ticketTypeId])).filter(
+        (t) => t.id === input.ticketTypeId && t.visibility === "public",
+      ),
+      now,
     );
     // Taken off this date meanwhile: a buyer can still empty their basket of it.
     if (!type || (quantity > 0 && !soldOn(type, found.performance.id))) throw new DomainError("ticket_type_not_found");
+    const places = quantity * type.persons;
     const price = priceInZone(type, null);
     if (price === "unavailable") throw new DomainError("places_not_for_sale");
 
@@ -100,40 +112,31 @@ export async function setPlaces(input: PlacesInput, now = new Date()): Promise<C
 
     if (quantity > 0) {
       if (type.maxPerOrder !== null && quantity > type.maxPerOrder) throw new DomainError("cart_full");
-      if ((await ticketsInCart(tx, cart.id, line?.id)) + quantity > ticketLimit(found.event.maxTicketsPerOrder))
+      if ((await ticketsInCart(tx, cart.id, line?.id)) + places > ticketLimit(found.event.maxTicketsPerOrder))
         throw new DomainError("cart_full");
 
       // What others hold or bought, and what this basket already has in its other lines.
       const left = await placesLeft(tx, locked, now, line?.id);
-      if (quantity > left) throw new DomainError("places_not_available", [{ path: "places", message: String(Math.max(0, left)) }]);
+      if (places > left) throw new DomainError("places_not_available", [{ path: "places", message: String(Math.max(0, left)) }]);
 
-      // The ticket type's own cap for the whole performance, over every basket and order.
-      if (type.maxPerPerformance !== null) {
-        const others = await ticketsOfTypeAtPerformance(tx, isPass ? null : found.performance.id, type.id, now, cart.id);
-        if (others + quantity > type.maxPerPerformance) {
-          throw new DomainError("places_not_available", [
-            { path: "places", message: String(Math.max(0, type.maxPerPerformance - others)) },
-          ]);
-        }
-      }
+      // The maximum of the ticket type, and of those it shares one with, over every basket and order.
+      const dates = openDates(locked, now).map((p) => p.id);
+      const over = await overLimit(tx, found.event.id, [{ type, dates, places }], now, line && eq(orderLine.id, line.id));
+      if (over) throw new DomainError("places_not_available", [{ path: "places", message: String(over.left) }]);
     }
 
     const unit = price ?? 0;
+    const values = { quantity: places, unitPriceCents: unit, totalCents: unit * quantity };
     if (quantity === 0) {
       if (line) await tx.delete(orderLine).where(eq(orderLine.id, line.id));
     } else if (line) {
-      await tx
-        .update(orderLine)
-        .set({ quantity, unitPriceCents: unit, totalCents: unit * quantity })
-        .where(eq(orderLine.id, line.id));
+      await tx.update(orderLine).set(values).where(eq(orderLine.id, line.id));
     } else {
       await tx.insert(orderLine).values({
         orderId: cart.id,
         performanceId: found.performance.id,
         ticketTypeId: type.id,
-        unitPriceCents: unit,
-        quantity,
-        totalCents: unit * quantity,
+        ...values,
       });
     }
     await recalculate(tx, cart.id);

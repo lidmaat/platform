@@ -3,6 +3,7 @@ export * from "./auth";
 export * from "./discount";
 export * from "./email";
 export * from "./event";
+export * from "./extra";
 export * from "./file";
 export * from "./organization";
 export * from "./order";

@@ -13,6 +13,7 @@ import { isPlausibleDate } from "@/core/time";
 import { PASS_SALES, PASS_SCANS, MAX_ZONE_PRICES, TICKET_PRICINGS, TICKET_VISIBILITIES } from "@/core/events";
 import { type Permission } from "@/core/security/permissions";
 import { userActor } from "@/modules/audit";
+import type { TicketType } from "@/modules/events";
 import { KEY, LayoutSchema } from "@/seating/layout";
 import { requireStaff, requireUser, sessionSecurity, type StaffEnv, type UserEnv } from "./middleware";
 import { problemResponse } from "./problem";
@@ -283,6 +284,13 @@ export const PassDatesSchema = orNull(
   description: "A pass: every date it gives entry to. Null for a ticket for one date.",
 });
 
+export const EarlyZonePricesSchema = z
+  .record(z.string().regex(KEY), z.number().int().min(1).max(MAX_PRICE_CENTS))
+  .refine((v) => Object.keys(v).length <= MAX_ZONE_PRICES, { message: `At most ${MAX_ZONE_PRICES} zones.` })
+  .openapi({ description: "The early price in zones that have a price of their own; one that is not listed keeps its price." });
+
+export const ticketTypeJson = (t: TicketType) => ({ ...t, earlyUntil: iso(t.earlyUntil) });
+
 export const TicketTypeSchema = z
   .object({
     id: z.uuid(),
@@ -310,5 +318,19 @@ export const TicketTypeSchema = z
       }),
     passSaleUntil: z.enum(PASS_SALES).openapi({ description: "A pass is sold online until this date of it starts." }),
     reentry: z.boolean().openapi({ description: "A ticket that is in already may leave and come back in (scan result `reentry`)." }),
+    persons: z.number().int().openapi({
+      description:
+        "More than 1 = a family ticket: its price is for this many people. It takes that many places (or seats) and gives a ticket each.",
+    }),
+    earlyPriceCents: z.number().int().nullable().openapi({
+      description: "The price until `earlyUntil` and for the first `earlyQuantity` tickets, whichever ends first. Null = no early price.",
+    }),
+    earlyZonePrices: EarlyZonePricesSchema,
+    earlyUntil: z.iso.datetime().nullable(),
+    earlyQuantity: z
+      .number()
+      .int()
+      .nullable()
+      .openapi({ description: "Tickets sold so far, over all dates, decide whether it still counts." }),
   })
   .openapi("TicketType");

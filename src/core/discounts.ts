@@ -37,8 +37,10 @@ export type DiscountTicket = {
   /** What it belongs to: its event or subscription, and its ticket type. */
   targetIds: readonly string[];
   performanceIds: readonly string[];
+  /** The price of one: a family ticket is one ticket with one price, for `persons` people. */
   unitCents: number;
   quantity: number;
+  persons?: number;
 };
 
 /** Why a discount does not count; `min_tickets` and `min_dates` say how many it takes. */
@@ -53,7 +55,8 @@ export function discountProblem(rule: DiscountRule, tickets: readonly DiscountTi
   if (rule.maxUses !== null && uses >= rule.maxUses) return "used_up";
   const own = tickets.filter((t) => isFor(rule, t));
   if (own.length === 0) return "other_tickets";
-  if (rule.minTickets !== null && own.reduce((sum, t) => sum + t.quantity, 0) < rule.minTickets) return `min_tickets:${rule.minTickets}`;
+  if (rule.minTickets !== null && own.reduce((sum, t) => sum + t.quantity * (t.persons ?? 1), 0) < rule.minTickets)
+    return `min_tickets:${rule.minTickets}`;
   if (rule.minDates !== null && new Set(own.flatMap((t) => t.performanceIds)).size < rule.minDates) return `min_dates:${rule.minDates}`;
   return null;
 }

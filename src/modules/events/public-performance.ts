@@ -1,5 +1,6 @@
 import { and, eq, inArray, ne } from "drizzle-orm";
 import {
+  type EarlyInfo,
   type EntryTimes,
   entryTimesOf,
   NOT_FREE_SEAT_STATUSES,
@@ -23,6 +24,7 @@ import { getRegional } from "@/modules/organization/basics";
 import { detail } from "./events";
 import { frozenLayout } from "./frozen-layout";
 import { liveStatus, standingOfPerformance } from "./places";
+import { atCurrentPrice } from "./ticket-types";
 import { findPublicPerformanceId, type PublicPerformance, toPublic, visibleEventRow } from "./public";
 
 // One performance as a buyer sees it (design doc 05 §3, step 3): its frozen seating plan with the
@@ -36,6 +38,10 @@ type PublicTicketType = {
   name: LocalizedText;
   description: LocalizedText;
   priceCents: number | null;
+  /** What the price is until when, while an early one counts. */
+  early: EarlyInfo | null;
+  /** A family ticket: for this many people. */
+  persons: number;
   /** The most of this type in one order, when it has its own limit. */
   maxPerOrder: number | null;
   /** A pass: every date it gives entry to. Null for a ticket for this date only. */
@@ -87,7 +93,8 @@ export async function findPublicPerformance(
   if (!found || (found.startsAt <= now && found.sale !== "open")) return null;
   const { timezone } = await getRegional();
 
-  const ticketTypes = full.ticketTypes.filter(
+  const current = await atCurrentPrice(db(), full.ticketTypes, now);
+  const ticketTypes = current.filter(
     (t) =>
       t.visibility === "public" &&
       soldOn(t, found.id) &&
@@ -146,6 +153,8 @@ export async function findPublicPerformance(
       name: t.name,
       description: t.description,
       priceCents: t.priceCents,
+      early: t.early,
+      persons: t.persons,
       maxPerOrder: t.maxPerOrder,
       passDates: passDatesOf(t, full.performances),
       ...entryTimesOf(t, found.id),

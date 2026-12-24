@@ -109,6 +109,12 @@ export const ERRORS = {
   price_required: [400, "A fixed price needs an amount of at least 1 cent."],
   price_not_allowed: [400, "A free ticket type has no price."],
   price_too_high: [400, "The price is too high."],
+  early_price_invalid: [400, "An early price is lower than the price, and lasts until a date, for a number of tickets, or both."],
+  persons_invalid: [400, "A ticket is for 1 to 20 persons."],
+  ticket_type_persons_sold: [409, "Tickets of this type are sold or in a basket: for how many persons one is can no longer change."],
+  ticket_limit_types_invalid: [400, "A shared limit is for at least two ticket types of the event, each one once."],
+  extra_not_found: [404, "No such extra."],
+  extra_has_orders: [409, "This extra was ordered: switch it off instead."],
   min_above_max: [400, "The minimum per order is above the maximum."],
   zone_price_invalid: [400, "A zone price is not allowed: free ticket types can only be not for sale in a zone."],
 
@@ -157,6 +163,7 @@ export const ERRORS = {
   attendee_names_required: [400, "A ticket type in this order needs a name for every ticket."],
   ticket_not_renameable: [409, "The name on this ticket cannot be changed (anymore)."],
   ticket_not_cancellable: [409, "A chosen ticket is not a valid ticket of this order (or the order has no tickets yet)."],
+  family_ticket_whole: [409, "The tickets of one family ticket are only cancelled together."],
   payment_not_found: [404, "No such payment on this order."],
   refund_too_high: [
     409,
@@ -186,6 +193,11 @@ export const ERRORS = {
     "The prices changed since the buyer saw them: the total is now different. `errors[0].path` is `totalCents`, `message` the new total in cents. Show it and let the buyer confirm again.",
   ],
   ticket_type_not_available: [409, "A chosen ticket type does not exist or is not sold for that seat; `errors[].path` is the seat key."],
+  family_ticket_incomplete: [
+    409,
+    "A family ticket is for a fixed number of seats on one date and at one price; `errors[0].path` is the ticket type, `message` the number of seats.",
+  ],
+  extra_not_available: [409, "Not that many of an extra are left (or allowed per order); `errors[0].message` says how many are."],
   ticket_type_limit: [
     409,
     "A ticket type has a minimum or maximum per order or performance; `errors[0].path` is the type, `message` is `min:N` or `max:N`.",

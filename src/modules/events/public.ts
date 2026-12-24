@@ -8,8 +8,20 @@ import { toFileView } from "@/modules/files/view";
 import { getRegional } from "@/modules/organization/basics";
 import { type Description, detail, type EventDetail, type EventRow } from "./events";
 import { placesOf, salesEnds } from "./places";
-import { ticketTypesByEvent } from "./ticket-types";
-import { type EntryTimes, entryTimesOf, type PassDate, passDatesOf, passOnSale, soldOn, soldUntil, type ZonePrices } from "@/core/events";
+import { extrasForSale, type ExtraForSale } from "./extras";
+import { atCurrentPrice, ticketTypesByEvent } from "./ticket-types";
+import {
+  type AtPriceNow,
+  type EarlyInfo,
+  type EntryTimes,
+  entryTimesOf,
+  type PassDate,
+  passDatesOf,
+  passOnSale,
+  soldOn,
+  soldUntil,
+  type ZonePrices,
+} from "@/core/events";
 
 // What buyers see of events (design doc 05 §2, §3): published events only, with their
 // performances (past ones marked `ended`) and how many places are left. Staff see everything through ./events.ts.
@@ -53,6 +65,8 @@ type PublicPass = {
   name: LocalizedText;
   description: LocalizedText;
   priceCents: number | null;
+  early: EarlyInfo | null;
+  persons: number;
   dates: PassDate[];
   /** A date on whose page it can be ordered; null when it cannot, e.g. one of its dates is sold out. */
   performanceSlug: string | null;
@@ -68,7 +82,9 @@ export type PublicEventSummary = Pick<PublicEvent, "slug" | "title" | "subtitle"
 
 const visibleStatuses = ["published", "closed"] as const;
 
-function cheapestPublic(types: EventDetail["ticketTypes"]): { fromPriceCents: number | null; hasFreeTickets: boolean } {
+type CurrentType = AtPriceNow<EventDetail["ticketTypes"][number]>;
+
+function cheapestPublic(types: CurrentType[]): { fromPriceCents: number | null; hasFreeTickets: boolean } {
   const open = types.filter((t) => t.visibility === "public");
   const prices = open.flatMap((t) =>
     t.priceCents === null ? [] : [t.priceCents, ...Object.values(t.zonePrices).filter((p) => p !== null)],
@@ -76,8 +92,8 @@ function cheapestPublic(types: EventDetail["ticketTypes"]): { fromPriceCents: nu
   return { fromPriceCents: prices.length ? Math.min(...prices) : null, hasFreeTickets: open.some((t) => t.pricing === "free") };
 }
 
-function publicPasses(full: EventDetail, performances: PublicPerformance[], now: Date): PublicPass[] {
-  return full.ticketTypes.flatMap((t) => {
+function publicPasses(full: EventDetail, types: CurrentType[], performances: PublicPerformance[], now: Date): PublicPass[] {
+  return types.flatMap((t) => {
     const dates = passDatesOf(t, full.performances);
     if (!dates || t.visibility !== "public") return [];
     const covered = full.performances.filter((p) => soldOn(t, p.id));
@@ -90,6 +106,8 @@ function publicPasses(full: EventDetail, performances: PublicPerformance[], now:
         name: t.name,
         description: t.description,
         priceCents: t.priceCents,
+        early: t.early,
+        persons: t.persons,
         dates,
         performanceSlug: soldOut ? null : (open[0]?.slug ?? null),
       },
@@ -107,7 +125,8 @@ export async function toPublic(row: EventRow, now: Date, q: Reader, full?: Event
   const ends = await salesEnds(q, shown, now);
   const upcoming = shown.filter((p) => ends.get(p.id)! > now);
   const venueIds = [...new Set(shown.flatMap((p) => (p.venueId ? [p.venueId] : [])))];
-  const [venues, places, rows] = await Promise.all([
+  const [types, venues, places, rows] = await Promise.all([
+    atCurrentPrice(q, full.ticketTypes, now),
     venueIds.length ? q.select().from(venue).where(inArray(venue.id, venueIds)) : [],
     placesOf(q, upcoming, now),
     q
@@ -147,8 +166,8 @@ export async function toPublic(row: EventRow, now: Date, q: Reader, full?: Event
     image: full.image,
     status,
     performances,
-    ...cheapestPublic(full.ticketTypes),
-    passes: onlySlug === undefined ? publicPasses(full, performances, now) : [],
+    ...cheapestPublic(types),
+    passes: onlySlug === undefined ? publicPasses(full, types, performances, now) : [],
   };
 }
 
@@ -185,6 +204,7 @@ export async function listPublicEvents(now = new Date()): Promise<PublicEventSum
     now,
   );
   const imageById = new Map(images.map((f) => [f.id, toFileView(f)]));
+  const current = new Map((await atCurrentPrice(db(), [...types.values()].flat(), now)).map((t) => [t.id, t]));
   return rows
     .flatMap((row): PublicEventSummary[] => {
       const all = performances.filter((p) => p.eventId === row.id);
@@ -208,7 +228,7 @@ export async function listPublicEvents(now = new Date()): Promise<PublicEventSum
           title: row.title,
           subtitle: row.subtitle,
           image: row.imageFileId ? (imageById.get(row.imageFileId) ?? null) : null,
-          ...cheapestPublic(types.get(row.id) ?? []),
+          ...cheapestPublic((types.get(row.id) ?? []).map((t) => current.get(t.id)!)),
           firstStartsAt: new Date(Math.min(...starts)),
           lastStartsAt: new Date(Math.max(...starts)),
           performanceCount: upcoming.length,
@@ -265,6 +285,9 @@ export type CheckoutTicketType = {
   description: LocalizedText;
   priceCents: number | null;
   zonePrices: ZonePrices;
+  early: EarlyInfo | null;
+  /** A family ticket: for this many people, on as many seats. */
+  persons: number;
   minPerOrder: number | null;
   maxPerOrder: number | null;
   /** Every ticket needs a name. */
@@ -273,7 +296,7 @@ export type CheckoutTicketType = {
   dates: (EntryTimes & { performanceSlug: string })[] | null;
 };
 
-export type CheckoutPage = { event: { slug: string; title: LocalizedText }; ticketTypes: CheckoutTicketType[] };
+export type CheckoutPage = { event: { slug: string; title: LocalizedText }; ticketTypes: CheckoutTicketType[]; extras: ExtraForSale[] };
 
 /** The event by its slug (an earlier slug gives `{ redirect }`); null when it is unknown or not for sale. */
 export async function findCheckoutPage(slug: string, now = new Date()): Promise<CheckoutPage | { redirect: string } | null> {
@@ -283,9 +306,11 @@ export async function findCheckoutPage(slug: string, now = new Date()): Promise<
   const [full, { timezone }] = await Promise.all([detail(row), getRegional()]);
   const openDates = (t: EventDetail["ticketTypes"][number]) =>
     full.performances.filter((p) => soldOn(t, p.id) && (t.passScan !== null || soldUntil(t, p, timezone) > now));
+  const types = await atCurrentPrice(db(), full.ticketTypes, now);
   return {
     event: { slug: row.slug, title: row.title },
-    ticketTypes: full.ticketTypes
+    extras: await extrasForSale(full.id),
+    ticketTypes: types
       .filter((t) => t.visibility === "public")
       .map((t) => ({
         id: t.id,
@@ -293,6 +318,8 @@ export async function findCheckoutPage(slug: string, now = new Date()): Promise<
         description: t.description,
         priceCents: t.priceCents,
         zonePrices: t.zonePrices,
+        early: t.early,
+        persons: t.persons,
         minPerOrder: t.minPerOrder,
         maxPerOrder: t.maxPerOrder,
         requiresAttendeeName: t.requiresAttendeeName,

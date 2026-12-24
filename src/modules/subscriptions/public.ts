@@ -49,6 +49,8 @@ export async function findSubscriptionPage(slug: string, now = new Date()): Prom
         description: r.description,
         priceCents: r.priceCents,
         zonePrices: r.zonePrices,
+        early: null,
+        persons: 1,
         minPerOrder: null,
         maxPerOrder: null,
         requiresAttendeeName: r.requiresAttendeeName,
