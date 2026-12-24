@@ -182,18 +182,13 @@ export function resizePlan(layout: Layout, width: number, height: number): Layou
   return { ...layout, width: clamp(Math.round(width), minW, MAX_SIZE), height: clamp(Math.round(height), minH, MAX_SIZE) };
 }
 
-/** Moves everything by (dx, dy) without any check; only for fitPlan. */
-function translate(layout: Layout, dx: number, dy: number): Layout {
-  return shiftItems(layout, () => true, dx, dy);
-}
-
 /** The plan exactly around what is on it, with `margin` free space on every side. */
 export function fitPlan(layout: Layout, margin = 60): Layout {
   const box = contentBounds(layout);
   if (!box) return layout;
   const dx = snap(margin - box.x);
   const dy = snap(margin - box.y);
-  const moved = translate(layout, dx, dy);
+  const moved = shiftItems(layout, () => true, dx, dy);
   return {
     ...moved,
     width: clamp(ceilGrid(box.x + dx + box.width + margin), MIN_PLAN, MAX_SIZE),

@@ -81,13 +81,17 @@ const view = (cart: Cart) => ({
   })),
 });
 
+const performanceAddress = {
+  eventSlug: z.string().regex(SLUG).openapi({ example: "peter-pan" }),
+  performanceSlug: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}-\d{4}$/)
+    .openapi({ example: "2027-03-14-2000" }),
+};
+
 const SeatsBody = z
   .object({
-    eventSlug: z.string().regex(SLUG).openapi({ example: "peter-pan" }),
-    performanceSlug: z
-      .string()
-      .regex(/^\d{4}-\d{2}-\d{2}-\d{4}$/)
-      .openapi({ example: "2027-03-14-2000" }),
+    ...performanceAddress,
     seatKeys: z.array(z.string().regex(KEY)).min(1).max(MAX_SEATS_PER_REQUEST),
     allowSingles: z.boolean().optional().openapi({ description: "Holding only: choose anyway after `single_seat` advised against it." }),
   })
@@ -95,11 +99,7 @@ const SeatsBody = z
 
 const PlacesBody = z
   .object({
-    eventSlug: z.string().regex(SLUG).openapi({ example: "peter-pan" }),
-    performanceSlug: z
-      .string()
-      .regex(/^\d{4}-\d{2}-\d{2}-\d{4}$/)
-      .openapi({ example: "2027-03-14-2000" }),
+    ...performanceAddress,
     ticketTypeId: z.uuid(),
     quantity: z
       .number()

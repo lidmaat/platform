@@ -267,6 +267,17 @@ export function CheckPanel({
     if (target.item) return t("shape");
     return null;
   };
+  const showButton = (target: ReturnType<typeof issueTarget>) => (
+    <Button
+      type="button"
+      size="sm"
+      variant="ghost"
+      className="relative h-7 shrink-0 px-2 before:absolute before:-inset-x-1 before:-inset-y-1.5 before:content-['']"
+      onClick={() => onShow(target)}
+    >
+      {t("show")}
+    </Button>
+  );
   return (
     <div className="space-y-3">
       {issues.length === 0 ? (
@@ -284,17 +295,7 @@ export function CheckPanel({
                     {place && <span className="font-medium">{place}: </span>}
                     {t(`codes.${issue.code}`)}
                   </span>
-                  {(target.item || target.seat) && (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      className="relative h-7 shrink-0 px-2 before:absolute before:-inset-x-1 before:-inset-y-1.5 before:content-['']"
-                      onClick={() => onShow(target)}
-                    >
-                      {t("show")}
-                    </Button>
-                  )}
+                  {(target.item || target.seat) && showButton(target)}
                 </li>
               );
             })}
@@ -314,17 +315,7 @@ export function CheckPanel({
               return (
                 <li key={`${w.code}-${w.path}-${i}`} className="flex items-start justify-between gap-2">
                   <span className="text-warning">{warningText(t, w)}</span>
-                  {target.item && (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      className="relative h-7 shrink-0 px-2 before:absolute before:-inset-x-1 before:-inset-y-1.5 before:content-['']"
-                      onClick={() => onShow(target)}
-                    >
-                      {t("show")}
-                    </Button>
-                  )}
+                  {target.item && showButton(target)}
                 </li>
               );
             })}

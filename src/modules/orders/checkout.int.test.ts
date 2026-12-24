@@ -6,42 +6,17 @@ import { db } from "@/db";
 import { order, orderLine, performanceSeat, ticket, ticketType } from "@/db/schema";
 import { stopRealtime } from "@/modules/realtime/hub";
 import { stopQueue } from "@/server/queue";
-import { resetDatabase, seedOrg, signInAs, apiCall, json, failure } from "@test/helpers";
+import { resetDatabase, seedOrg, signInAs, failure } from "@test/helpers";
 import { checkout, expireCarts, findOrder, getCart, holdSeats, releaseSeats, type CheckoutInput } from "./index";
-import { seatKeysOf, rowPlan } from "@test/shop";
+import { publishedRowEvent, seatKeysOf, type TicketTypeBody } from "@test/shop";
 
 // Checking out: the basket becomes an order (design doc 05 §3, step 5–6).
 
 const api = createApi();
 const ORIGIN = "http://localhost:3000";
 let admin: string;
-const year = new Date().getFullYear() + 1;
-const at = (day: number) => `${year}-03-${String(day).padStart(2, "0")}T20:00:00+01:00`;
 
-const call = (method: string, path: string, body?: object) => apiCall(api, method, path, { cookie: admin, body });
-
-type TicketTypeBody = {
-  name: object;
-  pricing: "fixed" | "free";
-  priceCents?: number;
-  visibility?: string;
-  maxPerOrder?: number;
-  minPerOrder?: number;
-};
-
-/** A published event on a row of six seats, with the given ticket types (default: Volwassene € 12,50). */
-async function publishedEvent(types: TicketTypeBody[] = [{ name: { nl: "Volwassene" }, pricing: "fixed", priceCents: 1250 }]) {
-  const venueId = (await json<{ id: string }>(call("POST", "/venues", { name: `Zaal ${Math.random()}` }))).id;
-  const planId = await rowPlan(admin, venueId);
-  const eventId = (await json<{ id: string }>(call("POST", "/events", { title: { nl: `Peter Pan ${Math.random()}` } }))).id;
-  const typeIds: string[] = [];
-  for (const body of types) typeIds.push((await json<{ id: string }>(call("POST", `/events/${eventId}/ticket-types`, body))).id);
-  const performanceId = (
-    await json<{ id: string }>(call("POST", `/events/${eventId}/performances`, { startsAt: at(14), venueId, seatingPlanId: planId }))
-  ).id;
-  expect((await call("POST", `/events/${eventId}/status`, { status: "published" })).status).toBe(200);
-  return { eventId, performanceId, typeIds };
-}
+const publishedEvent = (types?: TicketTypeBody[]) => publishedRowEvent(admin, types);
 
 const seatStatuses = async (performanceId: string) =>
   (await db().select({ status: performanceSeat.status }).from(performanceSeat).where(eq(performanceSeat.performanceId, performanceId))).map(
