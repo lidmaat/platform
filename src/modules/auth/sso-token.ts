@@ -5,7 +5,7 @@ import { createPublicKey, verify, type KeyObject } from "node:crypto";
 // installation (no key set) has no SSO at all. This file only checks a token; src/modules/auth/sso.ts uses it.
 
 /** A token is valid for at most this long (exp - iat), however far in the future `exp` is. */
-export const SSO_MAX_LIFETIME_SECONDS = 60;
+const SSO_MAX_LIFETIME_SECONDS = 60;
 /** How far the clock of the dashboard may be ahead of ours. */
 const CLOCK_SKEW_SECONDS = 30;
 const TYPE = "lidmaat-sso";

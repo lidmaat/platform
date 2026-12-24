@@ -6,13 +6,11 @@ import { SYSTEM_ACTOR } from "@/modules/audit";
 import { nextDay, zonedParts, zonedTime } from "@/core/time";
 import { db } from "@/db";
 import { event, organization, venue } from "@/db/schema";
-import { changeEventStatus, createEvent, createPerformance, updateEvent } from "@/modules/events";
-import { createTicketType, type TicketTypeInput } from "@/modules/events";
+import { changeEventStatus, createEvent, createPerformance, updateEvent, createTicketType, type TicketTypeInput } from "@/modules/events";
 import { uploadImage } from "@/modules/files";
 import { createSeason, seasonForDay } from "@/modules/seasons";
 import { completeSetup, isSetUp } from "@/modules/setup";
-import { createVenue } from "@/modules/venues";
-import { createSeatingPlan, saveSeatingPlanLayout } from "@/modules/venues";
+import { createVenue, createSeatingPlan, saveSeatingPlanLayout } from "@/modules/venues";
 import { addRowBlock } from "@/seating/edit";
 import { type Layout, newPlanLayout } from "@/seating/layout";
 
@@ -54,7 +52,7 @@ async function demoPoster(title: string): Promise<Buffer> {
  * A theatre plan with rows (design doc 05 §4 needs rows: tables have no neighbours): 8 rows of 14 seats with
  * an aisle in the middle, the Chair style, facing the stage. The front 5 rows are the stalls, the back 3 the balcony.
  */
-export function demoTheatreLayout(): Layout {
+function demoTheatreLayout(): Layout {
   const empty: Layout = {
     ...newPlanLayout(),
     seatStyle: "chair",

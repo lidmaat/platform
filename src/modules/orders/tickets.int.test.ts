@@ -117,6 +117,18 @@ describe("mails about an order", () => {
     expect((await logs())[0]).toMatchObject({ status: "sent" });
   });
 
+  it("gives up at once on the tickets of an order cancelled before its mail left", async () => {
+    const token = await placedOrder();
+    await paid(token);
+    const [log] = await logs();
+    await db().update(order).set({ status: "cancelled" });
+    const { transport, sent } = fakeTransport();
+    // No error: a job that throws is tried again for hours.
+    await deliverEmail(await jobFor(log!.id), { transport, lastAttempt: false });
+    expect(sent).toHaveLength(0);
+    expect((await logs())[0]).toMatchObject({ status: "failed", attempts: 1 });
+  });
+
   it("sends the tickets of a free order at once", async () => {
     ({ performanceId } = await publishedRowEvent(admin, [{ name: { nl: "Gratis" }, pricing: "free" }]));
     const [a] = await seatKeysOf(performanceId);

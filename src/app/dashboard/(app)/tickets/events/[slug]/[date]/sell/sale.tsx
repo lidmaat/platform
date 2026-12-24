@@ -122,8 +122,12 @@ export function BoxOfficeSale({
       const problem: Problem = result.problem;
       if (problem.code === "single_seat") setSingles(true);
       else setError(problemText(problem));
-      // Someone else was faster: show the plan as it is now.
-      if (problem.code === "seat_taken") router.refresh();
+      // Someone else was faster: show the plan as it is now, without the seats that went (the map no longer lets go of them).
+      if (problem.code === "seat_taken") {
+        const gone = new Set(problem.errors?.map((e) => e.path));
+        setPicked((now) => new Map([...now].filter(([key]) => !gone.has(key))));
+        router.refresh();
+      }
       return;
     }
     setSold(result.data);

@@ -120,9 +120,9 @@
   * {
     @apply border-border outline-ring/50;
   }
-  /* Native controls have no ring of their own: a solid outline, which has enough contrast on the
+  /* Native controls, plain links and buttons have no ring of their own: a solid outline, which has enough contrast on the
      page background (the 50% one of the rule above has not), WCAG 1.4.11 and 2.4.7. */
-  :is(input[type="checkbox"], input[type="radio"], input[type="color"], select, summary):focus-visible {
+  :is(input[type="checkbox"], input[type="radio"], input[type="color"], select, summary, a[href], button):focus-visible {
     outline: 2px solid var(--ring);
     outline-offset: 2px;
   }

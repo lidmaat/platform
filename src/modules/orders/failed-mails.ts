@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import type { Actor } from "@/core/audit";
+import { MAX_RESEND_AT_ONCE } from "@/core/constants";
 import { DomainError } from "@/core/errors";
 import { db } from "@/db";
 import { logger } from "@/server/logger";
@@ -10,9 +11,7 @@ import { resendConfirmation } from "./admin";
 // again in one go, instead of order by order.
 
 /** Only recent failures: an older one was likely dealt with some other way (the buyer called, it was printed). */
-export const FAILED_CONFIRMATION_DAYS = 14;
-/** At most this many per click: a click after a long outage does not flood the mail server or the request. */
-export const MAX_RESEND_AT_ONCE = 200;
+const FAILED_CONFIRMATION_DAYS = 14;
 
 /**
  * Confirmed orders whose last confirmation failed (none sent after it), newest failure first. Starts from the failed

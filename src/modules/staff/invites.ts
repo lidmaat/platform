@@ -1,4 +1,3 @@
-import { createHash, randomBytes } from "node:crypto";
 import { normalizeEmail } from "@/core/text";
 import { and, desc, eq, gt, isNull, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
@@ -9,6 +8,7 @@ import { canGrant, inviteDays, isPowerful, type StaffRole } from "@/core/securit
 import type { Locale } from "@/core/locale";
 import { ADVISORY_LOCKS, advisoryLock, db, one, type Tx } from "@/db";
 import { role, staff, staffInvite, user } from "@/db/schema";
+import { hashToken, newToken } from "@/server/seal";
 import { queueEmail } from "@/modules/mail/send";
 import { getRegional } from "@/modules/organization";
 import { DomainError } from "@/core/errors";
@@ -19,8 +19,6 @@ import { findRole, lockActorRole, roleLabel, toStaffRole } from "./roles";
 // token; only its sha256 is stored. An invite works once and for inviteDays(role) days.
 // Someone who already has a login (e.g. access removed earlier) signs in to accept.
 
-const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
-const newToken = () => randomBytes(32).toString("base64url");
 // The database clock, like the check in usable(): no drift between app and database.
 const expiry = (r: StaffRole) => sql`now() + make_interval(days => ${inviteDays(r)})`;
 

@@ -13,7 +13,8 @@ import { createTicketType } from "@/modules/events/ticket-types";
 import { createVenue } from "@/modules/venues";
 import { createSeatingPlan, saveSeatingPlanLayout } from "@/modules/venues/seating-plans";
 import { seedDemo } from "@/db/seed-demo";
-import { addRowBlock, fitPlan } from "@/seating/edit";
+import { addRowBlock } from "@/seating/edit";
+import { fitPlan } from "@/seating/modify";
 import { listSeats, newPlanLayout } from "@/seating/layout";
 
 // Gone first: when setting up fails, run.ts must not quietly test the previous (sold) hall.

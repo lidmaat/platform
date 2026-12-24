@@ -21,6 +21,15 @@ export type PerformanceStatus = (typeof PERFORMANCE_STATUSES)[number];
  */
 export const LIVE_WINDOW_MS = 6 * 3600_000;
 
+/**
+ * The performance the scanner and the box office open on: the one that starts, or started, closest to now. Not simply the
+ * running one: a matinee stays in the list for hours, while people are already coming in for the evening.
+ */
+export function nearestPerformance<T extends { startsAt: Date }>(performances: readonly T[], now: Date): T | null {
+  const distance = (p: T) => Math.abs(p.startsAt.getTime() - now.getTime());
+  return performances.reduce<T | null>((best, p) => (best && distance(best) <= distance(p) ? best : p), null);
+}
+
 /** A seat at one performance: free, in someone's basket (M2), sold (M2), or not for sale. */
 export const SEAT_STATUSES = ["available", "held", "sold", "blocked"] as const;
 export type SeatStatus = (typeof SEAT_STATUSES)[number];
@@ -135,7 +144,7 @@ export const PUBLISH_PROBLEMS = [
   "no_ticket_types",
   "no_payment_method",
 ] as const;
-export type PublishProblem = (typeof PUBLISH_PROBLEMS)[number];
+type PublishProblem = (typeof PUBLISH_PROBLEMS)[number];
 /** Worth a look, but the organization may have its reasons. */
 export const PUBLISH_WARNINGS = [
   "no_public_ticket_type",
@@ -146,7 +155,7 @@ export const PUBLISH_WARNINGS = [
   "no_image",
   "no_season",
 ] as const;
-export type PublishWarning = (typeof PUBLISH_WARNINGS)[number];
+type PublishWarning = (typeof PUBLISH_WARNINGS)[number];
 
 export type PublishCheck = {
   problems: { code: PublishProblem; performanceId?: string }[];

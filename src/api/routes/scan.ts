@@ -3,11 +3,10 @@ import { TICKET_STATUSES } from "@/core/orders";
 import { listScannablePerformances, scanQr, searchScanTickets, type ScanOutcome } from "@/modules/orders";
 import { defineRoute, IdParams, iso, LocalizedTextSchema, orNull } from "../kit";
 import { limitPerStaff, type StaffEnv } from "../middleware";
+import { SeatSchema } from "./order-schemas";
 
 // The scanner's API (design doc 12 M5.2): the performances to scan for, one scan, and the manual search
 // at the door. All of it needs `tickets.scan`; the scan itself is rate-limited per staff member.
-
-const SeatSchema = orNull(z.object({ groupKind: z.string(), groupLabel: z.string(), label: z.string() }));
 
 const CountsSchema = z.object({
   valid: z.number().int().openapi({ description: "Valid tickets of the performance." }),

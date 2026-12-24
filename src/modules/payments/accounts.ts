@@ -14,7 +14,7 @@ import type { ConfigProblem } from "./types";
 // design doc 02 §2.10). Secrets (API keys) go in sealed and never come out: a screen only learns whether
 // one is set, and can replace it.
 
-export type ProviderSettingView = { key: string; secret: boolean; set: boolean; /** Not for secrets. */ value: string | null };
+type ProviderSettingView = { key: string; secret: boolean; set: boolean; /** Not for secrets. */ value: string | null };
 
 export type ProviderView = {
   id: PaymentProvider;

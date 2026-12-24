@@ -4,8 +4,19 @@ import { MAX_NAME_LENGTH, MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from "@/cor
 import { requestIp, userActor } from "@/modules/audit";
 import { loadStaffSession } from "@/modules/auth";
 import { permissions, type StaffRole } from "@/core/security/permissions";
-import { acceptInvite, createInvite, findInvite, listInvites, resendInvite, revokeInvite } from "@/modules/staff";
-import { changeStaffRole, listStaff, removeStaffAccess, transferOwnership, updateProfile } from "@/modules/staff";
+import {
+  acceptInvite,
+  createInvite,
+  findInvite,
+  listInvites,
+  resendInvite,
+  revokeInvite,
+  changeStaffRole,
+  listStaff,
+  removeStaffAccess,
+  transferOwnership,
+  updateProfile,
+} from "@/modules/staff";
 import { ApiError } from "../problem";
 import { IdParams, LocalizedTextSchema, actorOf, defineRoute, iso, optionalSecurity, safeText } from "../kit";
 import { PUBLIC_LIMITS, limitPerIp, limitPerStaff, type StaffEnv, type UserEnv } from "../middleware";
@@ -14,7 +25,7 @@ import { LOCALES } from "@/core/locale";
 // Staff accounts and invites (design doc 02 §2.6, design doc 05 §6). Managing needs staff.manage;
 // opening and accepting an invite only needs the link.
 
-export const RoleRefSchema = z
+const RoleRefSchema = z
   .object({
     id: z.uuid(),
     key: z.string().nullable().openapi({
@@ -99,7 +110,7 @@ const transferOwnershipRoute = defineRoute({
   description: "Only the owner can, and only to another admin. The previous owner stays an admin.",
   params: IdParams,
   ok: [204, "Handed over"],
-  errors: ["staff_not_found", "cannot_change_self", "owner_must_be_admin", "not_owner"],
+  errors: ["staff_not_found", "cannot_change_self", "owner_must_be_admin", "not_owner", "permission_not_yours", "not_allowed"],
 });
 
 const removeRoute = defineRoute({
@@ -135,7 +146,7 @@ const createInviteRoute = defineRoute({
   description:
     "Mails a link that works once: for 2 days when the role can hand out access or change the organization, else for 7. " +
     "An earlier open invite to the same address stops working. Only for a role with nothing more than you may do yourself.",
-  body: z.object({ email: z.email().openapi({ example: "jan@deplanken.be" }), roleId: z.uuid() }).openapi("CreateInvite"),
+  body: z.object({ email: z.email().max(254).openapi({ example: "jan@deplanken.be" }), roleId: z.uuid() }).openapi("CreateInvite"),
   ok: [201, "Invited", z.object({ id: z.uuid() })],
   errors: ["invalid_request", "already_staff", "role_not_found", "permission_not_yours", "not_allowed"],
 });
@@ -161,7 +172,7 @@ const revokeInviteRoute = defineRoute({
   summary: "Revoke an invite",
   params: IdParams,
   ok: [204, "Revoked"],
-  errors: ["invite_not_found"],
+  errors: ["invite_not_found", "permission_not_yours", "not_allowed"],
 });
 
 const getInviteRoute = defineRoute({

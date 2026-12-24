@@ -23,6 +23,10 @@ function api() {
     const cause = new Error("timeout exceeded when trying to connect");
     throw new Error("query failed", { cause });
   });
+  app.get("/bad-text/:code", (c) => {
+    // A NUL character in text (22021) or in jsonb (22P05): Postgres refuses to store it.
+    throw new Error("query failed", { cause: Object.assign(new Error("invalid text"), { code: c.req.param("code") }) });
+  });
   app.get("/other", () => {
     throw new Error("some bug");
   });
@@ -45,6 +49,14 @@ describe("handleErrors maps database connection loss to 503", () => {
     expect(res.status).toBe(500);
     const body = await res.json();
     expect(body.code).toBe("internal_error");
+  });
+});
+
+describe("handleErrors maps text the database cannot hold to 400", () => {
+  it.each(["22021", "22P05"])("%s answers invalid_request", async (code) => {
+    const res = await api().request(`/bad-text/${code}`);
+    expect(res.status).toBe(400);
+    expect((await res.json()).code).toBe("invalid_request");
   });
 });
 

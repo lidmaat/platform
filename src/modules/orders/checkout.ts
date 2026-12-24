@@ -1,4 +1,4 @@
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { DomainError } from "@/core/errors";
 import { priceInZone } from "@/core/events";
 import { LOCALES, type Locale } from "@/core/locale";
@@ -6,10 +6,12 @@ import { orderNumber } from "@/core/orders";
 import { resolveText, type LocalizedText } from "@/core/text";
 import { db, one, type Tx } from "@/db";
 import { order, orderLine, organization, performance, sequenceCounter, seat, ticketType } from "@/db/schema";
+import { PERFORMANCE_LOCK } from "@/modules/events/locks";
 import { seal } from "@/server/seal";
-import { openCart, ticketsOfTypeAtPerformance, sellablePerformance } from "./holds";
+import { ticketsOfTypeAtPerformance, sellablePerformance } from "./holds";
+import { openCart } from "./cart";
 import { confirmOrder } from "./confirm";
-import { ORDER_TOKEN_PURPOSE } from "./token";
+import { ORDER_TOKEN_PURPOSE } from "./shared";
 
 // Checking out (design doc 05 §3, step 5–6): the basket becomes an order. In one transaction on the
 // locked basket: the buyer picks a ticket type per seat, the prices are worked out again, the
@@ -116,9 +118,16 @@ export async function checkout(input: CheckoutInput, now = new Date()): Promise<
       }
     }
     const capped = [...perType].filter(([typeId]) => types.get(typeId)!.maxPerPerformance !== null);
+    // Cancelling a performance waits for this order, or this order sees the cancel. With a cap, everyone counting tickets
+    // of the performance waits here too (like `setPlaces`).
+    const locked = await tx
+      .select({ status: performance.status })
+      .from(performance)
+      .where(inArray(performance.id, performanceIds))
+      .orderBy(asc(performance.id))
+      .for(capped.length > 0 ? PERFORMANCE_LOCK : "share");
+    if (locked.some((p) => p.status === "cancelled")) throw new DomainError("performance_not_on_sale");
     if (capped.length > 0) {
-      // Everyone counting tickets of this performance waits here (like `setPlaces`).
-      for (const id of performanceIds) await tx.execute(sql`select 1 from ${performance} where ${performance.id} = ${id} for update`);
       for (const [typeId, group] of capped) {
         const max = types.get(typeId)!.maxPerPerformance!;
         for (const id of new Set(group.map((p) => p.line.performanceId!))) {

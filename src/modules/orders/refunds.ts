@@ -356,14 +356,15 @@ export async function settleRefundByHand(
 }
 
 /** A pending refund younger than this is left alone: the request that made it may still be waiting for the provider. */
-export const REFUND_SETTLE_AFTER_MS = 2 * 60 * 1000;
+const REFUND_SETTLE_AFTER_MS = 2 * 60 * 1000;
 /** Pending refunds looked at per run of the reconcile job. */
-export const REFUND_RECONCILE_BATCH = 100;
+const REFUND_RECONCILE_BATCH = 100;
 
 /**
  * Settles refunds that stayed `pending` (design doc 02 §2.10.1): the provider did not answer, the process stopped between
  * asking and writing down, or the provider is still paying back. Asks the provider what became of each, and never
- * pays back itself: a refund the provider never made becomes `failed` (it can be done again). Oldest first.
+ * pays back itself: a refund the provider never made becomes `failed` (it can be done again). In random order, so more
+ * refunds that cannot be checked than fit in one run never keep the others waiting for good.
  */
 export async function reconcileRefunds(now = new Date()): Promise<{ checked: number; failed: number }> {
   const rows = await db()
@@ -378,7 +379,7 @@ export async function reconcileRefunds(now = new Date()): Promise<{ checked: num
     .where(
       and(eq(refund.status, "pending"), eq(refund.mode, "api"), lt(refund.createdAt, new Date(now.getTime() - REFUND_SETTLE_AFTER_MS))),
     )
-    .orderBy(asc(refund.createdAt), asc(refund.id))
+    .orderBy(sql`random()`)
     .limit(REFUND_RECONCILE_BATCH);
 
   let checked = 0;

@@ -1,12 +1,11 @@
 import { DomainError } from "@/core/errors";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { normalizeEmail } from "@/core/text";
-import { offeredLocales } from "@/core/locale";
+import { offeredLocales, type Locale } from "@/core/locale";
 import { recordAudit } from "@/modules/audit";
 import { createStaffAccount, hashStaffPassword } from "@/modules/staff";
 import { ensureStartingRoles, findRoleByKey } from "@/modules/staff/roles";
 import { snapshot } from "@/core/audit";
-import type { Locale } from "@/core/locale";
 import { createRateLimiter } from "@/core/security/throttle";
 import { ADMIN_ROLE, formatSetupCode, normalizeSetupCode } from "@/core/security/permissions";
 import { db } from "@/db";

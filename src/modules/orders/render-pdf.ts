@@ -14,7 +14,7 @@ const MAX_PARALLEL = 1;
  * event loop stays busy: the next one hears `pdf_busy` (503) and tries again in a moment. Mails wait without a
  * limit: they are background work, retried anyway.
  */
-export const MAX_WAITING_DOWNLOADS = 8;
+const MAX_WAITING_DOWNLOADS = 8;
 /** PDFs kept, by what they show: the confirmation mail and the buyer's download of the same order draw it once. */
 export const PDF_CACHE = { entries: 64, maxBytes: 32 * 1024 * 1024 };
 

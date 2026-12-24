@@ -143,6 +143,11 @@ describe("audit module", () => {
       expect((await call("GET", "/audit", await signInAs("board"))).status).toBe(200);
     });
 
+    it("refuses a day in a year nobody means", async () => {
+      const admin = await signInAs("admin");
+      for (const query of ["until=9999-12-31", "from=0027-03-14"]) expect((await call("GET", `/audit?${query}`, admin)).status).toBe(400);
+    });
+
     it("filters by person, kind and day, newest first", async () => {
       const admin = await signInAs("admin");
       await call("PATCH", "/settings", admin, { brandColor: "#111111" });

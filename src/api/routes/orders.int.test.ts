@@ -562,6 +562,31 @@ describe("POST /orders/{id}/refunds", () => {
   });
 });
 
+describe("POST /performances/{id}/cancel", () => {
+  it("cancels a paid order and tells the buyer", async () => {
+    await paidOrder();
+    const impact = await (await call(admin, "GET", `/performances/${performanceId}/cancel-impact`)).json();
+    expect(impact).toMatchObject({ orders: 1, tickets: 2, paidCents: 2500 });
+    const res = await call(admin, "POST", `/performances/${performanceId}/cancel`);
+    expect(await res.json()).toMatchObject({ orders: 1, dueCents: 0, failed: 0 });
+    expect(await db().select().from(order)).toMatchObject([{ status: "cancelled" }]);
+    expect(await mails("orderCancelled")).toHaveLength(1);
+  });
+
+  it("cancels an order that waits for payment too: its payment is given up and the buyer is told", async () => {
+    const token = await placedOrder();
+    await startPayment(token, (t) => `/t/${t}`);
+    const impact = await (await call(admin, "GET", `/performances/${performanceId}/cancel-impact`)).json();
+    expect(impact).toEqual({ orders: 1, tickets: 2, paidCents: 0, canRefundViaProvider: false });
+
+    const res = await call(admin, "POST", `/performances/${performanceId}/cancel`, { refund: true });
+    expect(await res.json()).toEqual({ orders: 1, refundedCents: 0, pendingCents: 0, dueCents: 0, failed: 0 });
+    expect(await db().select().from(order)).toMatchObject([{ status: "cancelled" }]);
+    expect(await db().select().from(payment)).toMatchObject([{ status: "cancelled" }]);
+    expect(await mails("orderCancelled")).toMatchObject([{ toEmail: "jan@example.com" }]);
+  });
+});
+
 describe("the mail log of an order", () => {
   it("lists the mails about the order and who sent one again", async () => {
     await paidOrder();

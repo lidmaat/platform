@@ -25,8 +25,12 @@ test("two seats sold at the box office", async ({ page }) => {
 test("a ticket found by name at the door: let in with the rest of its order, then already in", async ({ page }) => {
   await page.goto("/dashboard/tickets/scan");
   await expect(page.getByText(/Pinokkio/).first()).toBeVisible();
-  await page.getByRole("button", { name: "Scanmodus starten" }).click();
+  const start = page.getByRole("button", { name: "Scanmodus starten" });
+  await start.click();
   const mode = page.getByRole("region", { name: "Scanmodus" });
+  // The focus is in the scan mode, and the page behind it cannot be reached.
+  await expect(mode).toBeFocused();
+  await expect(page.locator("body > [inert]").filter({ hasText: "Scanmodus starten" })).toHaveCount(1);
   // No camera in this browser: the screen says where to go instead.
   await expect(mode.getByText("Zoek het ticket met de zoekknop bovenaan: op naam, bestelnummer of ticketcode.")).toBeVisible();
 
@@ -80,4 +84,10 @@ test("a ticket found by name at the door: let in with the rest of its order, the
   await page.mouse.down();
   await expect(mode).toBeHidden();
   await page.mouse.up();
+  await expect(start).toBeFocused();
+
+  // A click from assistive technology cannot be held: it leaves at once.
+  await start.click();
+  await stop.dispatchEvent("click");
+  await expect(mode).toBeHidden();
 });

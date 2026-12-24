@@ -57,7 +57,13 @@ export function needsStartTls(smtpUrl: string, allowPlain = false): boolean {
 export async function deliverEmail(job: EmailJob, options: { transport: Transporter; lastAttempt: boolean }) {
   const [log] = await db().select().from(emailLog).where(eq(emailLog.id, job.logId));
   if (!log) throw new Error(`email_log ${job.logId} not found`);
-  if (log.status === "sent") return; // already done (job delivered twice)
+  if (log.status === "sent" || log.status === "sent_unlogged") return; // already done (job delivered twice)
+
+  const giveUp = (reason: string) =>
+    db()
+      .update(emailLog)
+      .set({ status: "failed", attempts: sql`${emailLog.attempts} + 1`, error: reason.slice(0, MAX_ERROR_LENGTH) })
+      .where(eq(emailLog.id, log.id));
 
   // A job that does not fit its template (queued by an older version, or tampered with) will
   // not fit on the next attempt either: failed at once, no retries.
@@ -68,10 +74,7 @@ export async function deliverEmail(job: EmailJob, options: { transport: Transpor
     data = parseEmailData(template, openEmailData(job));
   } catch (err) {
     logger.error({ err, logId: log.id }, "mail job does not fit its template");
-    await db()
-      .update(emailLog)
-      .set({ status: "failed", attempts: sql`${emailLog.attempts} + 1`, error: `invalid job: ${String(err)}`.slice(0, MAX_ERROR_LENGTH) })
-      .where(eq(emailLog.id, log.id));
+    await giveUp(`invalid job: ${String(err)}`);
     return;
   }
 
@@ -86,6 +89,12 @@ export async function deliverEmail(job: EmailJob, options: { transport: Transpor
     });
     // The tickets are drawn now, not when the mail was queued: the PDF always shows the tickets as they are.
     const attachments = template === "orderConfirmed" ? await ticketAttachment((data as { token: string }).token) : undefined;
+    if (attachments === null) {
+      // Cancelled since the mail was queued: the tickets do not come back, so another attempt has no use.
+      logger.warn({ logId: log.id }, "confirmation mail not sent: the order has no tickets any more");
+      await giveUp("the order has no tickets any more");
+      return;
+    }
     info = await options.transport.sendMail({
       from: env().MAIL_FROM,
       to: log.toEmail,
@@ -149,10 +158,10 @@ export async function deliverEmail(job: EmailJob, options: { transport: Transpor
   }
 }
 
+/** Null when the order has no valid tickets: its mail is not worth sending without them. */
 async function ticketAttachment(token: string) {
   const file = await renderTicketPdf(token);
-  // Not there (yet or any more): the mail is not worth sending without them; the attempt is retried.
-  if (!file) throw new Error("the order has no tickets to attach");
+  if (!file) return null;
   return [{ filename: file.filename, content: file.pdf, contentType: "application/pdf" }];
 }
 

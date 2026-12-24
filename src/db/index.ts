@@ -73,15 +73,18 @@ export async function advisoryLock(tx: Tx, key: number, sub?: string): Promise<v
  *
  * Lock order, to keep two staff members from deadlocking: always lock the parent before its
  * children (an event before its performances and ticket types), never the other way round.
+ *
+ * `strength`: "no key update" for a row that others only point at while it is locked (writing an order line for a performance).
  */
 export async function lockRow<T extends PgTable & { id: PgColumn }>(
   tx: Tx,
   table: T,
   id: string,
   notFound: ErrorCode,
+  strength: "update" | "no key update" = "update",
 ): Promise<T["$inferSelect"]> {
   const source: PgTable = table;
-  const [row] = await tx.select().from(source).where(eq(table.id, id)).for("update");
+  const [row] = await tx.select().from(source).where(eq(table.id, id)).for(strength);
   if (!row) throw new DomainError(notFound);
   return row;
 }
@@ -91,10 +94,10 @@ export async function lockRow<T extends PgTable & { id: PgColumn }>(
 // Errors from PostgreSQL, as drizzle wraps them: the driver's error sits in `cause`.
 // The codes are the SQLSTATEs of https://www.postgresql.org/docs/current/errcodes-appendix.html
 
-export const UNIQUE_VIOLATION = "23505";
+const UNIQUE_VIOLATION = "23505";
 export const FOREIGN_KEY_VIOLATION = "23503";
 export const CHECK_VIOLATION = "23514";
-export const EXCLUSION_VIOLATION = "23P01";
+const EXCLUSION_VIOLATION = "23P01";
 
 /** The code and the constraint of a database error, or undefined when `err` is not one. */
 export function pgError(err: unknown): { code?: string; constraint?: string } | undefined {

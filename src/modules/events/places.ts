@@ -1,5 +1,5 @@
 import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
-import { type Availability, availabilityOf } from "@/core/availability";
+import { type Availability, availabilityOf, type PlaceCounts } from "@/core/availability";
 import { type SeatStatus } from "@/core/events";
 import { type Reader } from "@/db";
 import { order, orderLine, performance, performanceSeat } from "@/db/schema";
@@ -7,8 +7,6 @@ import { order, orderLine, performance, performanceSeat } from "@/db/schema";
 // How many places a performance has left: seats by status and free places (no seat) by order line.
 // Used by the public pages, the live updates after a change, and by orders when they take places.
 // Reads only the tables, so the rest of the events module and orders can both depend on it.
-
-type Place = { total: number; free: number; held: number };
 
 /**
  * What a buyer should think a seat's status is at `now`: a seat of a basket whose time is over
@@ -64,8 +62,12 @@ export async function placesTaken(
  * next to seats is not counted: free places are not sold there (online nor at the box office), so they would keep a
  * sold-out date "available".
  */
-export async function placesOf(q: Reader, performances: { id: string; capacity: number | null }[], now: Date): Promise<Map<string, Place>> {
-  const result = new Map<string, Place>(performances.map((p) => [p.id, { total: 0, free: 0, held: 0 }]));
+export async function placesOf(
+  q: Reader,
+  performances: { id: string; capacity: number | null }[],
+  now: Date,
+): Promise<Map<string, PlaceCounts>> {
+  const result = new Map<string, PlaceCounts>(performances.map((p) => [p.id, { total: 0, free: 0, held: 0 }]));
   if (performances.length === 0) return result;
   const rows = await q
     .select({ id: performanceSeat.performanceId, status: liveStatus(now), n: sql<number>`count(*)::int` })
@@ -120,3 +122,19 @@ export async function standingOfPerformance(
   const place = (await placesOf(q, [row], now)).get(row.id)!;
   return { availability: availabilityOf(place), freePlaces: row.plan === null && row.capacity !== null ? Math.max(0, place.free) : null };
 }
+
+// Whether anything was ordered of an event, a date or a ticket type: what staff may still change depends
+// on it. Reads only the tables, so the events module does not depend on orders.
+
+/**
+ * Whether any order line matches: of an order (also a cancelled one, which is kept) or of a basket. Orders
+ * and baskets that ran out lose their lines. The caller holds the event's lock.
+ */
+export async function hasOrderLines(q: Reader, where: SQL): Promise<boolean> {
+  const rows = await q.select({ id: orderLine.id }).from(orderLine).where(where).limit(1);
+  return rows.length > 0;
+}
+
+/** The same, for the lines of these performances. */
+export const performancesHaveOrders = async (q: Reader, performanceIds: readonly string[]): Promise<boolean> =>
+  performanceIds.length > 0 && hasOrderLines(q, inArray(orderLine.performanceId, [...performanceIds]));

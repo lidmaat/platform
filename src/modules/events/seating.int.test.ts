@@ -7,21 +7,13 @@ import { setPlaces } from "@/modules/orders";
 import { standingOfPerformance } from "@/modules/events/places";
 import tsjb from "@/seating/fixtures/tsjb-grid.json";
 import { type Layout } from "@/seating/layout";
-import { resetDatabase, seedOrg, signInAs, takeSeats } from "@test/helpers";
+import { resetDatabase, seedOrg, signInAs, takeSeats, apiCall, json } from "@test/helpers";
 
 // A seating plan per performance, frozen when the event is published.
 
 const api = createApi();
-const ORIGIN = "http://localhost:3000";
 
-function call(method: string, path: string, cookie: string, body?: object) {
-  return api.request(`${ORIGIN}/api/v1${path}`, {
-    method,
-    headers: { origin: ORIGIN, cookie, ...(body ? { "content-type": "application/json" } : {}) },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-}
-const json = async <T = Record<string, unknown>>(res: Response | Promise<Response>) => (await (await res).json()) as T;
+const call = (method: string, path: string, cookie: string, body?: object) => apiCall(api, method, path, { cookie, body });
 
 type Perf = { id: string; capacity: number | null; seatingPlanId: string | null; seatingPlanVersionId: string | null };
 type Plan = { id: string; revision: number; layout: Layout };

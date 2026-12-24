@@ -103,7 +103,7 @@ export function PasswordPair({
  * Second step of signing in when the account has 2FA: a code from the authenticator app,
  * or one of the backup codes. Better Auth sets the session cookie once the code is right.
  */
-export function TwoFactorStep({ onVerified, onRestart }: { onVerified: () => void; onRestart: () => void }) {
+function TwoFactorStep({ onVerified, onRestart }: { onVerified: () => void; onRestart: () => void }) {
   const t = useTranslations("twoFactorStep");
   const [useBackup, setUseBackup] = useState(false);
   const { pending, error, setError, submit } = useAuthForm();
@@ -167,7 +167,7 @@ export function TwoFactorStep({ onVerified, onRestart }: { onVerified: () => voi
   );
 }
 
-export function LoginForm({ passwordChanged = false }: { passwordChanged?: boolean }) {
+export function LoginForm({ passwordChanged = false, ssoFailed = false }: { passwordChanged?: boolean; ssoFailed?: boolean }) {
   const t = useTranslations("login");
   const router = useRouter();
   const { pending, error, submit } = useAuthForm();
@@ -205,6 +205,11 @@ export function LoginForm({ passwordChanged = false }: { passwordChanged?: boole
           {passwordChanged && !error && (
             <Alert>
               <AlertDescription>{t("passwordChanged")}</AlertDescription>
+            </Alert>
+          )}
+          {ssoFailed && !error && (
+            <Alert>
+              <AlertDescription>{t("ssoFailed")}</AlertDescription>
             </Alert>
           )}
           <Field>
@@ -253,9 +258,11 @@ export function ForgotPasswordForm() {
 
   if (sentTo) {
     return (
-      <AuthCard title={t("sentTitle")} description={t("sent", { email: sentTo, minutes: RESET_LINK_MINUTES })}>
-        {backToLogin}
-      </AuthCard>
+      <div role="alert">
+        <AuthCard title={t("sentTitle")} description={t("sent", { email: sentTo, minutes: RESET_LINK_MINUTES })}>
+          {backToLogin}
+        </AuthCard>
+      </div>
     );
   }
 

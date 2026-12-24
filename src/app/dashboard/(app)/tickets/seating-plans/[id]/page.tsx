@@ -5,18 +5,16 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { ROUTES } from "@/core/constants";
+import { isUuid } from "@/core/text";
 import { requireStaffPage, staffCan } from "@/modules/auth/session";
 import { PencilIcon } from "lucide-react";
 import { SeatMap } from "@/components/seating/seat-map";
 import { buttonVariants } from "@/components/ui/button";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { getLocaleSettings } from "@/modules/organization/request";
-import { getVenue } from "@/modules/venues";
-import { getSeatingPlan } from "@/modules/venues";
+import { getVenue, getSeatingPlan } from "@/modules/venues";
 
 // One seating plan, shown (editing is on its own page).
-
-const isId = (id: string) => /^[0-9a-f-]{36}$/i.test(id);
 
 // generateMetadata and the page both ask for the plan: read it once per request.
 const getPlan = cache(getSeatingPlan);
@@ -24,14 +22,14 @@ const getPlan = cache(getSeatingPlan);
 export async function generateMetadata({ params }: PageProps<"/dashboard/tickets/seating-plans/[id]">): Promise<Metadata> {
   if (!(await staffCan("venues.manage"))) return {};
   const { id } = await params;
-  const plan = isId(id) ? await getPlan(id) : null;
+  const plan = isUuid(id) ? await getPlan(id) : null;
   return { title: plan?.name };
 }
 
 export default async function SeatingPlanPage({ params }: PageProps<"/dashboard/tickets/seating-plans/[id]">) {
   await requireStaffPage("venues.manage");
   const { id } = await params;
-  const plan = isId(id) ? await getPlan(id) : null;
+  const plan = isUuid(id) ? await getPlan(id) : null;
   if (!plan) notFound();
   const [t, venue, locale, { fallback }] = await Promise.all([
     getTranslations("seatingPlans"),

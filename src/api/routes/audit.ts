@@ -2,7 +2,7 @@ import { OpenAPIHono, z } from "@hono/zod-openapi";
 import { listAuditEvents } from "@/modules/audit";
 import { ACTOR_TYPES, AUDIT_ACTIONS, AUDIT_GROUPS } from "@/core/audit";
 import { can } from "@/core/security/permissions";
-import { defineRoute, iso } from "../kit";
+import { DaySchema, defineRoute, iso } from "../kit";
 import type { StaffEnv } from "../middleware";
 
 // The audit trail, read only (design doc 03 §audit_log). Admins and the board (audit.view); IP
@@ -29,8 +29,8 @@ const AuditEventSchema = z
 const QuerySchema = z.object({
   actor: z.uuid().optional().openapi({ description: "Only what this account did." }),
   group: z.enum(AUDIT_GROUPS).optional().openapi({ description: "Only actions of this kind." }),
-  from: z.iso.date().optional().openapi({ description: "From this day, in the organization's time zone.", example: "2026-11-01" }),
-  until: z.iso.date().optional().openapi({ description: "Up to and including this day." }),
+  from: DaySchema.optional().openapi({ description: "From this day, in the organization's time zone.", example: "2026-11-01" }),
+  until: DaySchema.optional().openapi({ description: "Up to and including this day." }),
   page: z.coerce.number().int().min(1).max(10_000).default(1),
 });
 

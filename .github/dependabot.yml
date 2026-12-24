@@ -34,8 +34,8 @@ updates:
       prefix: chore(docker)
 
   - package-ecosystem: docker-compose
-    # The hosted instance's compose too: its Postgres is pinned the same way.
-    directories: ["/", "/deploy/hosted"]
+    # Only compose*.yaml: deploy/hosted/instance.yaml is not seen, src/server/compose-images.test.ts keeps its Postgres in step.
+    directory: /
     target-branch: development
     schedule:
       interval: weekly

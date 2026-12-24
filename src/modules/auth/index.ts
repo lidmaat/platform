@@ -28,7 +28,7 @@ import {
   signInAttempts,
   signOutOtherSessions,
 } from "./hooks";
-import { dashboardSso, SSO_CONSUME_PATH } from "./sso-plugin";
+import { dashboardSso, SSO_CONSUME_PATH } from "./sso";
 import { userActor } from "@/modules/audit/actor";
 import { alertAdminsTwoFactorOff } from "@/modules/staff/alerts";
 import { processState } from "@/server/process-state";
@@ -205,7 +205,7 @@ function createAuth() {
 export type Auth = ReturnType<typeof createAuth>;
 
 /**
- * The dashboard's origin only where its "Open beheer" button posts (src/modules/auth/sso-plugin.ts): script on the dashboard must not
+ * The dashboard's origin only where its "Open beheer" button posts (src/modules/auth/sso.ts): script on the dashboard must not
  * reach the rest of the instance with the session of someone signed in here.
  */
 function trustedOriginsFor(request: Request | undefined, config: Env): string[] {

@@ -4,9 +4,7 @@ import { getLocale, getTranslations } from "next-intl/server";
 import { canGrant, inviteDays, isAdminRole, type StaffRole } from "@/core/security/permissions";
 import { resolveText } from "@/core/text";
 import { requireStaffPage } from "@/modules/auth/session";
-import { listInvites } from "@/modules/staff";
-import { listStaff } from "@/modules/staff";
-import { listRoles } from "@/modules/staff";
+import { listInvites, listStaff, listRoles } from "@/modules/staff";
 import { InviteButton, InviteList, MemberList, type RoleOption } from "./staff";
 
 export async function generateMetadata(): Promise<Metadata> {

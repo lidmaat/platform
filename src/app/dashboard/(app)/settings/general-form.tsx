@@ -6,7 +6,7 @@ import { useUnsavedGuard } from "@/lib/use-unsaved-guard";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { ADDRESS_LIMITS, MAX_TITLE_LENGTH } from "@/core/constants";
-import { SaveBar, Section } from "@/components/dashboard/page-parts";
+import { SaveBar, Section, StatusAlert, type Status } from "@/components/dashboard/page-parts";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { ADDRESS_COUNTRIES, DEFAULT_COUNTRY } from "@/core/address";
@@ -15,6 +15,10 @@ import { VAT_RATES } from "@/core/money";
 import { LEGAL_FORMS, normalizeEnterpriseNumber, vatNumberFor } from "@/core/organization";
 import { type OrganizationSettingsView } from "@/modules/organization";
 import { useSaveSettings } from "./use-save-settings";
+import { LocaleFields } from "@/components/common/locale";
+import { MailIcon } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { apiRequest } from "@/lib/api-client";
 
 export function GeneralForm({ settings }: { settings: OrganizationSettingsView }) {
   const t = useTranslations("settings.general");
@@ -22,7 +26,7 @@ export function GeneralForm({ settings }: { settings: OrganizationSettingsView }
   const [vatLiable, setVatLiable] = useState(settings.vatLiable);
   const [enterpriseNumber, setEnterpriseNumber] = useState(settings.enterpriseNumber ?? "");
   const [dirty, setDirty] = useState(false);
-  useUnsavedGuard(dirty);
+  useUnsavedGuard(dirty || pending);
   const normalized = normalizeEnterpriseNumber(enterpriseNumber);
   // Checked while typing; the server's answer only matters for what it checks itself.
   const enterpriseNumberError = enterpriseNumber.trim() !== "" && !normalized ? t("enterpriseNumberInvalid") : errorFor("enterpriseNumber");
@@ -34,6 +38,8 @@ export function GeneralForm({ settings }: { settings: OrganizationSettingsView }
     const street = text("street");
     const postalCode = text("postalCode");
     const city = text("city");
+    // Cleared before sending: what is typed while the answer is on its way is unsaved again.
+    setDirty(false);
     void save({
       name: text("name"),
       displayName: localizedFields(LOCALES, (l) => text(`displayName.${l}`)),
@@ -43,7 +49,7 @@ export function GeneralForm({ settings }: { settings: OrganizationSettingsView }
       ...(vatLiable ? { defaultVatRate: Number(form.get("defaultVatRate")) } : {}),
       vatNumber: vatLiable ? text("vatNumber") || (normalized ? vatNumberFor(normalized) : null) : null,
       address: street || postalCode || city ? { street, postalCode, city, country: text("country") } : null,
-    }).then((ok) => ok && setDirty(false));
+    }).then((ok) => !ok && setDirty(true));
   }
 
   return (
@@ -216,6 +222,89 @@ export function GeneralForm({ settings }: { settings: OrganizationSettingsView }
           <SaveBar pending={pending} status={status} />
         </FieldGroup>
       </form>
+    </Section>
+  );
+}
+
+/** `zones` comes from the server (timeZoneOptions): the browser's list can differ from Node's. */
+export function LocaleForm({ settings, zones }: { settings: OrganizationSettingsView; zones: string[] }) {
+  const t = useTranslations("settings.locales");
+  const { save, pending, status, errorFor } = useSaveSettings();
+  const [dirty, setDirty] = useState(false);
+  useUnsavedGuard(dirty || pending);
+
+  function onSubmit(form: FormData) {
+    // Cleared before sending: what is typed while the answer is on its way is unsaved again.
+    setDirty(false);
+    void save({
+      defaultLocale: String(form.get("defaultLocale")),
+      enabledLocales: form.getAll("enabledLocales").map(String),
+      timezone: String(form.get("timezone")),
+    }).then((ok) => !ok && setDirty(true));
+  }
+
+  return (
+    <Section title={t("title")} description={t("description")}>
+      <form onSubmit={submitHandler(onSubmit)} onInput={() => setDirty(true)}>
+        <FieldGroup>
+          <LocaleFields
+            defaultLocale={settings.defaultLocale}
+            enabledLocales={settings.enabledLocales}
+            labels={{
+              defaultLocale: t("defaultLocale"),
+              defaultLocaleHint: t("defaultLocaleHint"),
+              enabledLocales: t("enabledLocales"),
+              enabledLocalesHint: t("enabledLocalesHint"),
+            }}
+          />
+          <Field data-invalid={!!errorFor("timezone") || undefined}>
+            <FieldLabel htmlFor="timezone">{t("timezone")}</FieldLabel>
+            <NativeSelect
+              id="timezone"
+              name="timezone"
+              defaultValue={settings.timezone}
+              {...invalidProps("timezone", errorFor("timezone"))}
+            >
+              {zones.map((z) => (
+                <option key={z} value={z}>
+                  {z.replace(/_/g, " ")}
+                </option>
+              ))}
+            </NativeSelect>
+            <FieldError id={errorId("timezone")}>{errorFor("timezone")}</FieldError>
+            <FieldDescription>{t("timezoneHint")}</FieldDescription>
+          </Field>
+          <SaveBar pending={pending} status={status} />
+        </FieldGroup>
+      </form>
+    </Section>
+  );
+}
+
+/** Sends a test mail to yourself, to check the SMTP settings of this instance. */
+export function TestMail({ email }: { email: string }) {
+  const t = useTranslations("settings.mail");
+  const common = useTranslations("common");
+  const [pending, setPending] = useState(false);
+  const [status, setStatus] = useState<Status | null>(null);
+
+  async function send() {
+    setPending(true);
+    setStatus(null);
+    const result = await apiRequest("POST", "/mail/test");
+    setPending(false);
+    setStatus(result.ok ? { ok: true, text: t("sent", { email }) } : { ok: false, text: common("unexpectedError") });
+  }
+
+  return (
+    <Section title={t("title")} description={t("description")}>
+      <div className="space-y-4">
+        <Button variant="outline" onClick={send} disabled={pending}>
+          <MailIcon />
+          {t("send")}
+        </Button>
+        <StatusAlert status={status} />
+      </div>
     </Section>
   );
 }

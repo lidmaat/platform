@@ -4,7 +4,6 @@ import {
   applyChanges,
   createSnapshotBuffer,
   mergeLiveMessages,
-  parseCheckInMessage,
   parseLiveSeatsMessage,
   splitSeatChanges,
   type SeatStateSnapshot,
@@ -31,23 +30,10 @@ describe("parseLiveSeatsMessage", () => {
     expect(parseLiveSeatsMessage("nope")).toBeNull();
     expect(parseLiveSeatsMessage('{"changes":{}}')).toBeNull();
     expect(parseLiveSeatsMessage("null")).toBeNull();
-  });
-});
-
-describe("parseCheckInMessage", () => {
-  // The check-in message goes to a room buyers follow too (design doc 12 M5.4): ids and a time only.
-  const checkIn = JSON.stringify({ seatId: "seat-1", ticketId: "ticket-1", checkedInAt: "2026-03-14T19:45:00.000Z" });
-
-  it("reads a scan's message and refuses anything else", () => {
-    expect(parseCheckInMessage(checkIn)).toEqual({ seatId: "seat-1", ticketId: "ticket-1", checkedInAt: "2026-03-14T19:45:00.000Z" });
-    // A ticket without a seat (free places) has seatId null.
-    expect(parseCheckInMessage(JSON.stringify({ seatId: null, ticketId: "t", checkedInAt: "x" }))).toMatchObject({ seatId: null });
-    expect(parseCheckInMessage("nope")).toBeNull();
-    expect(parseCheckInMessage('{"ticketId":"t"}')).toBeNull();
-    expect(parseCheckInMessage('{"seatId":5,"ticketId":"t","checkedInAt":"x"}')).toBeNull();
-    // A seat message is not a check-in, and a check-in is not a seat message: buyer clients ignore it.
-    expect(parseCheckInMessage('{"changes":{},"availability":"available"}')).toBeNull();
-    expect(parseLiveSeatsMessage(checkIn)).toBeNull();
+    // A check-in goes to the same room (design doc 12 M5.4): buyer clients ignore it.
+    expect(
+      parseLiveSeatsMessage(JSON.stringify({ seatId: "seat-1", ticketId: "ticket-1", checkedInAt: "2026-03-14T19:45:00.000Z" })),
+    ).toBeNull();
   });
 });
 

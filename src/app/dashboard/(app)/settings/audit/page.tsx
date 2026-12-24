@@ -1,5 +1,6 @@
 import { NativeSelect } from "@/components/ui/native-select";
 import { FilterForm } from "@/components/dashboard/filter-form";
+import { firstParams, Pager } from "@/components/dashboard/pager";
 import { PageHeader } from "@/components/dashboard/page-parts";
 import type { Metadata } from "next";
 import { getFormatter, getTranslations } from "next-intl/server";
@@ -14,6 +15,7 @@ import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { AUDIT_GROUPS, type AuditChanges, REDACTED } from "@/core/audit";
 import { CURRENCY } from "@/core/money";
+import { isPlausibleDate } from "@/core/time";
 import { can } from "@/core/security/permissions";
 
 // The audit trail (design doc 03 §audit_log): admins and the board. Filters are a plain GET form,
@@ -22,8 +24,8 @@ import { can } from "@/core/security/permissions";
 const Filters = z.object({
   actor: z.uuid().optional().catch(undefined),
   group: z.enum(AUDIT_GROUPS).optional().catch(undefined),
-  from: z.iso.date().optional().catch(undefined),
-  until: z.iso.date().optional().catch(undefined),
+  from: z.iso.date().refine(isPlausibleDate).optional().catch(undefined),
+  until: z.iso.date().refine(isPlausibleDate).optional().catch(undefined),
   page: z.coerce.number().int().min(1).max(10_000).catch(1),
 });
 
@@ -35,20 +37,13 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function AuditPage({ searchParams }: PageProps<"/dashboard/settings/audit">) {
   const { role } = await requireStaffPage("audit.view");
   const raw = await searchParams;
-  const filters = Filters.parse(Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, Array.isArray(v) ? v[0] : v || undefined])));
+  const filters = Filters.parse(firstParams(raw));
   const [t, format, actors, { events, total }] = await Promise.all([
     getTranslations("audit"),
     getFormatter(),
     listAuditActors(),
     listAuditEvents({ actorUserId: filters.actor, group: filters.group, fromDay: filters.from, untilDay: filters.until }, filters.page),
   ]);
-  const pages = Math.max(1, Math.ceil(total / AUDIT_PAGE_SIZE));
-  const pageLink = (page: number) => {
-    const query = new URLSearchParams(
-      Object.entries({ ...filters, page: String(page) }).filter((e): e is [string, string] => typeof e[1] === "string"),
-    );
-    return `${ROUTES.audit}?${query}`;
-  };
   // IP addresses are only for whoever manages the installation, not for the whole board.
   const showIp = can(role, "audit.ips");
 
@@ -123,21 +118,7 @@ export default async function AuditPage({ searchParams }: PageProps<"/dashboard/
         </Table>
       )}
 
-      {pages > 1 && (
-        <nav className="flex items-center gap-3" aria-label={t("pagination")}>
-          {filters.page > 1 && (
-            <Link href={pageLink(filters.page - 1)} className={buttonVariants({ variant: "outline", size: "sm" })}>
-              {t("previous")}
-            </Link>
-          )}
-          <span className="text-sm text-muted-foreground">{t("page", { page: filters.page, pages })}</span>
-          {filters.page < pages && (
-            <Link href={pageLink(filters.page + 1)} className={buttonVariants({ variant: "outline", size: "sm" })}>
-              {t("next")}
-            </Link>
-          )}
-        </nav>
-      )}
+      <Pager namespace="audit" basePath={ROUTES.audit} filters={filters} pages={Math.ceil(total / AUDIT_PAGE_SIZE)} />
     </div>
   );
 }

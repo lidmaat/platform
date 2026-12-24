@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { afterAll, beforeAll, vi } from "vitest";
+import type { DomainError } from "@/core/errors";
 import { recommendsTwoFactor, type StartingRole } from "@/core/security/permissions";
 import { ensureStartingRoles, findRoleByKey } from "@/modules/staff/roles";
 import { db } from "@/db";
@@ -92,6 +93,22 @@ export function apiCall(
     },
     body: options.body ? JSON.stringify(options.body) : undefined,
   });
+}
+
+/** The JSON of an answer. */
+export const json = async <T = Record<string, unknown>>(res: Response | Promise<Response>) => (await (await res).json()) as T;
+
+/** The basket cookie an answer sets, if any. */
+export const cookieOf = (res: Response) => /lidmaat\.cart=[^;]+/.exec(res.headers.get("set-cookie") ?? "")?.[0];
+
+/** The DomainError `p` ends with; fails when it ends well. */
+export async function failure(p: Promise<unknown>): Promise<DomainError> {
+  try {
+    await p;
+  } catch (err) {
+    return err as DomainError;
+  }
+  throw new Error("expected a DomainError");
 }
 
 // --- Environment

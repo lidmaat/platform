@@ -1,16 +1,15 @@
 import { randomUUID } from "node:crypto";
-import { containsPattern } from "@/core/text";
-import { and, asc, count, eq, gte, ilike, inArray, isNull, or, sql } from "drizzle-orm";
+import { containsPattern, type LocalizedText } from "@/core/text";
+import { and, asc, count, eq, ilike, inArray, isNull, or, sql } from "drizzle-orm";
 import { DomainError } from "@/core/errors";
-import { LIVE_WINDOW_MS } from "@/core/events";
 import { type CheckInResult, type TicketStatus } from "@/core/orders";
 import { type CheckInMessage } from "@/core/live-seats";
 import { performanceRoom } from "@/core/security/realtime-rooms";
-import { type LocalizedText } from "@/core/text";
 import { db, type Reader, type Tx } from "@/db";
 import { checkIn, event, order, orderLine, performance, seat, ticket, ticketType, user, venue } from "@/db/schema";
 import { publish } from "@/modules/realtime/hub";
 import { logger } from "@/server/logger";
+import { fullName, liveAround, seatColumns, type SeatLabel, seatOf } from "./shared";
 import { codeFromQr } from "./ticket-code";
 
 // Scanning a ticket at the door (design doc 05 §8, design doc 12 M5.1): one transaction per scan. Every result
@@ -33,10 +32,8 @@ export type ScanInput = {
   performanceId: string;
 };
 
-export type SeatLabel = { groupKind: string; groupLabel: string; label: string } | null;
-
 /** What the scanner's screen shows about the ticket (never the code or the signature). */
-export type ScannedTicket = {
+type ScannedTicket = {
   ticketId: string;
   orderNumber: string;
   attendeeName: string;
@@ -45,10 +42,7 @@ export type ScannedTicket = {
 };
 
 /** "Binnen: X / Y" for the chosen performance: valid tickets, and how many of them are in. */
-export type ScanCounts = { checkedIn: number; valid: number };
-
-/** What the performance room hears on a first scan (design doc 12 M5.4); the shape lives in core, so client code can read it too. */
-export type CheckInLiveMessage = CheckInMessage;
+type ScanCounts = { checkedIn: number; valid: number };
 
 export type ScanOutcome =
   | { result: "invalid" }
@@ -130,9 +124,7 @@ async function loadTicket(tx: Tx, code: string): Promise<TicketRow | null> {
       buyerFirstName: order.buyerFirstName,
       buyerLastName: order.buyerLastName,
       ticketTypeName: ticketType.name,
-      groupKind: seat.groupKind,
-      groupLabel: seat.groupLabel,
-      label: seat.label,
+      ...seatColumns,
       performanceStartsAt: performance.startsAt,
       eventTitle: event.title,
     })
@@ -217,9 +209,9 @@ export async function scanQr(input: ScanInput, now = new Date()): Promise<ScanOu
     const display: ScannedTicket = {
       ticketId: found.ticketId,
       orderNumber: found.orderNumber ?? "",
-      attendeeName: found.attendeeName ?? `${found.buyerFirstName ?? ""} ${found.buyerLastName ?? ""}`.trim(),
+      attendeeName: found.attendeeName ?? fullName(found.buyerFirstName, found.buyerLastName),
       ticketTypeName: found.ticketTypeName,
-      seat: found.groupKind ? { groupKind: found.groupKind, groupLabel: found.groupLabel!, label: found.label! } : null,
+      seat: seatOf(found),
     };
     // Read per answer, after the change: an `ok` scan counts itself ("binnen: X / Y").
     const countsNow = () => scanCounts(tx, input.performanceId);
@@ -307,13 +299,7 @@ export async function listScannablePerformances(now = new Date()): Promise<ScanP
     .from(performance)
     .innerJoin(event, eq(event.id, performance.eventId))
     .leftJoin(venue, eq(venue.id, performance.venueId))
-    .where(
-      and(
-        inArray(event.status, ["published", "closed"]),
-        eq(performance.status, "scheduled"),
-        gte(performance.startsAt, new Date(now.getTime() - LIVE_WINDOW_MS)),
-      ),
-    )
+    .where(liveAround(now))
     .orderBy(asc(performance.startsAt), asc(performance.id));
   const counts = await countsByPerformance(
     db(),
@@ -356,9 +342,7 @@ export async function searchScanTickets(performanceId: string, q: string): Promi
       buyerFirstName: order.buyerFirstName,
       buyerLastName: order.buyerLastName,
       ticketTypeName: ticketType.name,
-      groupKind: seat.groupKind,
-      groupLabel: seat.groupLabel,
-      label: seat.label,
+      ...seatColumns,
     })
     .from(ticket)
     .innerJoin(orderLine, eq(orderLine.id, ticket.orderLineId))
@@ -382,9 +366,9 @@ export async function searchScanTickets(performanceId: string, q: string): Promi
     ticketId: r.ticketId,
     code: r.code,
     orderNumber: r.orderNumber ?? "",
-    attendeeName: r.attendeeName ?? `${r.buyerFirstName ?? ""} ${r.buyerLastName ?? ""}`.trim(),
+    attendeeName: r.attendeeName ?? fullName(r.buyerFirstName, r.buyerLastName),
     ticketTypeName: r.ticketTypeName,
-    seat: r.groupKind ? { groupKind: r.groupKind, groupLabel: r.groupLabel!, label: r.label! } : null,
+    seat: seatOf(r),
     status: r.status,
     checkedInAt: r.checkedInAt,
   }));

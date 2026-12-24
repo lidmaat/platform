@@ -81,13 +81,17 @@ const view = (cart: Cart) => ({
   })),
 });
 
+const performanceAddress = {
+  eventSlug: z.string().regex(SLUG).openapi({ example: "peter-pan" }),
+  performanceSlug: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}-\d{4}$/)
+    .openapi({ example: "2027-03-14-2000" }),
+};
+
 const SeatsBody = z
   .object({
-    eventSlug: z.string().regex(SLUG).openapi({ example: "peter-pan" }),
-    performanceSlug: z
-      .string()
-      .regex(/^\d{4}-\d{2}-\d{2}-\d{4}$/)
-      .openapi({ example: "2027-03-14-2000" }),
+    ...performanceAddress,
     seatKeys: z.array(z.string().regex(KEY)).min(1).max(MAX_SEATS_PER_REQUEST),
     allowSingles: z.boolean().optional().openapi({ description: "Holding only: choose anyway after `single_seat` advised against it." }),
   })
@@ -95,11 +99,7 @@ const SeatsBody = z
 
 const PlacesBody = z
   .object({
-    eventSlug: z.string().regex(SLUG).openapi({ example: "peter-pan" }),
-    performanceSlug: z
-      .string()
-      .regex(/^\d{4}-\d{2}-\d{2}-\d{4}$/)
-      .openapi({ example: "2027-03-14-2000" }),
+    ...performanceAddress,
     ticketTypeId: z.uuid(),
     quantity: z
       .number()
@@ -210,6 +210,21 @@ function setCartCookie(c: Context, token: string, expires: Date) {
   });
 }
 
+/** Puts `tickets` more in the basket through `fill`, within the limits per network; a new basket gets its cookie. */
+async function fillCart(c: Context, tickets: number, fill: (token: string | null) => Promise<Cart>) {
+  const token = await openTokenOf(c);
+  if (!token) newBaskets.refuseWhenOver(c.req.raw.headers);
+  // Its own basket is not counted (one order's tickets at most): the other baskets of the network plus this choice.
+  networkHolds.refuseWhenOver(c.req.raw.headers, token, tickets);
+  const cart = await fill(token);
+  networkHolds.record(c.req.raw.headers, cart.token ?? token!, cart);
+  if (cart.token) {
+    newBaskets.count(c.req.raw.headers);
+    setCartCookie(c, cart.token, cart.expiresAt);
+  }
+  return view(cart);
+}
+
 export const cartRoutes = new OpenAPIHono()
   .openapi(getCartRoute, async (c) => {
     const token = tokenOf(c);
@@ -221,32 +236,13 @@ export const cartRoutes = new OpenAPIHono()
     const { eventSlug, performanceSlug, seatKeys, allowSingles } = c.req.valid("json");
     const performanceId = await findPublicPerformanceId(eventSlug, performanceSlug);
     if (!performanceId) throw new DomainError("performance_not_found");
-    const token = await openTokenOf(c);
-    if (!token) newBaskets.refuseWhenOver(c.req.raw.headers);
-    networkHolds.refuseWhenOver(c.req.raw.headers, token, seatKeys.length);
-    const cart = await holdSeats({ token, performanceId, seatKeys, allowSingles });
-    networkHolds.record(c.req.raw.headers, cart.token ?? token!, cart);
-    if (cart.token) {
-      newBaskets.count(c.req.raw.headers);
-      setCartCookie(c, cart.token, cart.expiresAt);
-    }
-    return c.json(view(cart), 200);
+    return c.json(await fillCart(c, seatKeys.length, (token) => holdSeats({ token, performanceId, seatKeys, allowSingles })), 200);
   })
   .openapi(placesRoute, async (c) => {
     const { eventSlug, performanceSlug, ticketTypeId, quantity } = c.req.valid("json");
     const performanceId = await findPublicPerformanceId(eventSlug, performanceSlug);
     if (!performanceId) throw new DomainError("performance_not_found");
-    const token = await openTokenOf(c);
-    if (!token) newBaskets.refuseWhenOver(c.req.raw.headers);
-    // Its own basket is not counted (one order's tickets at most): the other baskets of the network plus this choice.
-    networkHolds.refuseWhenOver(c.req.raw.headers, token, quantity);
-    const cart = await setPlaces({ token, performanceId, ticketTypeId, quantity });
-    networkHolds.record(c.req.raw.headers, cart.token ?? token!, cart);
-    if (cart.token) {
-      newBaskets.count(c.req.raw.headers);
-      setCartCookie(c, cart.token, cart.expiresAt);
-    }
-    return c.json(view(cart), 200);
+    return c.json(await fillCart(c, quantity, (token) => setPlaces({ token, performanceId, ticketTypeId, quantity })), 200);
   })
   .openapi(releaseRoute, async (c) => {
     const { eventSlug, performanceSlug, seatKeys } = c.req.valid("json");

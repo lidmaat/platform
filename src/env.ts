@@ -1,12 +1,24 @@
 import { isIP } from "node:net";
 import { z } from "zod";
 import { processState } from "@/server/process-state";
+import { isHttps } from "./server/http";
 
 /** Who may read /api/v1/openapi.json (API_DOCS). */
 const API_DOCS_MODES = ["public", "admin", "off"] as const;
 export type ApiDocsMode = (typeof API_DOCS_MODES)[number];
 
 const emptyAsUndefined = (v: unknown) => (v === "" ? undefined : v);
+
+/** A comma-separated list; empty or not set = an empty list. */
+const commaList = z
+  .string()
+  .default("")
+  .transform((v) =>
+    v
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean),
+  );
 
 /** One TRUSTED_PROXIES entry: an IP address or a CIDR range. */
 function isAddressOrRange(value: string): boolean {
@@ -17,8 +29,6 @@ function isAddressOrRange(value: string): boolean {
   const n = Number(bits);
   return /^\d+$/.test(bits) && n <= (version === 4 ? 32 : 128);
 }
-
-const isHttps = (url: string) => new URL(url).protocol === "https:";
 
 /** localhost or a loopback address: only reachable from this machine. */
 function isLoopback(url: string): boolean {
@@ -40,16 +50,7 @@ const schema = z
     // Previous BETTER_AUTH_SECRET values (comma-separated), still accepted when reading sealed
     // values and ticket QR signatures made before a rotation; new ones always use the current secret.
     // Only for a routine rotation: a leaked secret must not be listed (README, "After a leak").
-    BETTER_AUTH_SECRET_PREVIOUS: z
-      .string()
-      .default("")
-      .transform((v) =>
-        v
-          .split(",")
-          .map((s) => s.trim())
-          .filter(Boolean),
-      )
-      .pipe(z.array(z.string().min(32, "Every previous secret needs at least 32 characters"))),
+    BETTER_AUTH_SECRET_PREVIOUS: commaList.pipe(z.array(z.string().min(32, "Every previous secret needs at least 32 characters"))),
     // Required in production (see below); in development Mailpit from compose.yaml.
     SMTP_URL: z.preprocess(emptyAsUndefined, z.url({ protocol: /^smtps?$/ }).optional()),
     MAIL_FROM: z.preprocess(emptyAsUndefined, z.string().includes("@").optional()),
@@ -61,15 +62,8 @@ const schema = z
     DASHBOARD_ORIGIN: z.preprocess(emptyAsUndefined, z.url({ protocol: /^https?$/ }).optional()),
     // Own addresses of this organization next to APP_URL (comma-separated host names, set by the dashboard's provisioner). They are
     // trusted origins for the API and sign-in; links and mails keep using APP_URL.
-    EXTRA_DOMAINS: z
-      .string()
-      .default("")
-      .transform((v) =>
-        v
-          .split(",")
-          .map((s) => s.trim().toLowerCase())
-          .filter(Boolean),
-      )
+    EXTRA_DOMAINS: commaList
+      .transform((list) => list.map((s) => s.toLowerCase()))
       .pipe(z.array(z.string().regex(/^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/, "Not a host name"))),
     // Plain smtp:// to another machine is refused unless it upgrades with STARTTLS (mails carry one-time links). A test mail catcher like
     // Mailpit offers none: for a test installation whose mail never leaves a private network, "true" lets it send in plain text. Never for real mail.
@@ -81,16 +75,7 @@ const schema = z
     TEST_PAYMENTS: z.preprocess(emptyAsUndefined, z.enum(["on", "off"]).optional()),
     // Reverse proxies whose addresses X-Forwarded-For may contain (IPs or CIDR ranges,
     // comma-separated). Empty = the header is ignored (src/server/http.ts); production requires it.
-    TRUSTED_PROXIES: z
-      .string()
-      .default("")
-      .transform((v) =>
-        v
-          .split(",")
-          .map((s) => s.trim())
-          .filter(Boolean),
-      )
-      .pipe(z.array(z.string().refine(isAddressOrRange, "Not an IP address or CIDR range"))),
+    TRUSTED_PROXIES: commaList.pipe(z.array(z.string().refine(isAddressOrRange, "Not an IP address or CIDR range"))),
     WORKER_MODE: z.enum(["inline", "off"]).default("inline"),
     // Uploaded files (src/modules/files/index.ts): a folder, relative to the working directory or
     // absolute. Back it up together with the database.
@@ -102,6 +87,9 @@ const schema = z
     LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
   })
   .superRefine((value, ctx) => {
+    if (Boolean(value.DASHBOARD_PUBLIC_KEY) !== Boolean(value.DASHBOARD_ORIGIN)) {
+      ctx.addIssue({ code: "custom", path: ["DASHBOARD_ORIGIN"], message: "DASHBOARD_PUBLIC_KEY and DASHBOARD_ORIGIN go together" });
+    }
     if (value.NODE_ENV !== "production") return;
     if (value.TEST_PAYMENTS === "on") {
       ctx.addIssue({ code: "custom", path: ["TEST_PAYMENTS"], message: "Never in production: anyone could mark an order paid" });
@@ -122,9 +110,6 @@ const schema = z
         path: ["BETTER_AUTH_SECRET"],
         message: "A placeholder or too predictable: generate one with `openssl rand -base64 32`",
       });
-    }
-    if (Boolean(value.DASHBOARD_PUBLIC_KEY) !== Boolean(value.DASHBOARD_ORIGIN)) {
-      ctx.addIssue({ code: "custom", path: ["DASHBOARD_ORIGIN"], message: "DASHBOARD_PUBLIC_KEY and DASHBOARD_ORIGIN go together" });
     }
     // Without one, X-Forwarded-For is ignored and every client shares one rate-limit bucket (src/server/http.ts):
     // the first busy sale, or one stranger, would hit the limits for everyone. This machine itself has no proxy.

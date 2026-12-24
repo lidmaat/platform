@@ -15,7 +15,7 @@ import { mimeTypeOf, processImage } from "./images";
 import { type FileView, toFileView } from "./view";
 
 export { InvalidCropError, UnsupportedImageError } from "./images";
-export { type FileView, toFileView } from "./view";
+export { type FileView } from "./view";
 
 // Uploaded files (design doc 02 §2.21, design doc 03 §file). Uploading only stores the file; a
 // feature attaches it by saving its id (e.g. organization.logo_file_id). Files nothing
@@ -100,16 +100,20 @@ const UNUSED_FILE_GRACE_HOURS = 24;
 /** Removes files nothing refers to. Returns how many were removed. */
 export async function cleanupUnusedFiles(now = new Date()): Promise<number> {
   const cutoff = new Date(now.getTime() - UNUSED_FILE_GRACE_HOURS * 3600_000);
+  const unused = sql`not exists (select 1 from (${usedFileIds()}) as used(id) where used.id = ${file.id})`;
   const candidates = await db()
     .select({ id: file.id, storageKey: file.storageKey })
     .from(file)
-    .where(and(lt(file.createdAt, cutoff), sql`not exists (select 1 from (${usedFileIds()}) as used(id) where used.id = ${file.id})`));
+    .where(and(lt(file.createdAt, cutoff), unused));
 
   let removed = 0;
   for (const candidate of candidates) {
     try {
-      // The foreign keys stop this if the file got attached in the meantime.
-      const deleted = await db().delete(file).where(eq(file.id, candidate.id)).returning({ id: file.id });
+      // Attached in the meantime: the foreign keys stop this, and `unused` for a description's images, which have none.
+      const deleted = await db()
+        .delete(file)
+        .where(and(eq(file.id, candidate.id), unused))
+        .returning({ id: file.id });
       if (deleted.length === 0) continue;
     } catch (err) {
       if (pgError(err)?.code === FOREIGN_KEY_VIOLATION) continue;

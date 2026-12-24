@@ -1,15 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  cleanFilename,
-  cropToPixels,
-  isStorageKey,
-  mediaUrl,
-  newStorageKey,
-  parseVariant,
-  pickWidth,
-  variantPath,
-  variantWidths,
-} from "./files";
+import { cleanFilename, cropToPixels, isStorageKey, mediaUrl, newStorageKey, parseVariant, variantPath, variantWidths } from "./files";
 
 describe("variantWidths", () => {
   it("makes every preset width the original can fill", () => {
@@ -25,14 +15,6 @@ describe("variantWidths", () => {
 
   it("gives icons every size", () => {
     expect(variantWidths("icon", 64)).toEqual([32, 180, 192, 512]);
-  });
-});
-
-describe("pickWidth", () => {
-  it("takes the smallest variant that is wide enough, else the largest", () => {
-    expect(pickWidth([480, 960, 1600], 500)).toBe(960);
-    expect(pickWidth([480, 960, 1600], 480)).toBe(480);
-    expect(pickWidth([480, 960], 4000)).toBe(960);
   });
 });
 

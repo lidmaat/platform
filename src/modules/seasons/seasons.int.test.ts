@@ -3,18 +3,11 @@ import { createApi } from "@/api/app";
 import { db } from "@/db";
 import { auditLog } from "@/db/schema";
 import { type Season, seasonForDay } from "@/modules/seasons";
-import { resetDatabase, seedOrg, signInAs } from "@test/helpers";
+import { resetDatabase, seedOrg, signInAs, apiCall } from "@test/helpers";
 
 const api = createApi();
-const ORIGIN = "http://localhost:3000";
 
-function call(method: string, path: string, cookie?: string, body?: object) {
-  return api.request(`${ORIGIN}/api/v1${path}`, {
-    method,
-    headers: { origin: ORIGIN, ...(cookie ? { cookie } : {}), ...(body ? { "content-type": "application/json" } : {}) },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-}
+const call = (method: string, path: string, cookie?: string, body?: object) => apiCall(api, method, path, { cookie, body });
 
 const s2027 = { name: { nl: "Seizoen 2027–2028", en: "Season 2027–2028" }, startsOn: "2027-09-01", endsOn: "2028-08-31" };
 
@@ -76,6 +69,13 @@ describe("/seasons", () => {
     expect([a.status, b.status]).toEqual([201, 201]);
     const slugs = [(await a.json()) as Season, (await b.json()) as Season].map((s) => s.slug);
     expect(new Set(slugs).size).toBe(2);
+  });
+
+  it("takes a change without fields as no change", async () => {
+    const season = await create(s2027);
+    const res = await call("PATCH", `/seasons/${season.id}`, admin, {});
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual(season);
   });
 
   it("refuses a change that ends before it starts", async () => {

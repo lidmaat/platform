@@ -6,7 +6,7 @@ import { CART_EXPIRY_QUEUE, lastCompleted } from "./queue";
 // What GET /api/v1/health and /health/worker report (src/api/routes/setup.ts).
 
 /** The worker runs the job that ends baskets every minute: when it has not finished one for this long, it is late. */
-export const WORKER_LATE_MS = 3 * 60_000;
+const WORKER_LATE_MS = 3 * 60_000;
 
 /** Whether the database answers a query now. */
 export async function databaseReachable(): Promise<boolean> {
@@ -28,7 +28,7 @@ export async function workerStatus(now = Date.now()) {
  * A mail normally goes out within seconds; one still waiting after this long means SMTP is down or
  * refuses it (the queue keeps retrying for about three hours, src/server/queue.ts).
  */
-export const MAIL_LATE_MS = 15 * 60_000;
+const MAIL_LATE_MS = 15 * 60_000;
 
 /** Whether mail goes out: the oldest mail still waiting, and how many gave up in the last day. */
 export async function mailStatus(now = Date.now()) {
