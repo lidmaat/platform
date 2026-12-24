@@ -267,7 +267,7 @@ modules/orders  -> modules/events/locks (one lock order for both)
 
 **Critical issues**: none. **Recommendations**: none open; S2 and F16 are fixed.
 
-**Nice-to-haves**: some exports are used only in their own file. Commit `8af7e70` has a type error on its own that `49028aa` fixes.
+**Nice-to-haves**: some exports are used only in their own file. Commit `38bc09f` has a type error on its own that `f9b0e18` fixes.
 
 ### Convention Compliance Checklist
 

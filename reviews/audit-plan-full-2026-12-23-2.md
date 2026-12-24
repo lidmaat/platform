@@ -2,7 +2,7 @@
 
 **Date**: 2026-12-23
 **Mode**: Repo Health, after the fixes of the first run
-**Source**: branch `audit/full-2026-12-23` at `6ee29f6` (from `development` at `306592d`)
+**Source**: branch `audit/full-2026-12-23` at `7cf0e07` (from `development` at `306592d`)
 **Lenses Run**: 10/10
 **Lenses Skipped**: none (the Rust/Tauri parts of the lenses were read as their Hono/Drizzle/Next.js counterparts)
 
@@ -245,7 +245,7 @@ core/uuid, core/locale (new shared rules) <- app, core
 
 **Critical issues**: none. **Recommendations**: S2.
 
-**Nice-to-haves**: `FailedMailsAlert` repeats the server's `MAX_RESEND_AT_ONCE`. Commit `8af7e70` has a type error on its own that `49028aa`
+**Nice-to-haves**: `FailedMailsAlert` repeats the server's `MAX_RESEND_AT_ONCE`. Commit `38bc09f` has a type error on its own that `f9b0e18`
 fixes: take the two together when bisecting.
 
 ### Convention Compliance Checklist
