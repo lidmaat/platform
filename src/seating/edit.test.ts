@@ -1,43 +1,38 @@
 import { describe, expect, it } from "vitest";
+import { addRow, addRowBlock, addShape, addTable, duplicateItems, ensureSection, nextRowLabel, rectangularHall } from "./edit";
 import {
-  addRow,
-  addRowBlock,
-  addShape,
-  addTable,
-  addZone,
-  contentBounds,
-  curveRow,
   deleteItems,
-  deleteSeats,
-  deleteZone,
-  duplicateItems,
-  ensureSection,
-  fitPlan,
-  groupsOfSeats,
   itemAt,
   itemBounds,
-  itemsInBox,
   moveItems,
-  moveSeats,
   newKey,
-  nextRowLabel,
-  rectangularHall,
+  contentBounds,
+  deleteSeats,
+  groupsOfSeats,
+  itemsInBox,
+  moveSeats,
+  seatAt,
+  seatKeysOf,
+  seatsInBox,
+} from "./items";
+import {
+  addZone,
+  curveRow,
+  deleteZone,
+  fitPlan,
   relabelGroup,
   renumberRow,
   renumberTable,
   resizePlan,
   rowCurve,
   rowNumbering,
-  seatAt,
-  seatKeysOf,
-  seatsInBox,
   setSeatTag,
   setSeatZone,
   updateRowGeometry,
   updateShape,
   updateZone,
   setSeatStyle,
-} from "./edit";
+} from "./modify";
 import { countSeats, emptyLayout, KEY, type Layout, LayoutSchema, listSeats, newPlanLayout, type Row } from "./layout";
 import { issueTarget, layoutIssues } from "./rules";
 
@@ -164,7 +159,7 @@ describe("changes", () => {
   const row = (layout: Layout, i = 0) => layout.sections[0]!.groups[i] as Row;
 
   describe("curving rows", () => {
-    it("bends a row like rowPositions and reads the curve back", () => {
+    it("bends a row along an arc and reads the curve back", () => {
       const { layout, key } = withRow(5);
       const curved = curveRow(layout, key, 40);
       expect(row(curved).seats.map((s) => s.y)).toEqual([200, 230, 240, 230, 200]);

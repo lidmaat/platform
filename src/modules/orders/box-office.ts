@@ -1,7 +1,7 @@
-import { and, asc, eq, gte, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import type { Actor } from "@/core/audit";
 import { DomainError } from "@/core/errors";
-import { LIVE_WINDOW_MS, priceInZone, type SeatStatus } from "@/core/events";
+import { priceInZone, type SeatStatus } from "@/core/events";
 import { type Locale } from "@/core/locale";
 import { type LocalizedText } from "@/core/text";
 import { holdDeadline, holdExpired } from "@/core/orders";
@@ -11,11 +11,12 @@ import { recordChange } from "@/modules/audit";
 import { announcePlaces, announceSeatChanges } from "@/modules/events/live-seats";
 import { PERFORMANCE_LOCK } from "@/modules/events/locks";
 import { placesTaken } from "@/modules/events/places";
-import { seal } from "@/server/seal";
+import { seal, hashToken, newToken } from "@/server/seal";
 import { describe, nextOrderNumber } from "./checkout";
 import { confirmOrder } from "./confirm";
-import { dropHeldLines, refuseSingleSeats, seatHoldMinutes, singleSeatRuleOf, ticketsOfTypeAtPerformance } from "./holds";
-import { hashToken, newToken, ORDER_TOKEN_PURPOSE } from "./token";
+import { dropHeldLines, refuseSingleSeats, singleSeatRuleOf, ticketsOfTypeAtPerformance } from "./holds";
+import { seatHoldMinutes } from "./cart";
+import { liveAround, ORDER_TOKEN_PURPOSE } from "./shared";
 
 // Selling at the box office (design doc 05 §7, "Bestelling toevoegen"): staff pick seats or a number of places, a ticket type
 // for each, the buyer and how they pay, and the order is made in one transaction, with no basket in between. Staff may
@@ -27,7 +28,7 @@ import { hashToken, newToken, ORDER_TOKEN_PURPOSE } from "./token";
 export const ANONYMOUS_BUYER = { firstName: "Kassaverkoop", lastName: "–" } as const;
 
 export const BOX_OFFICE_PAYMENTS = ["cash", "online"] as const;
-export type BoxOfficePayment = (typeof BOX_OFFICE_PAYMENTS)[number];
+type BoxOfficePayment = (typeof BOX_OFFICE_PAYMENTS)[number];
 
 export type BoxOfficeInput = {
   performanceId: string;
@@ -250,14 +251,7 @@ export async function findBoxOfficePerformance(id: string, now = new Date()): Pr
     .from(performance)
     .innerJoin(event, eq(event.id, performance.eventId))
     .leftJoin(venue, eq(venue.id, performance.venueId))
-    .where(
-      and(
-        inArray(event.status, ["published", "closed"]),
-        eq(performance.status, "scheduled"),
-        gte(performance.startsAt, new Date(now.getTime() - LIVE_WINDOW_MS)),
-        eq(performance.id, id),
-      ),
-    );
+    .where(and(liveAround(now), eq(performance.id, id)));
   if (!row) return null;
   const { performance: p, event: e, venueName } = row;
   const hasSeats = p.seatingPlanVersionId !== null;

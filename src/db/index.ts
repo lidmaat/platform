@@ -94,10 +94,10 @@ export async function lockRow<T extends PgTable & { id: PgColumn }>(
 // Errors from PostgreSQL, as drizzle wraps them: the driver's error sits in `cause`.
 // The codes are the SQLSTATEs of https://www.postgresql.org/docs/current/errcodes-appendix.html
 
-export const UNIQUE_VIOLATION = "23505";
+const UNIQUE_VIOLATION = "23505";
 export const FOREIGN_KEY_VIOLATION = "23503";
 export const CHECK_VIOLATION = "23514";
-export const EXCLUSION_VIOLATION = "23P01";
+const EXCLUSION_VIOLATION = "23P01";
 
 /** The code and the constraint of a database error, or undefined when `err` is not one. */
 export function pgError(err: unknown): { code?: string; constraint?: string } | undefined {

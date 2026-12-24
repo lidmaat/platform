@@ -26,7 +26,7 @@ import { Section } from "@/components/dashboard/page-parts";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { MAX_UPLOAD_BYTES } from "@/core/files";
+import { MAX_UPLOAD_BYTES, MAX_UPLOAD_MB, PHOTO_ACCEPT } from "@/core/files";
 import { LOCALE_NAMES, orderLocales, type Locale } from "@/core/locale";
 import { safeHref, type RichNode } from "@/core/rich-text";
 import { type Description } from "@/modules/events";
@@ -67,8 +67,6 @@ function withImageUrls(doc: RichNode | undefined, images: Record<string, FileVie
         : n;
   return walk(doc);
 }
-
-const ACCEPT = "image/png,image/jpeg,image/webp";
 
 type ToolbarItem = { key: string; label: string; icon: ReactNode; active?: boolean; disabled?: boolean; onClick: () => void };
 
@@ -307,7 +305,7 @@ function LanguageEditor({
     if (!editor) return;
     setError(null);
     if (file.size > MAX_UPLOAD_BYTES) {
-      setError(t("tooLarge", { mb: MAX_UPLOAD_BYTES / 1024 / 1024 }));
+      setError(t("tooLarge", { mb: MAX_UPLOAD_MB }));
       return;
     }
     setUploading(true);
@@ -322,7 +320,7 @@ function LanguageEditor({
         code === "unsupported_file_type"
           ? t("unsupported")
           : code === "payload_too_large"
-            ? t("tooLarge", { mb: MAX_UPLOAD_BYTES / 1024 / 1024 })
+            ? t("tooLarge", { mb: MAX_UPLOAD_MB })
             : problemText(result.problem),
       );
       return;
@@ -352,7 +350,7 @@ function LanguageEditor({
       <input
         ref={input}
         type="file"
-        accept={ACCEPT}
+        accept={PHOTO_ACCEPT}
         className="sr-only"
         tabIndex={-1}
         aria-hidden

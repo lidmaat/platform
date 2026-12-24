@@ -3,8 +3,6 @@ import { ROUTES } from "@/core/constants";
 import { DomainError } from "@/core/errors";
 import { can } from "@/core/security/permissions";
 import { MAX_PRICE_CENTS } from "@/core/money";
-import { ORDER_CHANNELS, ORDER_STATUSES, TICKET_STATUSES } from "@/core/orders";
-import { PAYMENT_PROVIDERS, PAYMENT_STATUSES, REFUND_MODES, REFUND_STATUSES } from "@/core/payments";
 import {
   ANONYMOUS_BUYER,
   BOX_OFFICE_PAYMENTS,
@@ -27,8 +25,10 @@ import {
 import { previewEmail } from "@/modules/mail";
 import { defaultProvider } from "@/modules/payments";
 import { KEY } from "@/seating/layout";
-import { actorOf, defineRoute, IdParams, iso, LocaleSchema, LocalizedTextSchema, orNull, safeText } from "../kit";
+import { actorOf, defineRoute, IdParams, iso, LocaleSchema, orNull, safeText } from "../kit";
 import { limitPerStaff, type StaffEnv } from "../middleware";
+import { PLACED_STATUSES } from "@/core/orders";
+import { OrderRowSchema, OrderDetailSchema } from "./order-schemas";
 
 // Orders for the staff (design doc 05 §5): finding, reading, cancelling, recording refunds, a note and sending the tickets again.
 // Reading needs orders.view; cancelling, refunds and settling late payments orders.refund (money is involved);
@@ -37,123 +37,6 @@ import { limitPerStaff, type StaffEnv } from "../middleware";
 const MAX_NOTE_LENGTH = 2000;
 const MAX_REASON_LENGTH = 500;
 const MAX_BOX_OFFICE_TICKETS = 200;
-const SeatSchema = orNull(z.object({ groupKind: z.string(), groupLabel: z.string(), label: z.string() }));
-const STATUSES = ORDER_STATUSES.filter((s) => s !== "cart") as [Exclude<(typeof ORDER_STATUSES)[number], "cart">, ...never[]];
-
-const OrderRowSchema = z
-  .object({
-    id: z.uuid(),
-    number: z.string().openapi({ example: "2027-000123" }),
-    status: z.enum(ORDER_STATUSES),
-    channel: z.enum(ORDER_CHANNELS),
-    buyerName: z.string(),
-    buyerEmail: z.string(),
-    totalCents: z.number().int(),
-    createdAt: z.iso.datetime(),
-    eventTitle: orNull(LocalizedTextSchema).openapi({ description: "Null when the order ran out: its lines are gone." }),
-    needsAttention: z.boolean().openapi({
-      description:
-        "Paid, but this payment could not confirm the order (it ran out, its seats went elsewhere, or another payment confirmed it): a person has to settle it.",
-    }),
-  })
-  .openapi("OrderRow");
-
-const OrderDetailSchema = z
-  .object({
-    id: z.uuid(),
-    number: z.string(),
-    status: z.enum(ORDER_STATUSES),
-    channel: z.enum(ORDER_CHANNELS),
-    locale: z.string(),
-    buyer: z.object({ firstName: z.string(), lastName: z.string(), email: z.string(), phone: orNull(z.string()) }),
-    totalCents: z.number().int(),
-    createdAt: z.iso.datetime(),
-    confirmedAt: orNull(z.iso.datetime()),
-    cancelledAt: orNull(z.iso.datetime()),
-    expiresAt: orNull(z.iso.datetime()).openapi({ description: "Until when an order waiting for payment holds its seats." }),
-    internalNote: orNull(z.string()),
-    buyerPage: orNull(z.string()).openapi({
-      description:
-        "The buyer's own page (tickets, PDF, paying). It holds the order's secret: do not share it beyond the buyer. Null without `orders.create`.",
-    }),
-    lines: z.array(
-      z.object({
-        id: z.uuid(),
-        eventTitle: LocalizedTextSchema,
-        eventSlug: z.string(),
-        startsAt: z.iso.datetime(),
-        ticketTypeName: LocalizedTextSchema,
-        quantity: z.number().int(),
-        seat: SeatSchema,
-        unitPriceCents: z.number().int(),
-        totalCents: z.number().int(),
-      }),
-    ),
-    tickets: z.array(
-      z.object({
-        id: z.uuid(),
-        status: z.enum(TICKET_STATUSES),
-        ticketTypeName: LocalizedTextSchema,
-        seat: SeatSchema,
-        checkedInAt: orNull(z.iso.datetime()),
-        priceCents: z.number().int().openapi({ description: "What the ticket cost: its share of its order line." }),
-      }),
-    ),
-    payments: z.array(
-      z.object({
-        id: z.uuid(),
-        provider: z.enum(PAYMENT_PROVIDERS),
-        status: z.enum(PAYMENT_STATUSES),
-        amountCents: z.number().int(),
-        createdAt: z.iso.datetime(),
-        paidAt: orNull(z.iso.datetime()),
-        needsAttention: z.boolean(),
-        refundedCents: z.number().int(),
-        refundableCents: z.number().int().openapi({
-          description:
-            "What can still be recorded as paid back: what is left of it, less what the order keeps (the value of its valid tickets).",
-        }),
-        refunds: z.array(
-          z.object({
-            id: z.uuid(),
-            amountCents: z.number().int(),
-            status: z.enum(REFUND_STATUSES).openapi({
-              description: "`pending`: the provider is still paying it back; `failed`: it did not, and the amount counts for nothing.",
-            }),
-            mode: z.enum(REFUND_MODES).openapi({
-              description: "`api`: Lidmaat asked the provider to pay it back; `manual`: paid back elsewhere and only recorded.",
-            }),
-            needsAttention: z.boolean().openapi({
-              description:
-                "Pending, and the provider has not answered about it for an hour (the account was removed, the key changed): " +
-                "its amount stays reserved until a person checks the provider's dashboard and settles it (`POST …/refunds/{refundId}/settle`).",
-            }),
-            reason: orNull(z.string()),
-            createdAt: z.iso.datetime(),
-            createdBy: orNull(z.string()).openapi({ description: "The staff member who recorded it; null once their account is gone." }),
-          }),
-        ),
-        providerRefunds: z
-          .boolean()
-          .openapi({ description: "Whether this payment's provider can pay back through its own API (POST with `viaProvider`)." }),
-      }),
-    ),
-    mails: z.array(
-      z.object({
-        id: z.uuid(),
-        template: z.string().openapi({ example: "orderConfirmed" }),
-        toEmail: z.string(),
-        status: z.enum(["queued", "sent", "sent_unlogged", "failed"]),
-        error: orNull(z.string()),
-        createdAt: z.iso.datetime(),
-        sentAt: orNull(z.iso.datetime()),
-        resentFromId: orNull(z.uuid()).openapi({ description: "Sent again by a staff member: the mail it repeats." }),
-        sentBy: orNull(z.string()).openapi({ description: "Who sent it again; null when Lidmaat sent it (or their account is gone)." }),
-        hasPreview: z.boolean().openapi({ description: "Whether GET /orders/{id}/mails/{mailId}/preview can show it." }),
-      }),
-    ),
-  })
-  .openapi("OrderDetail");
 
 const listRoute = defineRoute({
   perm: "orders.view",
@@ -165,7 +48,7 @@ const listRoute = defineRoute({
     "Newest first, 50 per page. Baskets that were never ordered are not listed, nor orders that ran out unpaid (unless `status=expired`, or a payment came in after all).",
   query: z.object({
     q: z.string().trim().max(100).optional().openapi({ description: "Part of the number, the buyer's name or e-mail address." }),
-    status: z.enum(STATUSES).optional(),
+    status: z.enum(PLACED_STATUSES).optional(),
     attention: z.literal("true").optional().openapi({ description: "Only orders paid after they ran out." }),
     page: z.coerce.number().int().min(1).max(10_000).default(1),
   }),

@@ -1,12 +1,11 @@
 import { and, asc, count, desc, eq, ilike, inArray, ne, or, sql } from "drizzle-orm";
-import { containsPattern } from "@/core/text";
+import { containsPattern, type LocalizedText } from "@/core/text";
 import type { Actor } from "@/core/audit";
 import { ROUTES } from "@/core/constants";
 import { DomainError } from "@/core/errors";
 import { type Locale } from "@/core/locale";
 import { type OrderChannel, type OrderStatus, type TicketStatus } from "@/core/orders";
 import { type PaymentProvider, type PaymentStatus, REFUND_ATTENTION_AFTER_MS } from "@/core/payments";
-import { type LocalizedText } from "@/core/text";
 import { db, lockRow, type Tx } from "@/db";
 import { event, order, orderLine, payment, performance, performanceSeat, seat, ticket, ticketType } from "@/db/schema";
 import { announcePlaces, announceSeatChanges } from "@/modules/events/live-seats";
@@ -16,10 +15,9 @@ import { recordChange } from "@/modules/audit";
 import { listOrderMails, type MailRow, originalOrderMail } from "@/modules/mail/log";
 import { queueEmail } from "@/modules/mail/send";
 import { mailConfirmation } from "./confirm";
-import { announceOrder } from "./live";
 import { unsealOrNull } from "@/server/seal";
 import { addRefund, listRefunds, type OrderRefundResult, refundOrderViaProvider, refundState, type RefundView } from "./refunds";
-import { ORDER_TOKEN_PURPOSE } from "./token";
+import { announceOrder, fullName, ORDER_TOKEN_PURPOSE, seatColumns, type SeatLabel, seatOf } from "./shared";
 
 // Orders as staff see and handle them (design doc 05 §5, page /dashboard/tickets/orders): finding one, reading it,
 // cancelling it, a note, and sending its tickets again. Buyers never come here (see ./view.ts).
@@ -112,7 +110,7 @@ export async function listOrders(filters: OrderFilters, page: number): Promise<{
       number: r.number ?? "",
       status: r.status,
       channel: r.channel,
-      buyerName: `${r.first ?? ""} ${r.last ?? ""}`.trim(),
+      buyerName: fullName(r.first, r.last),
       buyerEmail: r.email ?? "",
       totalCents: r.totalCents,
       createdAt: r.createdAt,
@@ -121,8 +119,6 @@ export async function listOrders(filters: OrderFilters, page: number): Promise<{
     })),
   };
 }
-
-type Seat = { groupKind: string; groupLabel: string; label: string } | null;
 
 export type OrderDetail = {
   id: string;
@@ -147,7 +143,7 @@ export type OrderDetail = {
     startsAt: Date;
     ticketTypeName: LocalizedText;
     quantity: number;
-    seat: Seat;
+    seat: SeatLabel;
     unitPriceCents: number;
     totalCents: number;
   }[];
@@ -155,7 +151,7 @@ export type OrderDetail = {
     id: string;
     status: TicketStatus;
     ticketTypeName: LocalizedText;
-    seat: Seat;
+    seat: SeatLabel;
     checkedInAt: Date | null;
     /** What the ticket cost: its share of its order line. */
     priceCents: number;
@@ -178,9 +174,6 @@ export type OrderDetail = {
   mails: MailRow[];
 };
 
-const seatOf = (s: { groupKind: string | null; groupLabel: string | null; label: string | null }): Seat =>
-  s.groupKind ? { groupKind: s.groupKind, groupLabel: s.groupLabel!, label: s.label! } : null;
-
 /** The buyer's secret, for a link to their page; null when there is none or it cannot be opened (another secret). */
 const buyerToken = (sealed: string | null): string | null => (sealed ? (unsealOrNull(sealed, ORDER_TOKEN_PURPOSE) as string | null) : null);
 
@@ -201,9 +194,7 @@ export async function getOrderDetail(id: string, options: { withBuyerPage: boole
         startsAt: performance.startsAt,
         ticketTypeName: ticketType.name,
         quantity: orderLine.quantity,
-        groupKind: seat.groupKind,
-        groupLabel: seat.groupLabel,
-        label: seat.label,
+        ...seatColumns,
         unitPriceCents: orderLine.unitPriceCents,
         totalCents: orderLine.totalCents,
       })
@@ -219,9 +210,7 @@ export async function getOrderDetail(id: string, options: { withBuyerPage: boole
         id: ticket.id,
         status: ticket.status,
         ticketTypeName: ticketType.name,
-        groupKind: seat.groupKind,
-        groupLabel: seat.groupLabel,
-        label: seat.label,
+        ...seatColumns,
         checkedInAt: ticket.firstCheckedInAt,
         lineTotalCents: orderLine.totalCents,
         lineQuantity: orderLine.quantity,

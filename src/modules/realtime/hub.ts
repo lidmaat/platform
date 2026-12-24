@@ -25,7 +25,7 @@ const RETRY_MAX_MS = 30_000;
  * would otherwise each be an event on every open stream (scripts/load). Seat changes are merged into one
  * message (mergeLiveMessages); the wait is short next to how fast anyone clicks.
  */
-export const BATCH_MS = 100;
+const BATCH_MS = 100;
 
 export interface Subscriber {
   /** A message published to the room. */

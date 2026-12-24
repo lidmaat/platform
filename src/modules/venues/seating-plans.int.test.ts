@@ -6,18 +6,11 @@ import { backfillPlanCounts } from "@/db/migrate";
 import { auditLog, seatingPlan } from "@/db/schema";
 import tsjb from "@/seating/fixtures/tsjb-grid.json";
 import { emptyLayout, type Layout } from "@/seating/layout";
-import { resetDatabase, seedOrg, signInAs } from "@test/helpers";
+import { resetDatabase, seedOrg, signInAs, apiCall } from "@test/helpers";
 
 const api = createApi();
-const ORIGIN = "http://localhost:3000";
 
-function call(method: string, path: string, cookie?: string, body?: object) {
-  return api.request(`${ORIGIN}/api/v1${path}`, {
-    method,
-    headers: { origin: ORIGIN, ...(cookie ? { cookie } : {}), ...(body ? { "content-type": "application/json" } : {}) },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-}
+const call = (method: string, path: string, cookie?: string, body?: object) => apiCall(api, method, path, { cookie, body });
 
 type Plan = {
   id: string;

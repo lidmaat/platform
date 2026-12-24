@@ -8,9 +8,7 @@ import { requireStaffPage } from "@/modules/auth/session";
 import { timeZoneOptions } from "@/core/organization";
 import { getOrganizationSettings } from "@/modules/organization";
 import { BrandingForm } from "./branding-form";
-import { GeneralForm } from "./general-form";
-import { LocaleForm } from "./locale-form";
-import { TestMail } from "./test-mail";
+import { GeneralForm, LocaleForm, TestMail } from "./general-form";
 
 // The organization's own settings: its details, languages and time zone, its look, and a test mail.
 

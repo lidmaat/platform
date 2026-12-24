@@ -10,7 +10,7 @@ export const NAME_CARD_FONTS = ["sans", "serif", "mono"] as const;
 export type NameCardFont = (typeof NAME_CARD_FONTS)[number];
 
 export const NAME_CARD_ALIGNS = ["left", "center", "right"] as const;
-export type NameCardAlign = (typeof NAME_CARD_ALIGNS)[number];
+type NameCardAlign = (typeof NAME_CARD_ALIGNS)[number];
 
 /** How the name is written: "Janssens J.", "Jan Janssens" or "Jan". */
 export const NAME_STYLES = ["last_initial", "full", "first"] as const;
@@ -18,7 +18,7 @@ export type NameStyle = (typeof NAME_STYLES)[number];
 
 /** A card for every ticket (with its seat), or one for every order (with all its seats). */
 export const NAME_CARD_PER = ["ticket", "order"] as const;
-export type NameCardPer = (typeof NAME_CARD_PER)[number];
+type NameCardPer = (typeof NAME_CARD_PER)[number];
 
 export type NameCardField = {
   kind: NameCardFieldKind;
@@ -88,7 +88,7 @@ export function defaultNameCard(): NameCardDesign {
 export const MM_TO_PT = 72 / 25.4;
 
 /** The sheet the cards are printed on. */
-export const SHEET = { widthMm: 210, heightMm: 297, marginMm: 10 } as const;
+const SHEET = { widthMm: 210, heightMm: 297, marginMm: 10 } as const;
 
 export type SheetLayout = {
   landscape: boolean;

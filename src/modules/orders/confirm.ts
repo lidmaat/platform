@@ -8,8 +8,7 @@ import { unsealOrNull } from "@/server/seal";
 import { queueEmail } from "@/modules/mail/send";
 import { announceSeatChanges } from "@/modules/events/live-seats";
 import { lockSeats } from "@/modules/events/locks";
-import { announceOrder } from "./live";
-import { newTicketCode, ORDER_TOKEN_PURPOSE } from "./token";
+import { announceOrder, newTicketCode, ORDER_TOKEN_PURPOSE } from "./shared";
 
 /**
  * Whether an order waiting for payment still holds what was paid for. Once its time is over, its seats may be taken

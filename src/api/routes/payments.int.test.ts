@@ -8,7 +8,7 @@ import { order, payment, webhookEvent } from "@/db/schema";
 import { testProvider } from "@/modules/payments/providers/test";
 import { stopRealtime } from "@/modules/realtime/hub";
 import { stopQueue } from "@/server/queue";
-import { resetDatabase, seedOrg, signInAs, withEnv } from "@test/helpers";
+import { resetDatabase, seedOrg, signInAs, withEnv, apiCall, cookieOf } from "@test/helpers";
 import { publishedRowEvent } from "@test/shop";
 
 // Paying over HTTP: starting a payment with the order's secret, the provider's callback, and the
@@ -21,17 +21,7 @@ let performanceSlug: string;
 // Required in production (src/env.ts); never used here.
 const PRODUCTION = { NODE_ENV: "production", SMTP_URL: "smtp://localhost:2525", MAIL_FROM: "test@lidmaat.test" };
 
-const send = (method: string, path: string, options: { cookie?: string; body?: object } = {}) =>
-  api.request(`${ORIGIN}/api/v1${path}`, {
-    method,
-    headers: {
-      origin: ORIGIN,
-      ...(options.cookie ? { cookie: options.cookie } : {}),
-      ...(options.body ? { "content-type": "application/json" } : {}),
-    },
-    body: options.body ? JSON.stringify(options.body) : undefined,
-  });
-const cookieOf = (res: Response) => /lidmaat\.cart=[^;]+/.exec(res.headers.get("set-cookie") ?? "")?.[0];
+const send = (method: string, path: string, options: { cookie?: string; body?: object } = {}) => apiCall(api, method, path, options);
 
 /** An order waiting for payment, placed like a buyer does; gives its secret. */
 async function placedOrder(): Promise<string> {

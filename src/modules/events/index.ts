@@ -3,25 +3,21 @@
 // ./ticket-types.ts; plans and seats: ./seating.ts; row locks: ./locks.ts.
 
 export {
-  changeEventStatus,
   createEvent,
   deleteEvent,
   duplicateEvent,
   findEventBySlug,
   getEvent,
-  getPublishCheck,
   listEvents,
   updateEvent,
   type Description,
   type EventDetail,
-  type EventPatch,
-  type EventSummary,
   type Performance,
-  type PerformanceInput,
 } from "./events";
+export { changeEventStatus, getPublishCheck } from "./publish";
 export type { EventZone } from "./seating";
 export { createPerformance, deletePerformance, eventChoices, type PlanChoice, updatePerformance } from "./performances";
-export { getNameCard, saveNameCard, type NameCard } from "./name-card";
+export { getNameCard, saveNameCard } from "./name-card";
 export {
   createTicketType,
   deleteTicketType,
@@ -33,4 +29,4 @@ export {
 export { findPublicEvent, findPublicPerformanceId, listPublicEvents, type PublicEvent, type PublicPerformance } from "./public";
 export { blockSeats, getPerformanceSeats, MAX_BLOCK_REASON, type PerformanceSeats, renewSeating, unblockSeats } from "./seating";
 export { findPublicPerformance, type PublicPerformancePage, seatStateSnapshot, type ZonePrice } from "./public-performance";
-export { type CheckoutPage, type CheckoutTicketType, findCheckoutPage } from "./public-checkout";
+export { type CheckoutPage, type CheckoutTicketType, findCheckoutPage } from "./public";

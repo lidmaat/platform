@@ -3,7 +3,7 @@
 // of "sold out" (they may come back) or "available" (false hope).
 
 /** Share of places left under which a performance is "almost sold out". */
-export const FEW_LEFT_SHARE = 0.1;
+const FEW_LEFT_SHARE = 0.1;
 
 export const AVAILABILITIES = ["available", "few_left", "all_held", "sold_out"] as const;
 export type Availability = (typeof AVAILABILITIES)[number];

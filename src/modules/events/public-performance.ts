@@ -19,7 +19,7 @@ import { findPublicPerformanceId, type PublicPerformance, toPublic, visibleEvent
 /** What a ticket type costs in a zone, in cents: null = free, "unavailable" = not for sale there. */
 export type ZonePrice = number | null | "unavailable";
 
-export type PublicTicketType = {
+type PublicTicketType = {
   id: string;
   name: LocalizedText;
   description: LocalizedText;
@@ -28,7 +28,7 @@ export type PublicTicketType = {
   maxPerOrder: number | null;
 };
 
-export type PublicZone = {
+type PublicZone = {
   key: string;
   name: LocalizedText;
   color: string;

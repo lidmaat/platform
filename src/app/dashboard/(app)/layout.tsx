@@ -1,10 +1,9 @@
 import { ShieldAlertIcon } from "lucide-react";
 import Link from "next/link";
-import { DismissibleReminder } from "@/components/dashboard/dismissible-reminder";
-import { HideOnPath } from "@/components/dashboard/hide-on-path";
+import { DismissibleReminder, HideOnPath } from "@/components/dashboard/reminders";
 import { getLocale, getTranslations } from "next-intl/server";
 import { ROUTES } from "@/core/constants";
-import { recommendsTwoFactor } from "@/core/security/permissions";
+import { recommendsTwoFactor, can } from "@/core/security/permissions";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { SIDEBAR_COOKIE_NAME } from "@/lib/utils";
 import { cookies } from "next/headers";
@@ -13,7 +12,6 @@ import { AppSidebar } from "@/components/dashboard/app-sidebar";
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { getLocaleSettings, getOrganization, getOrganizationLogo } from "@/modules/organization/request";
 import { displayName } from "@/modules/organization";
-import { can } from "@/core/security/permissions";
 import { env } from "@/env";
 import { newerRelease } from "@/modules/updates";
 

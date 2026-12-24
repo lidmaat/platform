@@ -6,7 +6,7 @@ import { useEffect, useRef } from "react";
 export const RESYNC_SPREAD_MS = 2000;
 
 /** Where the browser follows a room (design doc 02 §2.5). */
-export const streamUrl = (room: string) => `/api/v1/realtime/stream?room=${encodeURIComponent(room)}`;
+const streamUrl = (room: string) => `/api/v1/realtime/stream?room=${encodeURIComponent(room)}`;
 
 /**
  * Calls `reload` on every "ready" of the stream: at once the first time, the page needs it. Later ones

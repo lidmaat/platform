@@ -167,7 +167,7 @@ export const LayoutSchema = z.object({
 });
 
 /** Any version this code can read; `upgradeLayout` turns it into the current one. */
-export const AnyLayoutSchema = z.union([LayoutSchema, z.object({ version: z.literal(1), ...base })]);
+const AnyLayoutSchema = z.union([LayoutSchema, z.object({ version: z.literal(1), ...base })]);
 
 export type Layout = z.infer<typeof LayoutSchema>;
 /** A plan as stored, in any version this code reads. */
@@ -199,7 +199,7 @@ export function emptyLayout(width = 2000, height = 1500): Layout {
  * A stored plan of any version as the current one. Version 1: every length times
  * V1_TO_CM, and its stage shape becomes the stage (facing the side where the seats are).
  */
-export function upgradeLayout(input: z.infer<typeof AnyLayoutSchema>): Layout {
+function upgradeLayout(input: z.infer<typeof AnyLayoutSchema>): Layout {
   if (input.version === LAYOUT_VERSION) return input;
   const k = (v: number) => Math.round(v * V1_TO_CM * 10) / 10;
   const box = <T extends { x: number; y: number; width: number; height: number }>(b: T): T => ({

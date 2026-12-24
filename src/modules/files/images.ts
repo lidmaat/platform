@@ -15,7 +15,7 @@ export class UnsupportedImageError extends Error {}
 /** The crop area does not fit the image. */
 export class InvalidCropError extends Error {}
 
-export type ImageVariant = { width: number; height: number; data: Buffer };
+type ImageVariant = { width: number; height: number; data: Buffer };
 
 export type ProcessedImage = {
   /** As sharp detected it from the bytes, not from the file name or the browser. */

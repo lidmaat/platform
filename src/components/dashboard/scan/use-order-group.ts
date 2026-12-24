@@ -13,7 +13,7 @@ import { type ScanSession } from "./use-scan-session";
 
 type ScanResult = NonNullable<ScanSession["scanResult"]>;
 
-export type GroupMember = {
+type GroupMember = {
   ticketId: string;
   name: string;
   ticketType: string;

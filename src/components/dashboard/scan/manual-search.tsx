@@ -15,7 +15,7 @@ import { type ScanSearchHit } from "./scan-core";
 // someone who cannot use the camera. Part of a name, the order number or the ticket code; a tap scans that ticket.
 
 /** Shorter text finds too much to be of use. */
-export const MIN_SEARCH_LENGTH = 2;
+const MIN_SEARCH_LENGTH = 2;
 /** How long typing has to pause before the search goes out. */
 const SEARCH_DELAY_MS = 250;
 

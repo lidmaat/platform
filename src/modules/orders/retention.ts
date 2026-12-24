@@ -6,9 +6,9 @@ import { emailLog, order, orderLine, payment, performanceSeat } from "@/db/schem
 // runs it. Confirmed orders stay, also when cancelled later: they are the books.
 
 /** A basket that ran out before checkout (no buyer, no number): removed after this many days. */
-export const BASKET_RETENTION_DAYS = 30;
+const BASKET_RETENTION_DAYS = 30;
 /** An order that ran out or was cancelled without ever being paid: the buyer's details are cleared after this many days. */
-export const UNPAID_ORDER_RETENTION_DAYS = 90;
+const UNPAID_ORDER_RETENTION_DAYS = 90;
 
 const BATCH = 1000;
 const daysBefore = (now: Date, days: number) => new Date(now.getTime() - days * 24 * 3600_000);

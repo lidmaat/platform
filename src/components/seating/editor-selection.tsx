@@ -16,10 +16,10 @@ import { type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { type LocalizedText } from "@/core/text";
 import { type Locale } from "@/core/locale";
-import { findGroup, groupsOfSeats, STAGE_KEY } from "@/seating/edit";
+import { STAGE_KEY, findGroup, groupsOfSeats } from "@/seating/items";
 import { type Group, type Layout } from "@/seating/layout";
 import { useMetres } from "./editor-fields";
-import { GroupInspector, SeatProperties, ShapeInspector, StageInspector } from "./editor-forms";
+import { StageInspector, GroupInspector, SeatProperties, ShapeInspector } from "./editor-inspectors";
 
 // ── The selection ───────────────────────────────────────────────────────────────────────────
 

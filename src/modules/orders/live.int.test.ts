@@ -6,7 +6,7 @@ import { performanceRoom } from "@/core/security/realtime-rooms";
 import { db } from "@/db";
 import { performanceSeat, seat } from "@/db/schema";
 import tsjb from "@/seating/fixtures/tsjb-grid.json";
-import { resetDatabase, seedOrg, signInAs } from "@test/helpers";
+import { resetDatabase, seedOrg, signInAs, apiCall, json } from "@test/helpers";
 import { stopRealtime, subscribe } from "@/modules/realtime/hub";
 import { expireCarts, holdSeats, releaseSeats } from "./index";
 
@@ -17,14 +17,7 @@ const ORIGIN = "http://localhost:3000";
 let admin: string;
 const year = new Date().getFullYear() + 1;
 
-function staff(method: string, path: string, body?: object) {
-  return api.request(`${ORIGIN}/api/v1${path}`, {
-    method,
-    headers: { origin: ORIGIN, cookie: admin, ...(body ? { "content-type": "application/json" } : {}) },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-}
-const json = async <T = Record<string, unknown>>(res: Response | Promise<Response>) => (await (await res).json()) as T;
+const staff = (method: string, path: string, body?: object) => apiCall(api, method, path, { cookie: admin, body });
 
 let performanceId: string;
 let eventSlug: string;

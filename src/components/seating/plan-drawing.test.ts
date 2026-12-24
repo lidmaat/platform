@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ZONE_COLORS } from "@/seating/edit";
+import { ZONE_COLORS } from "@/seating/modify";
 import { faintOnPlan, NO_ZONE } from "./plan-drawing";
 
 describe("faintOnPlan", () => {

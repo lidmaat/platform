@@ -3,18 +3,11 @@ import { createApi } from "@/api/app";
 import { db } from "@/db";
 import { auditLog } from "@/db/schema";
 import type { Venue } from "@/modules/venues";
-import { resetDatabase, seedOrg, signInAs } from "@test/helpers";
+import { resetDatabase, seedOrg, signInAs, apiCall } from "@test/helpers";
 
 const api = createApi();
-const ORIGIN = "http://localhost:3000";
 
-function call(method: string, path: string, cookie?: string, body?: object) {
-  return api.request(`${ORIGIN}/api/v1${path}`, {
-    method,
-    headers: { origin: ORIGIN, ...(cookie ? { cookie } : {}), ...(body ? { "content-type": "application/json" } : {}) },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-}
+const call = (method: string, path: string, cookie?: string, body?: object) => apiCall(api, method, path, { cookie, body });
 
 const gent = { street: "Kerkstraat 1", postalCode: "9000", city: "Gent", country: "be" };
 

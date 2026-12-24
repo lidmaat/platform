@@ -11,7 +11,7 @@ import { resendConfirmation } from "./admin";
 // again in one go, instead of order by order.
 
 /** Only recent failures: an older one was likely dealt with some other way (the buyer called, it was printed). */
-export const FAILED_CONFIRMATION_DAYS = 14;
+const FAILED_CONFIRMATION_DAYS = 14;
 
 /**
  * Confirmed orders whose last confirmation failed (none sent after it), newest failure first. Starts from the failed

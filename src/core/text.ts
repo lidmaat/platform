@@ -60,3 +60,8 @@ export function resolveText(text: LocalizedText | null | undefined, locale: Loca
   const pick = (l: Locale) => text[l]?.trim() || undefined;
   return pick(locale) ?? pick(fallback) ?? Object.values(text).find((v) => v?.trim()) ?? "";
 }
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Whether an id from outside (a URL, a cookie) is one Postgres accepts: anything else fails in the query itself. */
+export const isUuid = (value: string): boolean => UUID.test(value);

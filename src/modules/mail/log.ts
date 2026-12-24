@@ -5,7 +5,7 @@ import { emailLog, user } from "@/db/schema";
 // The mail log as staff read it (design doc 03 §email_log): what went to whom about an order, and how long it is kept.
 
 /** Rows older than this are removed every night (design doc 03 §email_log). */
-export const EMAIL_LOG_RETENTION_DAYS = 2 * 365;
+const EMAIL_LOG_RETENTION_DAYS = 2 * 365;
 
 export type MailRow = {
   id: string;

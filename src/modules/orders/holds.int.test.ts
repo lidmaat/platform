@@ -4,57 +4,27 @@ import { createApi } from "@/api/app";
 import { DomainError } from "@/core/errors";
 import { db } from "@/db";
 import { event, order, orderLine, performanceSeat, seat, ticket, ticketType } from "@/db/schema";
-import { emptyLayout } from "@/seating/layout";
 import tsjb from "@/seating/fixtures/tsjb-grid.json";
-import { resetDatabase, seedOrg, signInAs } from "@test/helpers";
+import { resetDatabase, seedOrg, signInAs, apiCall, json, failure } from "@test/helpers";
 import { expireCarts, getCart, holdSeats, releaseSeats } from "./index";
+import { seatKeysOf, rowPlan } from "@test/shop";
 
 // Holding seats: the most important test of the project (design doc 02 §2.15).
 
 const api = createApi();
-const ORIGIN = "http://localhost:3000";
 let admin: string;
 const year = new Date().getFullYear() + 1;
 const at = (day: number) => `${year}-03-${String(day).padStart(2, "0")}T20:00:00+01:00`;
 
-function call(method: string, path: string, body?: object) {
-  return api.request(`${ORIGIN}/api/v1${path}`, {
-    method,
-    headers: { origin: ORIGIN, cookie: admin, ...(body ? { "content-type": "application/json" } : {}) },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-}
-const json = async <T = Record<string, unknown>>(res: Response | Promise<Response>) => (await (await res).json()) as T;
+const call = (method: string, path: string, body?: object) => apiCall(api, method, path, { cookie: admin, body });
 
 type Setup = { eventId: string; performances: string[] };
-
-/** A plan with one row of six seats side by side (the plan of the toneelschool has tables only). */
-async function rowPlan(venueId: string): Promise<string> {
-  const plan = await json<{ id: string; revision: number }>(call("POST", `/venues/${venueId}/seating-plans`, { name: "Rij" }));
-  const layout = emptyLayout();
-  layout.sections = [
-    {
-      key: "s",
-      label: {},
-      groups: [
-        {
-          kind: "row",
-          key: "r",
-          label: "A",
-          seats: Array.from({ length: 6 }, (_, i) => ({ key: `a${i + 1}`, label: String(i + 1), x: 200 + i * 52, y: 600 })),
-        },
-      ],
-    },
-  ] as typeof layout.sections;
-  expect((await call("PUT", `/seating-plans/${plan.id}/layout`, { revision: plan.revision, layout })).status).toBe(200);
-  return plan.id;
-}
 
 /** A published event with `n` performances on the plan of the toneelschool (or a single row). */
 async function publishedEvent(n = 1, rowed = false): Promise<Setup> {
   const venueId = (await json<{ id: string }>(call("POST", "/venues", { name: `Zaal ${Math.random()}` }))).id;
   const planId = rowed
-    ? await rowPlan(venueId)
+    ? await rowPlan(admin, venueId)
     : (await json<{ id: string }>(call("POST", `/venues/${venueId}/seating-plans/import`, { format: "grid-v1", data: tsjb }))).id;
   const eventId = (await json<{ id: string }>(call("POST", "/events", { title: { nl: `Peter Pan ${Math.random()}` } }))).id;
   await call("POST", `/events/${eventId}/ticket-types`, { name: { nl: "Volwassene" }, pricing: "fixed", priceCents: 1250 });
@@ -74,24 +44,6 @@ const seatState = async (performanceId: string) =>
     .select({ status: performanceSeat.status, orderId: performanceSeat.orderId })
     .from(performanceSeat)
     .where(eq(performanceSeat.performanceId, performanceId));
-/** The keys of the seats of a performance, in plan order. */
-const keysOf = async (performanceId: string) =>
-  (
-    await db()
-      .select({ key: seat.seatKey })
-      .from(performanceSeat)
-      .innerJoin(seat, eq(seat.id, performanceSeat.seatId))
-      .where(eq(performanceSeat.performanceId, performanceId))
-      .orderBy(seat.sortOrder)
-  ).map((r) => r.key);
-const failure = async (p: Promise<unknown>) => {
-  try {
-    await p;
-  } catch (err) {
-    return err as DomainError;
-  }
-  throw new Error("expected a DomainError");
-};
 
 beforeEach(async () => {
   await resetDatabase();
@@ -102,7 +54,7 @@ beforeEach(async () => {
 describe("holdSeats", () => {
   it("holds a seat, starts a basket with a timer and prices the seat", async () => {
     const { performances } = await publishedEvent();
-    const [a, b] = (await keysOf(performances[0]!)) as [string, string];
+    const [a, b] = (await seatKeysOf(performances[0]!)) as [string, string];
     const now = new Date();
     const cart = await holdSeats({ token: null, performanceId: performances[0]!, seatKeys: [a] }, now);
     expect(cart.token).toMatch(/^[A-Za-z0-9_-]{43}$/);
@@ -124,7 +76,7 @@ describe("holdSeats", () => {
   it("follows the hold time the organization chose", async () => {
     const { performances } = await publishedEvent();
     await call("PATCH", "/settings", { seatHoldMinutes: 5 });
-    const [a] = (await keysOf(performances[0]!)) as [string];
+    const [a] = (await seatKeysOf(performances[0]!)) as [string];
     const now = new Date();
     const cart = await holdSeats({ token: null, performanceId: performances[0]!, seatKeys: [a] }, now);
     // Settings may not offer it yet (a later step): then the default holds.
@@ -133,7 +85,7 @@ describe("holdSeats", () => {
 
   it("gives all seats or none", async () => {
     const { performances } = await publishedEvent();
-    const [a, b, c] = (await keysOf(performances[0]!)) as [string, string, string];
+    const [a, b, c] = (await seatKeysOf(performances[0]!)) as [string, string, string];
     const first = await holdSeats({ token: null, performanceId: performances[0]!, seatKeys: [b] });
     const err = await failure(holdSeats({ token: null, performanceId: performances[0]!, seatKeys: [a, b, c] }));
     expect(err.code).toBe("seat_taken");
@@ -146,7 +98,7 @@ describe("holdSeats", () => {
 
   it("lets exactly one of 50 buyers win a seat", async () => {
     const { performances } = await publishedEvent();
-    const [seatKey] = (await keysOf(performances[0]!)) as [string];
+    const [seatKey] = (await seatKeysOf(performances[0]!)) as [string];
     const results = await Promise.allSettled(
       Array.from({ length: 50 }, () => holdSeats({ token: null, performanceId: performances[0]!, seatKeys: [seatKey] })),
     );
@@ -162,7 +114,7 @@ describe("holdSeats", () => {
 
   it("never gives a seat twice when buyers pick overlapping groups at once", async () => {
     const { performances } = await publishedEvent();
-    const keys = (await keysOf(performances[0]!)).slice(0, 12);
+    const keys = (await seatKeysOf(performances[0]!)).slice(0, 12);
     // Overlapping windows, in both directions: no deadlock, and no seat in two baskets.
     const results = await Promise.allSettled(
       Array.from({ length: 30 }, (_, i) => {
@@ -178,7 +130,7 @@ describe("holdSeats", () => {
 
   it("lets a buyer take a seat whose basket ran out, and the old basket loses it", async () => {
     const { performances } = await publishedEvent();
-    const [a] = (await keysOf(performances[0]!)) as [string];
+    const [a] = (await seatKeysOf(performances[0]!)) as [string];
     const start = new Date();
     const slow = await holdSeats({ token: null, performanceId: performances[0]!, seatKeys: [a] }, start);
     const after = new Date(start.getTime() + 11 * 60_000);
@@ -195,7 +147,7 @@ describe("holdSeats", () => {
 
   it("lets a basket re-hold its own seats instead of refusing them (a click right after a refresh)", async () => {
     const { eventId, performances } = await publishedEvent();
-    const [a, b, c, d] = (await keysOf(performances[0]!)) as [string, string, string, string];
+    const [a, b, c, d] = (await seatKeysOf(performances[0]!)) as [string, string, string, string];
     const now = new Date();
     const cart = await holdSeats({ token: null, performanceId: performances[0]!, seatKeys: [a, b] }, now);
 
@@ -258,8 +210,8 @@ describe("holdSeats", () => {
   it("keeps a basket to one event and to the ticket limit", async () => {
     const one = await publishedEvent(1);
     const two = await publishedEvent(1);
-    const oneKeys = await keysOf(one.performances[0]!);
-    const twoKeys = await keysOf(two.performances[0]!);
+    const oneKeys = await seatKeysOf(one.performances[0]!);
+    const twoKeys = await seatKeysOf(two.performances[0]!);
     const cart = await holdSeats({ token: null, performanceId: one.performances[0]!, seatKeys: [oneKeys[0]!] });
     expect((await failure(holdSeats({ token: cart.token!, performanceId: two.performances[0]!, seatKeys: [twoKeys[0]!] }))).code).toBe(
       "cart_other_event",
@@ -269,8 +221,8 @@ describe("holdSeats", () => {
     const many = await publishedEvent(2);
     // Not offered by the API yet: the event's own limit is set directly.
     await db().update(event).set({ maxTicketsPerOrder: 3 }).where(eq(event.id, many.eventId));
-    const k0 = await keysOf(many.performances[0]!);
-    const k1 = await keysOf(many.performances[1]!);
+    const k0 = await seatKeysOf(many.performances[0]!);
+    const k1 = await seatKeysOf(many.performances[1]!);
     const c = await holdSeats({ token: null, performanceId: many.performances[0]!, seatKeys: k0.slice(0, 2) });
     const c2 = await holdSeats({ token: c.token!, performanceId: many.performances[1]!, seatKeys: [k1[0]!] });
     expect(c2.seats).toHaveLength(3);
@@ -283,7 +235,7 @@ describe("holdSeats", () => {
     const { performances, eventId } = await publishedEvent();
     expect((await failure(holdSeats({ token: null, performanceId: performances[0]!, seatKeys: ["nope"] }))).code).toBe("seat_not_found");
     expect((await failure(holdSeats({ token: null, performanceId: performances[0]!, seatKeys: [] }))).code).toBe("no_seats_chosen");
-    const [a] = (await keysOf(performances[0]!)) as [string];
+    const [a] = (await seatKeysOf(performances[0]!)) as [string];
     await call("POST", `/events/${eventId}/status`, { status: "closed" });
     expect((await failure(holdSeats({ token: null, performanceId: performances[0]!, seatKeys: [a] }))).code).toBe(
       "performance_not_on_sale",
@@ -294,14 +246,14 @@ describe("holdSeats", () => {
 
   it("does not hold blocked seats", async () => {
     const { performances } = await publishedEvent();
-    const [a] = (await keysOf(performances[0]!)) as [string];
+    const [a] = (await seatKeysOf(performances[0]!)) as [string];
     await call("POST", `/performances/${performances[0]}/seats/block`, { seatKeys: [a], reason: "camera" });
     expect((await failure(holdSeats({ token: null, performanceId: performances[0]!, seatKeys: [a] }))).code).toBe("seat_taken");
   });
 
   it("scopes stale line deletion to the target performance when sharing a seating plan", async () => {
     const { eventId, performances } = await publishedEvent(2);
-    const [a, b] = (await keysOf(performances[0]!)) as [string, string];
+    const [a, b] = (await seatKeysOf(performances[0]!)) as [string, string];
     const [tt] = await db().select({ id: ticketType.id }).from(ticketType).where(eq(ticketType.eventId, eventId));
     const now = new Date();
     const expiredAt = new Date(now.getTime() - 11 * 60_000);
@@ -410,7 +362,7 @@ describe("no single seats", () => {
 describe("releaseSeats", () => {
   it("starts the timer again when an empty basket gets a seat", async () => {
     const { performances } = await publishedEvent();
-    const [a, b] = (await keysOf(performances[0]!)) as [string, string];
+    const [a, b] = (await seatKeysOf(performances[0]!)) as [string, string];
     const now = new Date();
     const cart = await holdSeats({ token: null, performanceId: performances[0]!, seatKeys: [a] }, now);
     const later = new Date(now.getTime() + 5 * 60_000);
@@ -424,7 +376,7 @@ describe("releaseSeats", () => {
 
   it("frees seats and keeps the timer", async () => {
     const { performances } = await publishedEvent();
-    const [a, b] = (await keysOf(performances[0]!)) as [string, string];
+    const [a, b] = (await seatKeysOf(performances[0]!)) as [string, string];
     const cart = await holdSeats({ token: null, performanceId: performances[0]!, seatKeys: [a, b] });
     const left = await releaseSeats(cart.token!, performances[0]!, [a]);
     expect(left.seats.map((s) => s.seatKey)).toEqual([b]);
@@ -439,7 +391,7 @@ describe("releaseSeats", () => {
 
   it("only drops lines for the given performance when a basket spans performances", async () => {
     const { performances } = await publishedEvent(2);
-    const [a] = (await keysOf(performances[0]!)) as [string];
+    const [a] = (await seatKeysOf(performances[0]!)) as [string];
     const cart = await holdSeats({ token: null, performanceId: performances[0]!, seatKeys: [a] });
     await holdSeats({ token: cart.token!, performanceId: performances[1]!, seatKeys: [a] });
 
@@ -454,7 +406,7 @@ describe("releaseSeats", () => {
 describe("lock order", () => {
   it("takes the basket before the seats, as releasing and ending baskets do: no deadlock between them", async () => {
     const { performances } = await publishedEvent();
-    const [a, b] = (await keysOf(performances[0]!)) as [string, string];
+    const [a, b] = (await seatKeysOf(performances[0]!)) as [string, string];
     const cart = await holdSeats({ token: null, performanceId: performances[0]!, seatKeys: [a] });
     const [basket] = await db().select({ id: order.id }).from(order);
     let adding!: Promise<unknown>;
@@ -479,7 +431,7 @@ describe("lock order", () => {
 describe("expireCarts", () => {
   it("ends baskets whose time is over and frees their seats", async () => {
     const { performances } = await publishedEvent();
-    const [a, b] = (await keysOf(performances[0]!)) as [string, string];
+    const [a, b] = (await seatKeysOf(performances[0]!)) as [string, string];
     const start = new Date();
     const old = await holdSeats({ token: null, performanceId: performances[0]!, seatKeys: [a] }, start);
     const fresh = await holdSeats({ token: null, performanceId: performances[0]!, seatKeys: [b] }, new Date(start.getTime() + 8 * 60_000));

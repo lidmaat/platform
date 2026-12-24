@@ -6,20 +6,17 @@ import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import type { Area } from "react-easy-crop";
-
-// Only needed once someone picks an image: not in the page's first load. Cast back to the class type:
-// `dynamic` would otherwise lose the defaultProps that make most props optional.
-const Cropper = dynamic(() => import("react-easy-crop").then((m) => m.default), { ssr: false }) as typeof import("react-easy-crop").default;
 import { Section } from "@/components/dashboard/page-parts";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { EVENT_IMAGE_ASPECT, MAX_UPLOAD_BYTES } from "@/core/files";
+import { EVENT_IMAGE_ASPECT, MAX_UPLOAD_BYTES, MAX_UPLOAD_MB, PHOTO_ACCEPT } from "@/core/files";
 import type { FileView } from "@/modules/files";
 import { apiRequest } from "@/lib/api-client";
 
-const ACCEPT = "image/png,image/jpeg,image/webp";
-const MAX_MB = MAX_UPLOAD_BYTES / 1024 / 1024;
+// Only needed once someone picks an image: not in the page's first load. Cast back to the class type:
+// `dynamic` would otherwise lose the defaultProps that make most props optional.
+const Cropper = dynamic(() => import("react-easy-crop").then((m) => m.default), { ssr: false }) as typeof import("react-easy-crop").default;
 
 /**
  * The event's main image, always 16:9. The browser only picks the area; the server cuts it
@@ -47,7 +44,7 @@ export function EventImage({ eventId, image, title }: { eventId: string; image: 
   function choose(file: File) {
     setUploadError(null);
     if (file.size > MAX_UPLOAD_BYTES) {
-      setUploadError(t("tooLarge", { mb: MAX_MB }));
+      setUploadError(t("tooLarge", { mb: MAX_UPLOAD_MB }));
       return;
     }
     setCrop({ x: 0, y: 0 });
@@ -79,7 +76,7 @@ export function EventImage({ eventId, image, title }: { eventId: string; image: 
         code === "unsupported_file_type"
           ? t("unsupported")
           : code === "payload_too_large"
-            ? t("tooLarge", { mb: MAX_MB })
+            ? t("tooLarge", { mb: MAX_UPLOAD_MB })
             : problemText(uploaded.problem),
       );
       return;
@@ -125,7 +122,7 @@ export function EventImage({ eventId, image, title }: { eventId: string; image: 
         <input
           ref={input}
           type="file"
-          accept={ACCEPT}
+          accept={PHOTO_ACCEPT}
           className="sr-only"
           tabIndex={-1}
           aria-hidden

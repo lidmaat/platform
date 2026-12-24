@@ -12,7 +12,7 @@ export type ProviderContext = {
   config: Readonly<Record<string, string>>;
 };
 
-export type CreatePaymentInput = {
+type CreatePaymentInput = {
   /** Our own id of the payment: providers that want a reference can use it. */
   paymentId: string;
   amountCents: number;
@@ -26,7 +26,7 @@ export type CreatePaymentInput = {
   now: Date;
 };
 
-export type CreatedPayment = {
+type CreatedPayment = {
   providerPaymentId: string;
   /** A link the buyer opens to pay (on a phone: the app). */
   checkoutUrl?: string;
@@ -54,7 +54,7 @@ export type ConfigProblem = {
 };
 
 /** One setting the organization fills in for a provider. */
-export type ProviderSetting = {
+type ProviderSetting = {
   key: string;
   /** Sealed in the database and never shown again; the organization can only replace it. */
   secret: boolean;

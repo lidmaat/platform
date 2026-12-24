@@ -49,7 +49,7 @@ import { seatingPlansRoutes, venuesRoutes } from "./routes/venues";
 // The public HTTP API (design doc 02 §2.20). Mounted by
 // src/app/api/v1/[[...route]]/route.ts; routes stay thin and call plain functions.
 
-export const API_BASE = "/api/v1";
+const API_BASE = "/api/v1";
 
 const MAX_BODY_BYTES = 100 * 1024;
 // The file plus the multipart framing around it.

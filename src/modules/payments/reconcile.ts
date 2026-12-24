@@ -1,6 +1,6 @@
 import { and, asc, count, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, or } from "drizzle-orm";
 import { db } from "@/db";
-import { payment } from "@/db/schema";
+import { payment, webhookEvent } from "@/db/schema";
 import { logger } from "@/server/logger";
 import { refreshPayment } from "./payments";
 
@@ -13,9 +13,9 @@ import { refreshPayment } from "./payments";
 /** How many payments one batch holds; the worker goes on with the next batch while `next` is set. */
 export const RECONCILE_BATCH = 20;
 /** How many are asked at once; one failing payment never holds up the others. */
-export const RECONCILE_CONCURRENCY = 3;
+const RECONCILE_CONCURRENCY = 3;
 /** Stop asking this long after the payment's end, and warn: the provider will not say more. */
-export const RECONCILE_WINDOW_MS = 24 * 60 * 60_000;
+const RECONCILE_WINDOW_MS = 24 * 60 * 60_000;
 
 /**
  * Asks about one batch of payments, oldest first. A payment can stay a candidate after it was asked (the
@@ -69,4 +69,17 @@ export async function reconcilePayments(
   }
   const next = due.length === RECONCILE_BATCH ? due[due.length - 1]!.id : null;
   return { checked: due.length, failed, leftAlone, next };
+}
+
+/** Processed provider messages are kept this long (to see what came in), then removed: they may carry buyer data. */
+const WEBHOOK_RETENTION_DAYS = 90;
+
+/** Removes processed provider messages older than WEBHOOK_RETENTION_DAYS. Unprocessed ones stay: they still need a look. */
+export async function pruneWebhookEvents(now = new Date()): Promise<number> {
+  const cutoff = new Date(now.getTime() - WEBHOOK_RETENTION_DAYS * 24 * 3600_000);
+  const removed = await db()
+    .delete(webhookEvent)
+    .where(and(isNotNull(webhookEvent.processedAt), lt(webhookEvent.receivedAt, cutoff)))
+    .returning({ id: webhookEvent.id });
+  return removed.length;
 }

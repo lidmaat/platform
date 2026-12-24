@@ -5,8 +5,7 @@ import { emailLog, organization, session, staff, staffInvite, user, verification
 import { type EmailJob, openEmailData } from "@/modules/mail/send";
 import { EMAIL_QUEUE, queue } from "@/server/queue";
 import { PASSWORD, resetDatabase, seedOrg, stopQueueWhenDone, roleIdOf } from "@test/helpers";
-import { auth } from "./index";
-import { isResetTokenValid } from "./index";
+import { auth, isResetTokenValid } from "./index";
 import { createStaffAccount } from "@/modules/staff";
 
 const NEW_PASSWORD = "another-long-password";

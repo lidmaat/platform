@@ -3,7 +3,7 @@
 // nodes, marks and attributes. Unknown parts are dropped, links only to web and mail
 // addresses, images only as a reference to an uploaded file (never a URL).
 
-import { isUuid } from "./uuid";
+import { isUuid } from "./text";
 
 export type RichMark = { type: "bold" } | { type: "italic" } | { type: "link"; attrs: { href: string } };
 

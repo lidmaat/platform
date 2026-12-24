@@ -25,7 +25,7 @@ import { errorId, invalidProps, localizedFields, useApiAction } from "@/lib/form
 import type { Performance, PlanChoice } from "@/modules/events";
 import { type Layout } from "@/seating/layout";
 
-export type VenueChoice = { id: string; name: string; defaultCapacity: number | null; plans: PlanChoice[] };
+type VenueChoice = { id: string; name: string; defaultCapacity: number | null; plans: PlanChoice[] };
 
 type Context = {
   eventId: string;

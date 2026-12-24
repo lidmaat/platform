@@ -1,10 +1,12 @@
 import { DomainError } from "@/core/errors";
 import { OpenAPIHono, z } from "@hono/zod-openapi";
 import { MAX_NAME_LENGTH, MAX_NOTES_LENGTH } from "@/core/constants";
-import { createVenue, deleteVenue, getVenue, listVenues, updateVenue } from "@/modules/venues";
-import { AddressSchema, IdParams, LayoutDoc, actorOf, defineRoute, iso, orNull, safeText } from "../kit";
-import { type StaffEnv } from "../middleware";
 import {
+  createVenue,
+  deleteVenue,
+  getVenue,
+  listVenues,
+  updateVenue,
   createSeatingPlan,
   deleteSeatingPlan,
   getSeatingPlan,
@@ -14,6 +16,8 @@ import {
   saveSeatingPlanLayout,
   type SeatingPlanSummary,
 } from "@/modules/venues";
+import { AddressSchema, IdParams, LayoutDoc, actorOf, defineRoute, iso, orNull, safeText } from "../kit";
+import { type StaffEnv } from "../middleware";
 
 // Venues (design doc 03 §venue): where performances happen. Needs venues.manage.
 

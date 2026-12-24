@@ -108,9 +108,9 @@ export function issueTarget(layout: Layout, issue: LayoutIssue): { item?: string
 // practice). Unlike layoutIssues they never block using a plan: halls and fire services
 // differ, so they are a hint to check, not a rule.
 
-export const MIN_ROW_PITCH = 80;
-export const MIN_SEAT_WIDTH = 45;
-export const MAX_SEATS_WITHOUT_AISLE = 16;
+const MIN_ROW_PITCH = 80;
+const MIN_SEAT_WIDTH = 45;
+const MAX_SEATS_WITHOUT_AISLE = 16;
 
 export type LayoutWarning =
   | { code: "rows_too_close"; path: string; rows: [string, string]; distance: number }
