@@ -8,7 +8,7 @@ import { eventSales } from "./event-sales";
 
 // The Tickets part of the admin overview (/dashboard): the totals, what needs a person, and the next dates.
 
-export type UpcomingDate = {
+type UpcomingDate = {
   eventTitle: LocalizedText;
   eventSlug: string;
   date: string;

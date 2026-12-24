@@ -10,7 +10,7 @@ import { hashToken } from "./token";
 
 // An order as its buyer reads it on `/t/<token>` (design doc 05 §3, step 7): who has the secret, sees it.
 
-export type OrderLineView = {
+type OrderLineView = {
   eventTitle: LocalizedText;
   eventSlug: string;
   performanceSlug: string;
@@ -36,7 +36,7 @@ export type OrderTicketView = {
 };
 
 /** The latest attempt to pay: what the page says about paying. */
-export type OrderPaymentView = { status: PaymentStatus; checkoutUrl: string | null; qrPayload: string | null; expiresAt: Date | null };
+type OrderPaymentView = { status: PaymentStatus; checkoutUrl: string | null; qrPayload: string | null; expiresAt: Date | null };
 
 export type OrderView = {
   number: string;

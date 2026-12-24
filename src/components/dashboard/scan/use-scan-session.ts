@@ -48,7 +48,7 @@ function scanRegion(video: HTMLVideoElement) {
   };
 }
 
-export type CameraError = "denied" | "unavailable";
+type CameraError = "denied" | "unavailable";
 
 /** Whether the browser was told not to give this page the camera; null when it cannot say. */
 async function cameraPermission(): Promise<PermissionState | null> {

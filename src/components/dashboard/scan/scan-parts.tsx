@@ -113,7 +113,7 @@ export function CameraFeed({
 }
 
 /** The square frame in the middle of the camera that says "put the QR here": 80% of the smaller side, the region use-scan-session.ts scans. */
-export function ScanFrame() {
+function ScanFrame() {
   return (
     <div className="pointer-events-none absolute left-1/2 top-1/2 size-[min(80cqw,80cqh)] -translate-x-1/2 -translate-y-1/2 rounded-lg border-4 border-white/80" />
   );

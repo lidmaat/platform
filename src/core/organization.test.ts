@@ -7,7 +7,6 @@ import {
   normalizeEnterpriseNumber,
   oppositeColor,
   DEFAULT_BRAND_COLOR,
-  readableWithWhite,
   timeZoneOptions,
   vatNumberFor,
 } from "./organization";
@@ -39,8 +38,8 @@ describe("brand color contrast", () => {
   });
 
   it("tells whether white text stays readable", () => {
-    expect(readableWithWhite(DEFAULT_BRAND_COLOR)).toBe(true);
-    expect(readableWithWhite("#ffd400")).toBe(false); // bright yellow
+    expect(contrastRatio(DEFAULT_BRAND_COLOR, "#ffffff")).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio("#ffd400", "#ffffff")).toBeLessThan(4.5); // bright yellow
   });
 
   it("keeps a readable brand color as it is", () => {

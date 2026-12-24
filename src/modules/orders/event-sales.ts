@@ -6,7 +6,7 @@ import { placesTaken } from "@/modules/events/places";
 // The numbers of an event for staff (design doc 05 §7): per performance what is sold, in and free, and for the event its
 // revenue, tickets and orders. Money is what came in less what went back.
 
-export type PerformanceSales = { tickets: number; checkedIn: number; free: number };
+type PerformanceSales = { tickets: number; checkedIn: number; free: number };
 
 export type EventSales = {
   revenueCents: number;

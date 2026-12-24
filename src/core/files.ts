@@ -55,11 +55,6 @@ export function maxWidth(purpose: FilePurpose): number {
   return WIDTHS[purpose].at(-1)!;
 }
 
-/** The smallest variant at least `wanted` px wide, else the largest there is. */
-export function pickWidth(widths: readonly number[], wanted: number): number {
-  return widths.find((w) => w >= wanted) ?? widths.at(-1)!;
-}
-
 const KEY = /^[A-Za-z0-9_-]{22}$/;
 
 /** 128 random bits, URL-safe (base64url). Doubles as the folder name in storage. */

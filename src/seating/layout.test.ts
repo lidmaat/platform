@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { onStage, rowPositions, seatNumbers, stagePath } from "./geometry";
+import { onStage, seatNumbers, stagePath } from "./geometry";
 import {
   countSeats,
   emptyLayout,
@@ -152,17 +152,6 @@ describe("layout and seats", () => {
       expect(seatNumbers(6, "odd-right")).toEqual(["6", "4", "2", "1", "3", "5"]);
       expect(seatNumbers(3, "left-to-right", 11)).toEqual(["11", "12", "13"]);
       expect(seatNumbers(0, "odd-left")).toEqual([]);
-    });
-
-    it("places a straight or curved row", () => {
-      expect(rowPositions(3, { x: 100, y: 50 }, 40)).toEqual([
-        { x: 100, y: 50 },
-        { x: 140, y: 50 },
-        { x: 180, y: 50 },
-      ]);
-      const curved = rowPositions(5, { x: 0, y: 0 }, 10, 20);
-      expect(curved.map((p) => p.y)).toEqual([0, 15, 20, 15, 0]);
-      expect(rowPositions(1, { x: 5, y: 5 }, 10, 20)).toEqual([{ x: 5, y: 25 }]);
     });
   });
 });

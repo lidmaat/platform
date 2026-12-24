@@ -103,7 +103,7 @@ export function PasswordPair({
  * Second step of signing in when the account has 2FA: a code from the authenticator app,
  * or one of the backup codes. Better Auth sets the session cookie once the code is right.
  */
-export function TwoFactorStep({ onVerified, onRestart }: { onVerified: () => void; onRestart: () => void }) {
+function TwoFactorStep({ onVerified, onRestart }: { onVerified: () => void; onRestart: () => void }) {
   const t = useTranslations("twoFactorStep");
   const [useBackup, setUseBackup] = useState(false);
   const { pending, error, setError, submit } = useAuthForm();

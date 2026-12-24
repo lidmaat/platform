@@ -33,10 +33,10 @@ export type ScanInput = {
   performanceId: string;
 };
 
-export type SeatLabel = { groupKind: string; groupLabel: string; label: string } | null;
+type SeatLabel = { groupKind: string; groupLabel: string; label: string } | null;
 
 /** What the scanner's screen shows about the ticket (never the code or the signature). */
-export type ScannedTicket = {
+type ScannedTicket = {
   ticketId: string;
   orderNumber: string;
   attendeeName: string;
@@ -45,10 +45,7 @@ export type ScannedTicket = {
 };
 
 /** "Binnen: X / Y" for the chosen performance: valid tickets, and how many of them are in. */
-export type ScanCounts = { checkedIn: number; valid: number };
-
-/** What the performance room hears on a first scan (design doc 12 M5.4); the shape lives in core, so client code can read it too. */
-export type CheckInLiveMessage = CheckInMessage;
+type ScanCounts = { checkedIn: number; valid: number };
 
 export type ScanOutcome =
   | { result: "invalid" }

@@ -27,7 +27,7 @@ import { hashToken, newToken, ORDER_TOKEN_PURPOSE } from "./token";
 export const ANONYMOUS_BUYER = { firstName: "Kassaverkoop", lastName: "–" } as const;
 
 export const BOX_OFFICE_PAYMENTS = ["cash", "online"] as const;
-export type BoxOfficePayment = (typeof BOX_OFFICE_PAYMENTS)[number];
+type BoxOfficePayment = (typeof BOX_OFFICE_PAYMENTS)[number];
 
 export type BoxOfficeInput = {
   performanceId: string;

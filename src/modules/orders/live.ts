@@ -4,7 +4,7 @@ import { type Tx } from "@/db";
 import { publish } from "@/modules/realtime/hub";
 
 /** What the buyer's order page hears (design doc 02 §2.5): the page reads the rest from the server. */
-export type OrderLiveMessage = { status: OrderStatus };
+type OrderLiveMessage = { status: OrderStatus };
 
 /** Tells the buyer's open order page that the order changed, once this transaction commits. */
 export async function announceOrder(tx: Tx, orderId: string, status: OrderStatus): Promise<void> {

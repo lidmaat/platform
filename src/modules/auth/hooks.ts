@@ -39,7 +39,7 @@ const networkKey = (email: unknown, headers: Headers | undefined) =>
  * The networks each account signed in from lately. Strangers can use up the per-account ceiling from many
  * networks; the owner on a network they used before is then still let in (the per-network limit still holds there).
  */
-export const KNOWN_NETWORK_MS = 30 * 24 * 60 * 60 * 1000;
+const KNOWN_NETWORK_MS = 30 * 24 * 60 * 60 * 1000;
 const MAX_KNOWN_PER_ACCOUNT = 10;
 const knownNetworks = processState("auth.known-networks", () => new Map<string, Map<string, number>>());
 
@@ -186,7 +186,7 @@ async function hasAccessOrInvite(email: string): Promise<boolean> {
 }
 
 /** The user's own language, else the one they are browsing in, limited to what the organization offers. */
-export async function mailLocale(user: MailUser, request?: Request): Promise<Locale> {
+async function mailLocale(user: MailUser, request?: Request): Promise<Locale> {
   const org = await getRegional();
   return negotiateLocale({
     cookie: user.locale ?? readCookie(request?.headers.get("cookie"), LOCALE_COOKIE),

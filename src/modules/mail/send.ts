@@ -32,7 +32,7 @@ export type EmailLinks = { orderId?: string; userId?: string; resentFromId?: str
 export const HIDDEN_SECRET = "hidden";
 
 /** The template data as kept for a preview: the same, with the `token` of a link hidden. */
-export const previewDataOf = (data: unknown): Record<string, unknown> =>
+const previewDataOf = (data: unknown): Record<string, unknown> =>
   Object.fromEntries(
     Object.entries(data as Record<string, unknown>).map(([key, value]) => [
       key,

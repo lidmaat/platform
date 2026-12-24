@@ -16,7 +16,7 @@ import { getRegional } from "@/modules/organization";
 
 const MESSAGES = { nl, en };
 
-export type GuestSeat = { groupKind: string; groupLabel: string; label: string };
+type GuestSeat = { groupKind: string; groupLabel: string; label: string };
 
 export type Guest = {
   ticketId: string;

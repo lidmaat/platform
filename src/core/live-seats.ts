@@ -85,19 +85,6 @@ export function parseLiveSeatsMessage(data: string): LiveSeatsMessage | null {
  */
 export type CheckInMessage = { seatId: string | null; ticketId: string; checkedInAt: string };
 
-/** A parsed check-in message, or null when it is not one. */
-export function parseCheckInMessage(data: string): CheckInMessage | null {
-  try {
-    const value: unknown = JSON.parse(data);
-    if (!value || typeof value !== "object") return null;
-    const { seatId, ticketId, checkedInAt } = value as Record<string, unknown>;
-    if ((seatId !== null && typeof seatId !== "string") || typeof ticketId !== "string" || typeof checkedInAt !== "string") return null;
-    return { seatId, ticketId, checkedInAt };
-  } catch {
-    return null;
-  }
-}
-
 /**
  * Messages to one room that arrived together, as few as possible: seat messages next to each other become
  * one (each seat's last status, the last availability), so a burst of holds costs every browser one event.

@@ -3,7 +3,7 @@ import { can, type Permission, type StaffRole } from "@/core/security/permission
 
 // The tabs of Settings and who sees each (design doc 05 §6). The menu links to the first one a role may open.
 
-export const SETTINGS_TABS = [
+const SETTINGS_TABS = [
   { href: ROUTES.settings, label: "organization", permission: "settings.manage" },
   { href: ROUTES.settingsPayments, label: "payments", permission: "settings.manage" },
   { href: ROUTES.accounts, label: "accounts", permission: "staff.manage" },

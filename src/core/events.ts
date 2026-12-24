@@ -144,7 +144,7 @@ export const PUBLISH_PROBLEMS = [
   "no_ticket_types",
   "no_payment_method",
 ] as const;
-export type PublishProblem = (typeof PUBLISH_PROBLEMS)[number];
+type PublishProblem = (typeof PUBLISH_PROBLEMS)[number];
 /** Worth a look, but the organization may have its reasons. */
 export const PUBLISH_WARNINGS = [
   "no_public_ticket_type",
@@ -155,7 +155,7 @@ export const PUBLISH_WARNINGS = [
   "no_image",
   "no_season",
 ] as const;
-export type PublishWarning = (typeof PUBLISH_WARNINGS)[number];
+type PublishWarning = (typeof PUBLISH_WARNINGS)[number];
 
 export type PublishCheck = {
   problems: { code: PublishProblem; performanceId?: string }[];

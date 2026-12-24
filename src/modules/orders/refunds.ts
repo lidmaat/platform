@@ -356,9 +356,9 @@ export async function settleRefundByHand(
 }
 
 /** A pending refund younger than this is left alone: the request that made it may still be waiting for the provider. */
-export const REFUND_SETTLE_AFTER_MS = 2 * 60 * 1000;
+const REFUND_SETTLE_AFTER_MS = 2 * 60 * 1000;
 /** Pending refunds looked at per run of the reconcile job. */
-export const REFUND_RECONCILE_BATCH = 100;
+const REFUND_RECONCILE_BATCH = 100;
 
 /**
  * Settles refunds that stayed `pending` (design doc 02 §2.10.1): the provider did not answer, the process stopped between

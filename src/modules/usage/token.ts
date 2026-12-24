@@ -5,7 +5,7 @@ import { verifyDashboardToken, type DashboardTokenOptions, type SsoFailure } fro
 // the figures and the other way round. Short-lived; the figures are only counts, so a repeat inside the minute needs no jti.
 
 const TYPE = "lidmaat-usage";
-export const USAGE_MAX_LIFETIME_SECONDS = 60;
+const USAGE_MAX_LIFETIME_SECONDS = 60;
 
 export type UsageFailure = SsoFailure;
 

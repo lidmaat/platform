@@ -164,7 +164,7 @@ describe("changes", () => {
   const row = (layout: Layout, i = 0) => layout.sections[0]!.groups[i] as Row;
 
   describe("curving rows", () => {
-    it("bends a row like rowPositions and reads the curve back", () => {
+    it("bends a row along an arc and reads the curve back", () => {
       const { layout, key } = withRow(5);
       const curved = curveRow(layout, key, 40);
       expect(row(curved).seats.map((s) => s.y)).toEqual([200, 230, 240, 230, 200]);

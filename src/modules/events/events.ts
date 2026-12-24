@@ -76,8 +76,6 @@ export type EventDetail = {
   hasNameCard: boolean;
 };
 
-export type { EventZone };
-
 export type Description = Partial<Record<Locale, RichDoc>>;
 
 export type EventPatch = {
@@ -144,7 +142,7 @@ export async function orgSettings(q: Reader): Promise<{ timezone: string; defaul
   return { timezone, defaultLocale };
 }
 
-export async function takenSlugs(tx: Tx, exceptEventId?: string): Promise<Set<string>> {
+async function takenSlugs(tx: Tx, exceptEventId?: string): Promise<Set<string>> {
   const current = await tx
     .select({ slug: event.slug })
     .from(event)

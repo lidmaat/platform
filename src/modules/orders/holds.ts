@@ -27,7 +27,7 @@ import { hashToken, newToken } from "./token";
 // one transaction on locked rows: of two buyers who want the same seat exactly one wins, and
 // a request that cannot get all its seats gets none.
 
-export type CartSeat = {
+type CartSeat = {
   lineId: string;
   performanceId: string;
   /** What the buyer's pages use in their addresses: the event's and the performance's slug. */
@@ -45,7 +45,7 @@ export type CartSeat = {
 };
 
 /** Places without a seat: a number of one ticket type at a performance (one line). */
-export type CartPlace = {
+type CartPlace = {
   lineId: string;
   performanceId: string;
   eventSlug: string;

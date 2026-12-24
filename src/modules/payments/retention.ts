@@ -3,7 +3,7 @@ import { db } from "@/db";
 import { webhookEvent } from "@/db/schema";
 
 /** Processed provider messages are kept this long (to see what came in), then removed: they may carry buyer data. */
-export const WEBHOOK_RETENTION_DAYS = 90;
+const WEBHOOK_RETENTION_DAYS = 90;
 
 /** Removes processed provider messages older than WEBHOOK_RETENTION_DAYS. Unprocessed ones stay: they still need a look. */
 export async function pruneWebhookEvents(now = new Date()): Promise<number> {

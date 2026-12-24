@@ -14,7 +14,7 @@ import { LOCALES } from "@/core/locale";
 // Staff accounts and invites (design doc 02 §2.6, design doc 05 §6). Managing needs staff.manage;
 // opening and accepting an invite only needs the link.
 
-export const RoleRefSchema = z
+const RoleRefSchema = z
   .object({
     id: z.uuid(),
     key: z.string().nullable().openapi({

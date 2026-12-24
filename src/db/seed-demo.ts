@@ -54,7 +54,7 @@ async function demoPoster(title: string): Promise<Buffer> {
  * A theatre plan with rows (design doc 05 §4 needs rows: tables have no neighbours): 8 rows of 14 seats with
  * an aisle in the middle, the Chair style, facing the stage. The front 5 rows are the stalls, the back 3 the balcony.
  */
-export function demoTheatreLayout(): Layout {
+function demoTheatreLayout(): Layout {
   const empty: Layout = {
     ...newPlanLayout(),
     seatStyle: "chair",

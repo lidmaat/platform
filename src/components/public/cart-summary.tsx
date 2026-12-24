@@ -23,7 +23,7 @@ export type CartPlace = components["schemas"]["CartPlace"];
 const SECOND = 1000;
 
 /** From this much time left the buyer is warned, once, that the basket is about to run out. */
-export const WARN_BEFORE_MS = 2 * 60 * SECOND;
+const WARN_BEFORE_MS = 2 * 60 * SECOND;
 
 /** Time left until `expiresAt`, counted down every second; `onOver` once when it hits zero. */
 export function useCountdown(expiresAt: string | null, onOver: () => void): number | null {

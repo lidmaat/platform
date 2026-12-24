@@ -6,7 +6,7 @@ import { type Box, type Layout } from "./layout";
 // and middles of what is already there, and one row pitch in front of or behind a row. And
 // the distances that come with it: how far the dragged thing is from its neighbours.
 
-export type GuideKind = "plan" | "stage" | "item" | "pitch";
+type GuideKind = "plan" | "stage" | "item" | "pitch";
 /** A line at `at` along one axis: "x" is a vertical line (x = at), "y" a horizontal one. */
 export type Guide = { axis: "x" | "y"; at: number; kind: GuideKind };
 export type Anchors = { x: number[]; y: number[] };

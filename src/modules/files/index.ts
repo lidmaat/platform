@@ -15,7 +15,7 @@ import { mimeTypeOf, processImage } from "./images";
 import { type FileView, toFileView } from "./view";
 
 export { InvalidCropError, UnsupportedImageError } from "./images";
-export { type FileView, toFileView } from "./view";
+export { type FileView } from "./view";
 
 // Uploaded files (design doc 02 §2.21, design doc 03 §file). Uploading only stores the file; a
 // feature attaches it by saving its id (e.g. organization.logo_file_id). Files nothing

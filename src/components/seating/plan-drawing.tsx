@@ -90,7 +90,7 @@ export function seatFill(
 }
 
 /** The stage (with its label, "Podium" by default). */
-export function StageShape({
+function StageShape({
   layout,
   text,
   fallback,
@@ -123,7 +123,7 @@ export function StageShape({
 }
 
 /** Other shapes (bar, pillar, an old-style stage). */
-export function PlanShapes({ layout, text }: { layout: Layout; text: (value: NonNullable<Layout["shapes"][number]["label"]>) => string }) {
+function PlanShapes({ layout, text }: { layout: Layout; text: (value: NonNullable<Layout["shapes"][number]["label"]>) => string }) {
   return layout.shapes.map((shape) => {
     const cx = shape.x + shape.width / 2;
     const cy = shape.y + shape.height / 2;

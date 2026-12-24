@@ -14,14 +14,11 @@ export {
   updateEvent,
   type Description,
   type EventDetail,
-  type EventPatch,
-  type EventSummary,
   type Performance,
-  type PerformanceInput,
 } from "./events";
 export type { EventZone } from "./seating";
 export { createPerformance, deletePerformance, eventChoices, type PlanChoice, updatePerformance } from "./performances";
-export { getNameCard, saveNameCard, type NameCard } from "./name-card";
+export { getNameCard, saveNameCard } from "./name-card";
 export {
   createTicketType,
   deleteTicketType,

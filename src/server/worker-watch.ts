@@ -10,7 +10,7 @@ import { processState } from "./process-state";
 // exits when it stops, and its container's healthcheck reads the heartbeat file (compose.prod.yaml).
 
 /** Written on every heartbeat; the worker container's healthcheck checks how old it is. */
-export const HEARTBEAT_FILE = path.join(tmpdir(), "lidmaat-worker-heartbeat");
+const HEARTBEAT_FILE = path.join(tmpdir(), "lidmaat-worker-heartbeat");
 
 /** How long without a heartbeat before the standalone worker gives up and exits (the minutely job missed five times). */
 export const WORKER_STALL_MS = 5 * 60_000;
@@ -48,7 +48,7 @@ export function watchWorker(onStall: () => void, options: { stallMs?: number; ev
 }
 
 /** How often a web process without a worker of its own (WORKER_MODE=off) checks that some worker runs. */
-export const WORKER_CHECK_MS = 5 * 60_000;
+const WORKER_CHECK_MS = 5 * 60_000;
 
 /**
  * For a web process with WORKER_MODE=off: the jobs run in another container (compose.prod.yaml's `worker`). When none

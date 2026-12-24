@@ -13,9 +13,9 @@ import { refreshPayment } from "./payments";
 /** How many payments one batch holds; the worker goes on with the next batch while `next` is set. */
 export const RECONCILE_BATCH = 20;
 /** How many are asked at once; one failing payment never holds up the others. */
-export const RECONCILE_CONCURRENCY = 3;
+const RECONCILE_CONCURRENCY = 3;
 /** Stop asking this long after the payment's end, and warn: the provider will not say more. */
-export const RECONCILE_WINDOW_MS = 24 * 60 * 60_000;
+const RECONCILE_WINDOW_MS = 24 * 60 * 60_000;
 
 /**
  * Asks about one batch of payments, oldest first. A payment can stay a candidate after it was asked (the

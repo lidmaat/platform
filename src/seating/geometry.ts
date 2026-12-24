@@ -22,22 +22,6 @@ export function seatNumbers(count: number, numbering: Numbering, first = 1): str
   return order.map((v) => String(v + first - 1));
 }
 
-/**
- * Centers of `count` seats from `start` (the leftmost seat) to the right, `spacing` apart.
- * `curve` bends the row: the middle seat sits `curve` units lower (positive) or higher
- * (negative) than the ends, along a smooth arc.
- */
-export function rowPositions(count: number, start: { x: number; y: number }, spacing: number, curve = 0): { x: number; y: number }[] {
-  const n = Math.max(0, Math.floor(count));
-  return Array.from({ length: n }, (_, i) => {
-    // -1 at the ends, 0 in the middle.
-    const t = n === 1 ? 0 : (2 * i) / (n - 1) - 1;
-    return { x: round(start.x + i * spacing), y: round(start.y + curve * (1 - t * t)) };
-  });
-}
-
-const round = (v: number) => Math.round(v * 100) / 100;
-
 // The stage (design doc 02 §2.8): its outline, what lies on it, and the curve rows follow
 // around it. All in centimetres.
 

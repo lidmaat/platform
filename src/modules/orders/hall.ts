@@ -13,7 +13,7 @@ import type { Layout } from "@/seating/layout";
 
 type Seat = { groupKind: string; groupLabel: string; label: string } | null;
 
-export type HallTicket = {
+type HallTicket = {
   id: string;
   orderId: string;
   orderNumber: string;
