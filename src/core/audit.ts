@@ -21,6 +21,7 @@ export const AUDIT_ACTIONS = [
   "account.2fa_enable",
   "account.2fa_disable",
   "account.2fa_backup_codes",
+  "account.sso_sign_in",
   "venue.create",
   "venue.update",
   "venue.archive",

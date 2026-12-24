@@ -2,7 +2,7 @@ import { generateKeyPairSync, sign } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db";
-import { session, ssoTokenUse } from "@/db/schema";
+import { auditLog, session, ssoTokenUse } from "@/db/schema";
 import { createStaffAccount } from "@/modules/staff";
 import { PASSWORD, resetDatabase, roleIdOf, seedOrg, stopQueueWhenDone, stubEnvForSuite } from "@test/helpers";
 import { createApi } from "@/api/app";
@@ -63,6 +63,22 @@ describe("dashboard single sign-on", () => {
     expect(new URL(res.headers.get("location")!).pathname).toBe("/dashboard");
     expect(res.headers.get("set-cookie")).toContain("session_token");
     expect(await db().select().from(session)).toHaveLength(1);
+  });
+
+  it("puts the sign-in in the activity log of this instance", async () => {
+    const email = await staffAccount();
+    await consume(token(email));
+    const rows = await db().select().from(auditLog).where(eq(auditLog.action, "account.sso_sign_in"));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ actorType: "user", entityType: "user", entityLabel: email });
+  });
+
+  it("tells a refused person on the login page that it did not work, not why", async () => {
+    const res = await consume(token("stranger@example.org"));
+    const location = new URL(res.headers.get("location")!);
+    expect(location.pathname).toBe("/dashboard/auth/login");
+    expect(location.search).toBe("?sso=failed");
+    expect(await db().select().from(auditLog).where(eq(auditLog.action, "account.sso_sign_in"))).toHaveLength(0);
   });
 
   it("works once: the same token is refused the second time", async () => {
