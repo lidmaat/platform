@@ -12,7 +12,7 @@ import {
 import { db } from "@/db";
 import { event, order, performance } from "@/db/schema";
 import { env } from "@/env";
-import { hashToken } from "@/modules/orders/token";
+import { hashToken } from "@/modules/orders/shared";
 
 /**
  * The internal room behind a public room name, when the request may follow it (rules in

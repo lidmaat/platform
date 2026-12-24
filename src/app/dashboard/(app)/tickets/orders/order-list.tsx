@@ -2,6 +2,7 @@ import { getFormatter, getLocale, getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { z } from "zod";
 import { FilterForm } from "@/components/dashboard/filter-form";
+import { firstParams, Pager } from "@/components/dashboard/pager";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -30,7 +31,7 @@ export type OrderListFilters = z.infer<typeof Filters>;
 
 /** The filters from a page's search params; anything odd is left out, not an error. */
 export function readOrderFilters(raw: Record<string, string | string[] | undefined>): OrderListFilters {
-  return Filters.parse(Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, Array.isArray(v) ? v[0] : v || undefined])));
+  return Filters.parse(firstParams(raw));
 }
 
 /** `basePath`: where the form and the page links go. With `eventId` only that event's orders, without its column. */
@@ -44,13 +45,6 @@ export async function OrderList({ filters, basePath, eventId }: { filters: Order
   ]);
   const locale = isLocale(localeName) ? localeName : DEFAULT_LOCALE;
   const euros = (cents: number) => (cents === 0 ? t("free") : format.number(cents / 100, { style: "currency", currency: "EUR" }));
-  const pages = Math.max(1, Math.ceil(total / ORDER_PAGE_SIZE));
-  const pageLink = (page: number) => {
-    const query = new URLSearchParams(
-      Object.entries({ ...filters, page: String(page) }).filter((e): e is [string, string] => typeof e[1] === "string"),
-    );
-    return `${basePath}?${query}`;
-  };
 
   return (
     <div className="space-y-6">
@@ -120,21 +114,7 @@ export async function OrderList({ filters, basePath, eventId }: { filters: Order
         </Table>
       )}
 
-      {pages > 1 && (
-        <nav className="flex items-center gap-3" aria-label={t("pagination")}>
-          {filters.page > 1 && (
-            <Link href={pageLink(filters.page - 1)} className={buttonVariants({ variant: "outline", size: "sm" })}>
-              {t("previous")}
-            </Link>
-          )}
-          <span className="text-sm text-muted-foreground">{t("page", { page: filters.page, pages })}</span>
-          {filters.page < pages && (
-            <Link href={pageLink(filters.page + 1)} className={buttonVariants({ variant: "outline", size: "sm" })}>
-              {t("next")}
-            </Link>
-          )}
-        </nav>
-      )}
+      <Pager namespace="orders" basePath={basePath} filters={filters} pages={Math.ceil(total / ORDER_PAGE_SIZE)} />
     </div>
   );
 }

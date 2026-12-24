@@ -1,7 +1,7 @@
 import { and, eq, isNull, ne, sql } from "drizzle-orm";
 import { DomainError } from "@/core/errors";
 import { priceInZone } from "@/core/events";
-import { holdDeadline, ticketLimit } from "@/core/orders";
+import { ticketLimit } from "@/core/orders";
 import { db, one } from "@/db";
 import { order, orderLine, performance, ticketType } from "@/db/schema";
 import { announcePlaces } from "@/modules/events/live-seats";
@@ -13,12 +13,12 @@ import {
   restartIfEmpty,
   sellablePerformance,
   ticketsOfTypeAtPerformance,
-  seatHoldMinutes,
+  refuseOtherEvent,
+  startCart,
   ticketsInCart,
   toCart,
   type Cart,
 } from "./holds";
-import { hashToken, newToken } from "./token";
 
 // Places without a seat (free seating, design doc 05 §3): the buyer says how many of a ticket type they
 // want, and that many places of the performance's capacity are held in the basket, with the same
@@ -66,23 +66,10 @@ export async function setPlaces(input: PlacesInput, now = new Date()): Promise<C
     let token: string | undefined;
     if (!cart) {
       if (quantity === 0) throw new DomainError("cart_not_found");
-      token = newToken();
-      cart = one(
-        await tx
-          .insert(order)
-          .values({ accessTokenHash: hashToken(token), expiresAt: holdDeadline(now, await seatHoldMinutes(tx)) })
-          .returning(),
-      );
+      ({ cart, token } = await startCart(tx, now));
     } else {
       if (quantity > 0) cart = await restartIfEmpty(tx, cart, now);
-      // One basket per event (design doc 05 §3).
-      const [other] = await tx
-        .select({ eventId: performance.eventId })
-        .from(orderLine)
-        .innerJoin(performance, eq(performance.id, orderLine.performanceId))
-        .where(eq(orderLine.orderId, cart.id))
-        .limit(1);
-      if (other && other.eventId !== found.event.id) throw new DomainError("cart_other_event");
+      await refuseOtherEvent(tx, cart.id, found.event.id);
     }
 
     const [line] = await tx

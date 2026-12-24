@@ -1,10 +1,10 @@
-import { and, asc, eq, gte, inArray, ne, sql } from "drizzle-orm";
-import { LIVE_WINDOW_MS } from "@/core/events";
+import { asc, eq, ne, sql } from "drizzle-orm";
 import { type LocalizedText } from "@/core/text";
 import { db } from "@/db";
 import { event, order, payment, performance, refund, ticket } from "@/db/schema";
 import { countNeedingAttention } from "./admin";
 import { eventSales } from "./event-sales";
+import { liveAround } from "./shared";
 
 // The Tickets part of the admin overview (/dashboard): the totals, what needs a person, and the next dates.
 
@@ -59,14 +59,7 @@ export async function ticketsDashboard(now = new Date()): Promise<TicketsDashboa
       })
       .from(performance)
       .innerJoin(event, eq(event.id, performance.eventId))
-      .where(
-        and(
-          inArray(event.status, ["published", "closed"]),
-          eq(performance.status, "scheduled"),
-          // Still on today: a date stays here until six hours after it started.
-          gte(performance.startsAt, new Date(now.getTime() - LIVE_WINDOW_MS)),
-        ),
-      )
+      .where(liveAround(now))
       .orderBy(asc(performance.startsAt), asc(performance.id))
       .limit(UPCOMING),
   ]);

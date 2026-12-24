@@ -6,7 +6,7 @@ import { db } from "@/db";
 import { event, order, orderLine, payment, performance, seat, ticket, ticketType, venue } from "@/db/schema";
 import { type PaymentStatus } from "@/core/payments";
 import { ticketQr } from "./ticket-code";
-import { hashToken } from "./token";
+import { fullName, hashToken, seatColumns, type SeatLabel, seatOf } from "./shared";
 
 // An order as its buyer reads it on `/t/<token>` (design doc 05 §3, step 7): who has the secret, sees it.
 
@@ -17,8 +17,7 @@ type OrderLineView = {
   startsAt: Date;
   ticketTypeName: LocalizedText;
   quantity: number;
-  /** "Row F, seat 12" is built from these by the page; absent for places without a seat. */
-  seat: { groupKind: string; groupLabel: string; label: string } | null;
+  seat: SeatLabel;
   totalCents: number;
 };
 
@@ -32,7 +31,7 @@ export type OrderTicketView = {
   eventTitle: LocalizedText;
   startsAt: Date;
   ticketTypeName: LocalizedText;
-  seat: OrderLineView["seat"];
+  seat: SeatLabel;
 };
 
 /** The latest attempt to pay: what the page says about paying. */
@@ -68,9 +67,7 @@ export async function findOrder(token: string): Promise<OrderView | null> {
       startsAt: performance.startsAt,
       ticketTypeName: ticketType.name,
       quantity: orderLine.quantity,
-      groupKind: seat.groupKind,
-      groupLabel: seat.groupLabel,
-      label: seat.label,
+      ...seatColumns,
       totalCents: orderLine.totalCents,
     })
     .from(orderLine)
@@ -91,9 +88,7 @@ export async function findOrder(token: string): Promise<OrderView | null> {
             doorsOpenAt: performance.doorsOpenAt,
             venueName: venue.name,
             ticketTypeName: ticketType.name,
-            groupKind: seat.groupKind,
-            groupLabel: seat.groupLabel,
-            label: seat.label,
+            ...seatColumns,
           })
           .from(ticket)
           .innerJoin(orderLine, eq(orderLine.id, ticket.orderLineId))
@@ -110,7 +105,7 @@ export async function findOrder(token: string): Promise<OrderView | null> {
     number: row.number,
     status: row.status,
     locale: row.locale,
-    buyerName: `${row.buyerFirstName ?? ""} ${row.buyerLastName ?? ""}`.trim(),
+    buyerName: fullName(row.buyerFirstName, row.buyerLastName),
     buyerEmail: row.buyerEmail ?? "",
     totalCents: row.totalCents,
     expiresAt: row.expiresAt,
@@ -121,7 +116,7 @@ export async function findOrder(token: string): Promise<OrderView | null> {
       startsAt: l.startsAt,
       ticketTypeName: l.ticketTypeName,
       quantity: l.quantity,
-      seat: l.groupKind ? { groupKind: l.groupKind, groupLabel: l.groupLabel!, label: l.label! } : null,
+      seat: seatOf(l),
       totalCents: l.totalCents,
     })),
     payment: paid ? { status: paid.status, checkoutUrl: paid.checkoutUrl, qrPayload: paid.qrPayload, expiresAt: paid.expiresAt } : null,
@@ -134,7 +129,7 @@ export async function findOrder(token: string): Promise<OrderView | null> {
       eventTitle: t.eventTitle,
       startsAt: t.startsAt,
       ticketTypeName: t.ticketTypeName,
-      seat: t.groupKind ? { groupKind: t.groupKind, groupLabel: t.groupLabel!, label: t.label! } : null,
+      seat: seatOf(t),
     })),
   };
 }

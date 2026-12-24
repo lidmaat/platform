@@ -10,7 +10,7 @@ import { PERFORMANCE_LOCK } from "@/modules/events/locks";
 import { seal } from "@/server/seal";
 import { openCart, ticketsOfTypeAtPerformance, sellablePerformance } from "./holds";
 import { confirmOrder } from "./confirm";
-import { ORDER_TOKEN_PURPOSE } from "./token";
+import { ORDER_TOKEN_PURPOSE } from "./shared";
 
 // Checking out (design doc 05 §3, step 5–6): the basket becomes an order. In one transaction on the
 // locked basket: the buyer picks a ticket type per seat, the prices are worked out again, the

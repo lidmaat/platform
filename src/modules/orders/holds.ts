@@ -19,8 +19,7 @@ import { frozenLayout } from "@/modules/events/frozen-layout";
 import { placesOfLine } from "@/modules/events/places";
 import { singleSeatRule } from "@/seating/singles";
 import { queueEmail } from "@/modules/mail/send";
-import { announceOrder } from "./live";
-import { hashToken, newToken } from "./token";
+import { announceOrder, hashToken, newToken } from "./shared";
 
 // Holding seats in a basket (design doc 02 §2.9, design doc 05 §3). The first seat a buyer picks starts a
 // basket with a timer; every further seat joins it and ends with it. Seats are claimed inside
@@ -83,6 +82,29 @@ export async function openCart(tx: Tx, token: string | null, now: Date) {
     .where(and(eq(order.accessTokenHash, hashToken(token)), eq(order.status, "cart")))
     .for("update");
   return row && !holdExpired(row.expiresAt, now) ? row : null;
+}
+
+/** A new basket with a full hold time. The caller gets the token, we keep its hash. */
+export async function startCart(tx: Tx, now: Date) {
+  const token = newToken();
+  const cart = one(
+    await tx
+      .insert(order)
+      .values({ accessTokenHash: hashToken(token), expiresAt: holdDeadline(now, await seatHoldMinutes(tx)) })
+      .returning(),
+  );
+  return { cart, token };
+}
+
+/** One basket per event (design doc 05 §3). */
+export async function refuseOtherEvent(tx: Tx, cartId: string, eventId: string): Promise<void> {
+  const [other] = await tx
+    .select({ eventId: performance.eventId })
+    .from(orderLine)
+    .innerJoin(performance, eq(performance.id, orderLine.performanceId))
+    .where(eq(orderLine.orderId, cartId))
+    .limit(1);
+  if (other && other.eventId !== eventId) throw new DomainError("cart_other_event");
 }
 
 /**
@@ -361,24 +383,10 @@ export async function holdSeats(input: HoldInput, now = new Date()): Promise<Car
     });
 
     let token: string | undefined;
-    if (!cart) {
-      token = newToken();
-      cart = one(
-        await tx
-          .insert(order)
-          .values({ accessTokenHash: hashToken(token), expiresAt: holdDeadline(now, await seatHoldMinutes(tx)) })
-          .returning(),
-      );
-    } else {
+    if (!cart) ({ cart, token } = await startCart(tx, now));
+    else {
       cart = await restartIfEmpty(tx, cart, now);
-      // One basket per event (design doc 05 §3), and not more seats than the limit.
-      const [other] = await tx
-        .select({ eventId: performance.eventId })
-        .from(orderLine)
-        .innerJoin(performance, eq(performance.id, orderLine.performanceId))
-        .where(eq(orderLine.orderId, cart.id))
-        .limit(1);
-      if (other && other.eventId !== found.event.id) throw new DomainError("cart_other_event");
+      await refuseOtherEvent(tx, cart.id, found.event.id);
     }
     // Re-held seats are already counted in `held`: they replace their line, they do not add a ticket.
     const reheld = seats.filter((s) => s.status === "held" && mine(s));

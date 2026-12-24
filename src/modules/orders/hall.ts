@@ -7,11 +7,10 @@ import { event, order, orderLine, performance, performanceSeat, seat, ticket, ti
 import { placesTaken } from "@/modules/events/places";
 import { getPerformanceSeats } from "@/modules/events/seating";
 import type { Layout } from "@/seating/layout";
+import { fullName, seatColumns, type SeatLabel, seatOf } from "./shared";
 
 // The live hall of one performance (design doc 05 §7): who sits where, who is in already, and who is still coming. For staff
 // with orders.view (the board and the box office too), also at the door during the event.
-
-type Seat = { groupKind: string; groupLabel: string; label: string } | null;
 
 type HallTicket = {
   id: string;
@@ -20,7 +19,7 @@ type HallTicket = {
   buyerName: string;
   ticketTypeName: LocalizedText;
   seatKey: string | null;
-  seat: Seat;
+  seat: SeatLabel;
   checkedInAt: Date | null;
 };
 
@@ -45,8 +44,6 @@ export type Hall = {
   counts: { sold: number; checkedIn: number; held: number; free: number; blocked: number };
 };
 
-const name = (first: string | null, last: string | null) => `${first ?? ""} ${last ?? ""}`.trim();
-
 export async function getHall(performanceId: string, now = new Date()): Promise<Hall | null> {
   const [found] = await db()
     .select({ performance, event, venueName: venue.name })
@@ -68,9 +65,7 @@ export async function getHall(performanceId: string, now = new Date()): Promise<
         last: order.buyerLastName,
         ticketTypeName: ticketType.name,
         seatKey: seat.seatKey,
-        groupKind: seat.groupKind,
-        groupLabel: seat.groupLabel,
-        label: seat.label,
+        ...seatColumns,
         checkedInAt: ticket.firstCheckedInAt,
       })
       .from(ticket)
@@ -138,15 +133,17 @@ export async function getHall(performanceId: string, now = new Date()): Promise<
     venueName: found.venueName ?? null,
     room: `performance:${e.slug}/${p.slug}`,
     seats: plan?.frozen ? { layout: plan.layout, planName: plan.planName, states, blockReasons } : null,
-    holders: Object.fromEntries(held.map((h) => [h.key, { orderId: h.orderId, number: h.number ?? "", buyerName: name(h.first, h.last) }])),
+    holders: Object.fromEntries(
+      held.map((h) => [h.key, { orderId: h.orderId, number: h.number ?? "", buyerName: fullName(h.first, h.last) }]),
+    ),
     tickets: tickets.map((t) => ({
       id: t.id,
       orderId: t.orderId,
       orderNumber: t.orderNumber ?? "",
-      buyerName: name(t.first, t.last),
+      buyerName: fullName(t.first, t.last),
       ticketTypeName: t.ticketTypeName,
       seatKey: t.seatKey,
-      seat: t.groupKind ? { groupKind: t.groupKind, groupLabel: t.groupLabel!, label: t.label! } : null,
+      seat: seatOf(t),
       checkedInAt: t.checkedInAt,
     })),
     counts,

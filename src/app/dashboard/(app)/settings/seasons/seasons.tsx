@@ -3,15 +3,23 @@
 import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useRef, useState } from "react";
-import { ConfirmDialog, DataTable, EmptyState, FormDialog, IconButton, type Run, useConfirm } from "@/components/dashboard/crud";
+import {
+  ConfirmDialog,
+  DataTable,
+  EmptyState,
+  FormDialog,
+  IconButton,
+  LocalizedNameFields,
+  type Run,
+  useConfirm,
+} from "@/components/dashboard/crud";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { MAX_TITLE_LENGTH } from "@/core/constants";
 import { resolveText } from "@/core/text";
 import { DAY_RANGE } from "@/core/time";
-import { orderLocales, LOCALE_NAMES, type Locale } from "@/core/locale";
+import { orderLocales, type Locale } from "@/core/locale";
 import { apiRequest } from "@/lib/api-client";
 import { errorId, invalidProps, localizedFields } from "@/lib/forms";
 import type { Season } from "@/modules/seasons";
@@ -51,26 +59,15 @@ function SeasonFields({ season, ordered, errorFor }: { season?: Season; ordered:
 
   return (
     <FieldGroup>
-      {ordered.map((locale, i) => (
-        <Field key={locale} data-invalid={!!errorFor(`name-${locale}`) || undefined}>
-          <FieldLabel htmlFor={id(`name-${locale}`)}>
-            {t("name", { language: LOCALE_NAMES[locale] })}
-            {i > 0 && <span className="font-normal text-muted-foreground"> ({t("optional")})</span>}
-          </FieldLabel>
-          <Input
-            id={id(`name-${locale}`)}
-            name={`name-${locale}`}
-            lang={locale}
-            defaultValue={season?.name[locale] ?? ""}
-            placeholder={i === 0 ? t("namePlaceholder") : undefined}
-            required={i === 0}
-            maxLength={MAX_TITLE_LENGTH}
-            autoFocus={i === 0}
-            {...invalid(`name-${locale}`)}
-          />
-          {fieldError(`name-${locale}`)}
-        </Field>
-      ))}
+      <LocalizedNameFields
+        id={id}
+        ordered={ordered}
+        value={season?.name}
+        label={(language) => t("name", { language })}
+        optional={t("optional")}
+        placeholder={t("namePlaceholder")}
+        errorFor={errorFor}
+      />
       <div className="grid gap-4 sm:grid-cols-2">
         <Field data-invalid={!!errorFor("startsOn") || undefined}>
           <FieldLabel htmlFor={id("startsOn")}>{t("startsOn")}</FieldLabel>
