@@ -33,6 +33,7 @@ import { overLimit } from "./limits";
 import { seatHoldMinutes } from "./cart";
 import { openDates, placesLeft } from "./places";
 import { type OrderPrice, priceOrder, refuseBadCode, refuseOtherTotal, saveDiscounts } from "./discounts";
+import { flexChoice } from "./flex";
 import { liveAround, ORDER_TOKEN_PURPOSE } from "./shared";
 import { subscriptionForBoxOffice } from "./subscriptions";
 
@@ -54,6 +55,8 @@ export type BoxOfficeInput = {
   seats: readonly { seatKey: string; ticketTypeId: string; attendeeName?: string }[];
   /** Free places (no seat), per ticket type: a family ticket is one, with a name for each of its people. */
   places: readonly { ticketTypeId: string; quantity: number; attendeeNames?: readonly string[] }[];
+  /** Flex passes: the dates chosen for each, which need not be this one. */
+  flexPasses?: readonly { ticketTypeId: string; performanceIds: readonly string[]; attendeeName?: string }[];
   /** Without an e-mail address the buyer gets no mail: the tickets are shown or printed. */
   buyer: { firstName: string; lastName: string; email: string | null; phone: string | null };
   locale: Locale;
@@ -76,7 +79,8 @@ export async function sellAtBoxOffice(input: BoxOfficeInput, actor: Actor, now =
   const keys = [...new Set(input.seats.map((s) => s.seatKey))];
   if (keys.length !== input.seats.length) throw new DomainError("invalid_request", [{ path: "seats", message: "duplicate" }]);
   const places = input.places.filter((p) => p.quantity > 0);
-  if (keys.length === 0 && places.length === 0) throw new DomainError("no_seats_chosen");
+  const flexPasses = input.flexPasses ?? [];
+  if (keys.length === 0 && places.length === 0 && flexPasses.length === 0) throw new DomainError("no_seats_chosen");
 
   return db().transaction(async (tx) => {
     const [found] = await tx
@@ -92,10 +96,10 @@ export async function sellAtBoxOffice(input: BoxOfficeInput, actor: Actor, now =
         await ticketTypesForSale(
           tx,
           found.event.id,
-          [...input.seats, ...places].map((l) => l.ticketTypeId),
+          [...input.seats, ...places, ...flexPasses].map((l) => l.ticketTypeId),
         )
       )
-        .filter((t) => soldOn(t, performanceId))
+        .filter((t) => t.flexDates !== null || soldOn(t, performanceId))
         .map((t) => [t.id, t]),
     );
     const typeOf = (id: string, path: string) => {
@@ -104,12 +108,17 @@ export async function sellAtBoxOffice(input: BoxOfficeInput, actor: Actor, now =
       return type;
     };
 
+    for (const l of [...input.seats, ...places])
+      if (types.get(l.ticketTypeId)?.flexDates) throw new DomainError("flex_choice_invalid", [{ path: l.ticketTypeId, message: "dates" }]);
+    const flex = flexPasses.map((f) => ({ ...f, dates: flexChoice(typeOf(f.ticketTypeId, f.ticketTypeId), f.performanceIds) }));
+
     // Everyone counting places or tickets of this performance waits here (like setPlaces and checkout).
     // Read again under the lock: staff may have changed its capacity or plan, or cancelled it, meanwhile.
     // A pass takes a place on all its dates: those too, in the same order as everyone.
     const dateIds = await datesOfLines(tx, [
       { performanceId, ticketTypeId: null },
       ...places.map((p) => ({ performanceId, ticketTypeId: p.ticketTypeId })),
+      ...flex.flatMap((f) => f.dates.map((id) => ({ performanceId: id, ticketTypeId: null }))),
     ]);
     const lockedDates = await tx
       .select()
@@ -118,6 +127,10 @@ export async function sellAtBoxOffice(input: BoxOfficeInput, actor: Actor, now =
       .orderBy(asc(performance.id))
       .for(PERFORMANCE_LOCK);
     found.performance = lockedDates.find((p) => p.id === performanceId)!;
+    const flexDates = lockedDates.filter((d) => flex.some((f) => f.dates.includes(d.id)));
+    if (flexDates.some((d) => d.eventId !== found.event.id)) throw new DomainError("flex_choice_invalid");
+    if (flexDates.some((d) => d.seatingPlanId !== null)) throw new DomainError("places_not_for_sale");
+    if (flexDates.some((d) => d.status === "cancelled")) throw new DomainError("performance_not_on_sale");
     if (found.performance.status === "cancelled") throw new DomainError("performance_not_on_sale");
 
     // Seats: free, blocked or in a basket whose time is over. The single-seat rule reads the seats next to them too.
@@ -160,7 +173,7 @@ export async function sellAtBoxOffice(input: BoxOfficeInput, actor: Actor, now =
     if (rule && !input.allowSingles) await refuseSingleSeats(tx, rule, performanceId, keys, seats, NO_ORDER, now);
 
     // Known first: whoever sells one of the first tickets at the early price waits for this sale.
-    const used = new Set([...input.seats, ...places].map((l) => l.ticketTypeId));
+    const used = new Set([...input.seats, ...places, ...flexPasses].map((l) => l.ticketTypeId));
     for (const t of await atCurrentPrice(
       tx,
       [...types.values()].filter((t) => used.has(t.id)),
@@ -173,7 +186,7 @@ export async function sellAtBoxOffice(input: BoxOfficeInput, actor: Actor, now =
       const type = typeOf(choice.ticketTypeId, choice.seatKey);
       const price = priceInZone(type, s.zoneKey);
       if (price === "unavailable") throw new DomainError("ticket_type_not_available", [{ path: choice.seatKey, message: "not_for_sale" }]);
-      return { seat: s, type, price: price ?? 0, quantity: 1, names: [choice.attendeeName ?? ""] };
+      return { performanceId, seat: s, type, price: price ?? 0, quantity: 1, names: [choice.attendeeName ?? ""] };
     });
     const { units, incomplete } = familySeats(
       seatChoices.map(({ type, price }) => ({ performanceId, ticketTypeId: type.id, persons: type.persons, price })),
@@ -182,13 +195,18 @@ export async function sellAtBoxOffice(input: BoxOfficeInput, actor: Actor, now =
     const seatLines = seatChoices.map((l, i) => ({ ...l, unit: units[i]!.unit, family: units[i]!.group }));
 
     // Places: only for a performance without a plan, and not more than are left.
-    if (places.length > 0) {
-      if (found.performance.seatingPlanId !== null) throw new DomainError("places_not_for_sale");
+    if (places.length > 0 || flex.length > 0) {
+      if (places.length > 0 && found.performance.seatingPlanId !== null) throw new DomainError("places_not_for_sale");
       const isPass = (p: (typeof places)[number]) => typeOf(p.ticketTypeId, p.ticketTypeId).passScan !== null;
       for (const date of lockedDates) {
         // The date itself, or another one that only the passes are for.
-        const here = places.filter((p) => date.id === performanceId || (isPass(p) && soldOn(types.get(p.ticketTypeId)!, date.id)));
-        const wanted = here.reduce((sum, p) => sum + p.quantity * typeOf(p.ticketTypeId, p.ticketTypeId).persons, 0);
+        const here = places
+          .filter((p) => typeOf(p.ticketTypeId, p.ticketTypeId).visits === null)
+          .filter((p) => date.id === performanceId || (isPass(p) && soldOn(types.get(p.ticketTypeId)!, date.id)));
+        const wanted =
+          here.reduce((sum, p) => sum + p.quantity * typeOf(p.ticketTypeId, p.ticketTypeId).persons, 0) +
+          flex.filter((f) => f.dates.includes(date.id)).length;
+        if (wanted === 0) continue;
         const left = await placesLeft(tx, [date], now);
         if (wanted > left) throw new DomainError("places_not_available", [{ path: "places", message: String(Math.max(0, left)) }]);
       }
@@ -198,6 +216,7 @@ export async function sellAtBoxOffice(input: BoxOfficeInput, actor: Actor, now =
       const price = priceInZone(type, null);
       if (price === "unavailable") throw new DomainError("ticket_type_not_available", [{ path: p.ticketTypeId, message: "not_for_sale" }]);
       return {
+        performanceId,
         seat: null,
         type,
         unit: price ?? 0,
@@ -206,13 +225,22 @@ export async function sellAtBoxOffice(input: BoxOfficeInput, actor: Actor, now =
         names: (p.attendeeNames ?? []).slice(0, p.quantity * type.persons),
       };
     });
-    const lines = [...seatLines, ...placeLines];
+    const flexLines = flex.flatMap((f, n) => {
+      const type = typeOf(f.ticketTypeId, f.ticketTypeId);
+      const price = priceInZone(type, null);
+      if (price === "unavailable") throw new DomainError("ticket_type_not_available", [{ path: type.id, message: "not_for_sale" }]);
+      const shares = splitCents(price ?? 0, f.dates.length);
+      // Numbered after the family tickets, of which there are never more than seats.
+      const line = { seat: null, type, family: seatLines.length + n, quantity: 1, names: [f.attendeeName ?? ""] };
+      return f.dates.map((id, i) => ({ ...line, performanceId: id, unit: shares[i]! }));
+    });
+    const lines = [...seatLines, ...placeLines, ...flexLines];
 
     // The maximum of a ticket type (e.g. 20 free tickets), and one it shares with others, hold at the box office too.
     const open = openDates(lockedDates, now);
     const wanted = lines.map((l) => ({
       type: l.type,
-      dates: open.filter((d) => (l.type.passScan ? soldOn(l.type, d.id) : d.id === performanceId)).map((d) => d.id),
+      dates: open.filter((d) => (l.type.passScan ? soldOn(l.type, d.id) : d.id === l.performanceId)).map((d) => d.id),
       places: l.seat ? 1 : l.quantity * l.type.persons,
     }));
     const over = await overLimit(tx, found.event.id, wanted, now);
@@ -225,7 +253,7 @@ export async function sellAtBoxOffice(input: BoxOfficeInput, actor: Actor, now =
       tx,
       input,
       found.event,
-      lines.map(({ seat: s, ...l }) => ({ ...l, performanceId, seatId: s?.seatId ?? null, seatKey: s?.key ?? null })),
+      lines.map(({ seat: s, ...l }) => ({ ...l, seatId: s?.seatId ?? null, seatKey: s?.key ?? null })),
       async (orderId, expiresAt) => {
         if (seats.length === 0) return;
         // A seat of a basket whose time is over leaves that basket (as in holdSeats).
@@ -247,7 +275,7 @@ export async function sellAtBoxOffice(input: BoxOfficeInput, actor: Actor, now =
       actor,
       now,
     );
-    if (places.length > 0) for (const id of dateIds) await announcePlaces(tx, id, now);
+    if (places.length > 0 || flex.length > 0) for (const id of dateIds) await announcePlaces(tx, id, now);
     return sold;
   });
 }
@@ -377,7 +405,10 @@ export async function sellSubscription(input: SubscriptionSaleInput, actor: Acto
 
 /** What a sale at the desk costs with its discounts, before it is made. What is not for sale is left to the sale itself. */
 export async function quoteBoxOffice(
-  input: Pick<BoxOfficeInput, "seats" | "places" | "extras" | "discountCode"> & { performanceId?: string; subscriptionId?: string },
+  input: Pick<BoxOfficeInput, "seats" | "places" | "flexPasses" | "extras" | "discountCode"> & {
+    performanceId?: string;
+    subscriptionId?: string;
+  },
   now = new Date(),
 ): Promise<OrderPrice> {
   const q = db();
@@ -417,6 +448,16 @@ export async function quoteBoxOffice(
     const shares = splitCents(unit, dates.length);
     return dates.map((d, n) => ({ ...line, performanceId: d.performanceId, unit: shares[n]! }));
   });
+  for (const [n, f] of (input.flexPasses ?? []).entries()) {
+    const type = types.find((t) => t.id === f.ticketTypeId);
+    const price = type ? priceInZone(type, null) : "unavailable";
+    if (!type || price === "unavailable")
+      throw new DomainError("ticket_type_not_available", [{ path: f.ticketTypeId, message: "not_for_sale" }]);
+    const ids = flexChoice(type, f.performanceIds);
+    const shares = splitCents(price ?? 0, ids.length);
+    const line = { ticketTypeId: type.id, seatKey: null, quantity: 1, family: choices.length + n };
+    lines.push(...ids.map((performanceId, i) => ({ ...line, performanceId, unit: shares[i]! })));
+  }
   const extras = await priceExtras(q, input.subscriptionId ? null : found.eventId, input.extras ?? []);
   return priceOrder(q, lines, input.discountCode, now, { extrasCents: extrasTotal(extras) });
 }
@@ -470,17 +511,22 @@ export type BoxOfficeTicketType = {
   early: EarlyInfo | null;
   /** A family ticket: for this many people. */
   persons: number;
+  /** A card for so many visits, which takes no place. */
+  visits: number | null;
+  /** A flex pass: staff choose this many of its dates (`performanceIds`, null = all of the event). */
+  flexDates: number | null;
+  performanceIds: string[] | null;
   /** Staff can fill in a name per ticket. */
   requiresAttendeeName: boolean;
   /** A pass: all its dates. */
   passDates: PassDate[] | null;
 } & EntryTimes;
 
-/** The ticket types the box office can sell for a date: public and box-office-only, in their order. */
+/** The ticket types the box office can sell for a date, and the flex passes: public and box-office-only, in their order. */
 export async function boxOfficeTicketTypes(eventId: string, performanceId: string, now = new Date()): Promise<BoxOfficeTicketType[]> {
   const types = await atCurrentPrice(
     db(),
-    (await listTicketTypes(eventId)).filter((t) => soldOn(t, performanceId)),
+    (await listTicketTypes(eventId)).filter((t) => t.flexDates !== null || soldOn(t, performanceId)),
     now,
   );
   const passes = await passDatesOfTypes(
@@ -495,6 +541,9 @@ export async function boxOfficeTicketTypes(eventId: string, performanceId: strin
     zonePrices: t.zonePrices,
     early: t.early,
     persons: t.persons,
+    visits: t.visits,
+    flexDates: t.flexDates,
+    performanceIds: t.dates && t.dates.map((d) => d.performanceId),
     requiresAttendeeName: t.requiresAttendeeName,
     passDates: shownPassDates(passes.get(t.id)),
     ...entryTimesOf(t, performanceId),

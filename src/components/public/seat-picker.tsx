@@ -96,7 +96,7 @@ export function SeatPicker({
   const { announce, region } = useAnnouncer();
   const seatName = useSeatName();
   const basketText = useBasketText();
-  const { cart, setCart, empty, left, notice, setNotice, availability, ask, pending, error, clearError } = useBasket({
+  const { cart, setCart, empty, left, notice, setNotice, availability, ask, removeFlex, pending, error, clearError } = useBasket({
     eventSlug,
     performanceSlug,
     allHeldText: t("allHeld"),
@@ -332,6 +332,7 @@ export function SeatPicker({
           fallback={fallback}
           pending={pending}
           onRemoveSeat={(seat) => void remove(seat)}
+          onRemoveFlex={(id) => void removeFlex(id)}
           onRemovePlace={(place) => void removePlace(place)}
         />
       </aside>

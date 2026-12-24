@@ -14,4 +14,5 @@ export * from "./staff";
 export * from "./subscription";
 export * from "./ticket-type";
 export * from "./venue";
+export * from "./waiting-list";
 export * from "./sso";

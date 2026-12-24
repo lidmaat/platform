@@ -58,7 +58,8 @@
       "between": "Toegang van {from} tot {until}",
       "from": "Toegang vanaf {from}",
       "until": "Toegang tot {until}",
-      "validOn": "Geldig op {dates}"
+      "validOn": "Geldig op {dates}",
+      "validBetween": "Geldig van {from} tot en met {until}"
     },
     "notForSale": "Niet te koop",
     "freePlaces": "Vrije plaatsen: je kiest geen stoel.",
@@ -114,7 +115,8 @@
       },
       "subscriptionOf": "{name} · {count, plural, one {# voorstelling} other {# voorstellingen}}",
       "subscriptionEmpty": "Klik op een vrije plaats. Ze wordt op alle datums tegelijk voor je vastgehouden.",
-      "subscriptionCannotOrder": "Je kan nu geen plaatsen kiezen voor dit abonnement."
+      "subscriptionCannotOrder": "Je kan nu geen plaatsen kiezen voor dit abonnement.",
+      "timerHours": "Nog {count, plural, one {# uur} other {# uur}} om te bestellen"
     },
     "checkout": {
       "metaTitle": "Bestelling afronden",
@@ -250,7 +252,39 @@
       "limited": "Vroegboekprijs voor de eerste tickets{regular, select, none {} other {, daarna {regular}}}",
       "both": "Vroegboekprijs voor de eerste tickets, ten laatste tot {date}{regular, select, none {} other {, daarna {regular}}}"
     },
-    "persons": "{count} personen"
+    "persons": "{count} personen",
+    "otherDay": "Andere dag",
+    "chooseTime": "Kies je tijdslot",
+    "otherTime": "Ander tijdslot",
+    "visitsHint": "{count} beurten, op datums naar keuze. Je plaats is niet gereserveerd: vol is vol.",
+    "visitsLeft": "Nog {left} van {count} beurten",
+    "flex": {
+      "title": "Kies zelf je datums",
+      "choose": "Kies {count} van de {total} datums.",
+      "full": "volzet",
+      "add": "In mijn mandje",
+      "chosen": "{count} van {total} datums gekozen"
+    },
+    "waiting": {
+      "title": "Wachtlijst",
+      "intro": "Alles is weg, maar er kan nog plaats vrijkomen. Schrijf je in: komt er plaats vrij, dan houden we die een tijdje voor je vast en krijg je een mail.",
+      "joined": "Gelukt. We sturen een mail naar {email} met een link om je plaats op de lijst te bekijken of je uit te schrijven.",
+      "quantity": "Aantal plaatsen",
+      "privacy": "We gebruiken je gegevens enkel voor deze wachtlijst en wissen ze na de datum.",
+      "join": "Zet me op de wachtlijst",
+      "order": "Bestellen",
+      "decline": "Nee, bedankt",
+      "leave": "Van de wachtlijst gaan",
+      "toEvent": "Naar het evenement",
+      "tableSeat": "Tafel {table}, plaats {seat}",
+      "standing": {
+        "waiting": "Je staat op de wachtlijst voor {count, plural, one {# plaats} other {# plaatsen}}. Komt er plaats vrij, dan krijg je een mail.",
+        "offered": "Er is plaats! We houden {count, plural, one {# plaats} other {# plaatsen}} voor je vast tot {until}.",
+        "ordered": "Je hebt je plaatsen besteld. Je vindt ze in de mail van je bestelling.",
+        "expired": "De tijd om te bestellen is voorbij. Je staat niet meer op de wachtlijst.",
+        "left": "Je staat niet meer op de wachtlijst."
+      }
+    }
   },
   "testPayment": {
     "title": "Testbetaling",
@@ -418,7 +452,8 @@
       "extra_ok": "Extra uitgeven",
       "extra_duplicate": "Extra al uitgegeven",
       "extra_cancelled": "Geannuleerde extra",
-      "extra_other_event": "Extra van een ander evenement"
+      "extra_other_event": "Extra van een ander evenement",
+      "no_visits_left": "Geen beurten meer"
     },
     "resultDetails": {
       "duplicate": "Eerste scan: {when} door {by}",
@@ -427,7 +462,8 @@
     },
     "scanFailed": "Niet gescand. {reason} Hou het ticket opnieuw voor de camera.",
     "extra": "extra",
-    "handedOut": "uitgegeven"
+    "handedOut": "uitgegeven",
+    "slots": "hele dag · {count, plural, one {# tijdslot} other {# tijdsloten}}"
   },
   "scanMode": {
     "verdict": {
@@ -441,7 +477,8 @@
       "extra_ok": "Extra uitgeven",
       "extra_duplicate": "Al uitgegeven",
       "extra_cancelled": "Niet uitgeven",
-      "extra_other_event": "Niet uitgeven"
+      "extra_other_event": "Niet uitgeven",
+      "no_visits_left": "Niet binnen"
     },
     "reason": {
       "ok": "Juist ticket · {day} {time}",
@@ -456,7 +493,9 @@
       "extra_ok": "Dit is geen toegangsticket",
       "extra_duplicate": "Uitgegeven op {day} om {time}",
       "extra_cancelled": "Deze extra is geannuleerd",
-      "extra_other_event": "Hoort bij {event}"
+      "extra_other_event": "Hoort bij {event}",
+      "no_visits_left": "Alle {count} beurten zijn gebruikt",
+      "okVisits": "Beurtenkaart · nog {count, plural, one {# beurt} other {# beurten}}"
     },
     "whatNow": {
       "duplicate": "Vraag of iemand anders dit ticket toonde (bv. een screenshot).",
@@ -466,7 +505,8 @@
       "outside_hours": "Het ticket is geldig, maar niet op dit uur. Laat de bezoeker terugkomen of verwijs naar de kassa.",
       "extra_duplicate": "Deze code werkt maar één keer. Vraag of iemand anders de extra al ophaalde.",
       "extra_cancelled": "Deze extra is niet meer geldig. Verwijs naar de kassa.",
-      "extra_other_event": "Kies het juiste evenement om te scannen, of verwijs naar de kassa."
+      "extra_other_event": "Kies het juiste evenement om te scannen, of verwijs naar de kassa.",
+      "no_visits_left": "De kaart is op. Verwijs naar de kassa voor een nieuw ticket."
     },
     "firstScanAt": "Eerste scan om",
     "by": "door {name}",
@@ -901,6 +941,31 @@
       "body": "Je had vorig seizoen een abonnement. We houden je plaats vrij voor {subscription}, tot {until}. Via de knop hieronder verleng je met dezelfde plaats.",
       "button": "Verlengen",
       "after": "Verleng je niet, dan komt je plaats daarna vrij voor anderen. De link is persoonlijk: deel hem niet."
+    },
+    "waitingJoined": {
+      "subject": "Je staat op de wachtlijst: {event}",
+      "preview": "Komt er plaats vrij, dan hoor je het van ons.",
+      "heading": "Je staat op de wachtlijst",
+      "body": "Je wacht op {count, plural, one {# plaats} other {# plaatsen}} voor {event}, {date}. Komt er plaats vrij, dan houden we die een tijdje voor je vast en krijg je een mail. Wil je niet meer wachten? Schrijf je dan uit via de knop.",
+      "button": "Bekijken of uitschrijven"
+    },
+    "waitingOffer": {
+      "subject": "Er is plaats: {event}",
+      "preview": "We houden ze voor je vast tot {until}.",
+      "heading": "Er is plaats vrijgekomen",
+      "body": "We houden {count, plural, one {# plaats} other {# plaatsen}} voor je vast voor {event}, {date}. Bestel vóór {until}.",
+      "seats": "Je plaatsen: {seats}.",
+      "tableSeat": "tafel {table}, plaats {seat}",
+      "rowSeat": "rij {row}, plaats {seat}",
+      "button": "Bestellen of weigeren",
+      "after": "Bestel je niet op tijd, dan gaan de plaatsen naar de volgende op de lijst. De link is persoonlijk: deel hem niet."
+    },
+    "waitingOver": {
+      "subject": "Je reservatie is verlopen: {event}",
+      "preview": "De plaatsen gaan naar de volgende op de lijst.",
+      "heading": "Je reservatie is verlopen",
+      "body": "Je hebt de plaatsen voor {event}, {date} niet op tijd besteld. Ze gaan naar de volgende op de wachtlijst en jij staat er niet meer op. Wil je toch nog komen, schrijf je dan opnieuw in.",
+      "button": "Naar het evenement"
     }
   },
   "audit": {
@@ -929,7 +994,8 @@
       "order": "Bestellingen",
       "role": "Rollen",
       "subscription": "Abonnementen",
-      "discount": "Kortingen"
+      "discount": "Kortingen",
+      "waiting_list": "Wachtlijst"
     },
     "when": "Wanneer",
     "who": "Wie",
@@ -1001,7 +1067,8 @@
         "ticket_limits_update": "wijzigde de gedeelde limieten van {entity}",
         "extra_create": "voegde extra {entity} toe",
         "extra_update": "wijzigde extra {entity}",
-        "extra_delete": "verwijderde extra {entity}"
+        "extra_delete": "verwijderde extra {entity}",
+        "time_slots_create": "maakte tijdsloten voor {entity}"
       },
       "payment_provider": {
         "update": "wijzigde de betalingsinstellingen van {entity}"
@@ -1033,6 +1100,9 @@
         "create": "maakte korting {entity} aan",
         "update": "wijzigde korting {entity}",
         "delete": "verwijderde korting {entity}"
+      },
+      "waiting_list": {
+        "remove": "haalde iemand van de wachtlijst van {entity}"
       }
     },
     "fields": {
@@ -1114,7 +1184,13 @@
       "persons": "Aantal personen",
       "earlyPriceCents": "Vroegboekprijs",
       "earlyUntil": "Vroegboekprijs tot",
-      "earlyQuantity": "Vroegboekprijs voor de eerste"
+      "earlyQuantity": "Vroegboekprijs voor de eerste",
+      "visits": "Aantal beurten",
+      "flexDates": "Aantal te kiezen datums",
+      "waitingList": "Wachtlijst",
+      "offerHours": "Uren vastgehouden",
+      "slots": "Tijdsloten",
+      "quantity": "Aantal"
     },
     "values": {
       "empty": "leeg",
@@ -1265,7 +1341,11 @@
       "deleteTitle": "{title} verwijderen?",
       "deleteDescription": "Het evenement en al zijn voorstellingen verdwijnen. Dit kan niet ongedaan gemaakt worden.",
       "seasonHint": "De eerste voorstelling valt in {season}.",
-      "linkSeason": "Aan dit seizoen koppelen"
+      "linkSeason": "Aan dit seizoen koppelen",
+      "waitingList": "Wachtlijst bij uitverkochte datums",
+      "waitingListHint": "Bezoekers schrijven zich in als een datum uitverkocht is. Komt er plaats vrij, dan krijgt de eerste een mail en blijven de plaatsen even vast. Je ziet de lijst in het tabblad Wachtlijst.",
+      "offerHours": "Hoeveel uur vasthouden?",
+      "offerHoursHint": "Zo lang kan iemand bestellen voor de plaatsen naar de volgende gaan. Nooit langer dan de online verkoop loopt."
     },
     "performance": {
       "title": "Voorstellingen",
@@ -1334,7 +1414,25 @@
       "planNotReadyHint": "Dit plan heeft nog fouten (zie Controle in de editor). Je kunt het kiezen, maar publiceren lukt pas als ze opgelost zijn.",
       "planFrozen": "Vastgezet bij het publiceren of bij de eerste geblokkeerde plaats. Kies je een ander plan of een andere zaal, dan vervallen de geblokkeerde plaatsen; kan zolang er niets verkocht is.",
       "planSeats": "{count, plural, one {# stoel} other {# stoelen}}",
-      "seats": "Plaatsen"
+      "seats": "Plaatsen",
+      "slots": {
+        "add": "Tijdsloten maken",
+        "title": "Tijdsloten maken",
+        "description": "Voor een activiteit waar bezoekers op een uur naar keuze komen. Elk tijdslot wordt een voorstelling die je daarna apart kunt aanpassen. Een slot blijft online te koop tot het eindigt.",
+        "save": "Maken",
+        "day": "Dag",
+        "lastDay": "Tot en met (optioneel)",
+        "from": "Van",
+        "until": "Tot",
+        "minutes": "Minuten per slot",
+        "count": "{count, plural, one {# tijdslot} other {# tijdsloten}}",
+        "none": "Vul de dag en de uren in. Hoogstens {max} tijdsloten per keer.",
+        "invalid": "Met deze dag en uren kan je geen tijdsloten maken. Er moet minstens één slot in passen, en hoogstens {max} per keer.",
+        "capacity": "Plaatsen per slot (leeg = onbeperkt)",
+        "capacityHint": "Tijdsloten hebben vrije plaatsen, geen genummerde stoelen.",
+        "deleteDay": "Hele dag verwijderen",
+        "deleteTitle": "{count} tijdsloten van {day} verwijderen?"
+      }
     },
     "descriptionEditor": {
       "title": "Beschrijving",
@@ -1456,12 +1554,14 @@
       "passScans": {
         "once": "Eén keer voor alles (bandje)",
         "per_day": "Eén keer per dag",
-        "per_date": "Eén keer per datum"
+        "per_date": "Eén keer per datum",
+        "visits": "Aantal beurten (beurtenkaart)"
       },
       "passScansShort": {
         "once": "één keer scannen",
         "per_day": "elke dag scannen",
-        "per_date": "elke datum scannen"
+        "per_date": "elke datum scannen",
+        "visits": "beurtenkaart"
       },
       "passSaleUntil": "Online te koop tot",
       "passSales": {
@@ -1485,7 +1585,18 @@
       "earlyQuantity": "Voor de eerste (aantal tickets, optioneel)",
       "earlyZone": "Vroegboekprijs in zone {zone}",
       "earlyZonesHint": "Enkel voor zones met een eigen prijs. Leeg: daar geldt geen vroegboekprijs.",
-      "earlyShort": "vroegboek {price}{until, select, none {} other { tot {until}}}{count, select, none {} other { voor de eerste {count}}}"
+      "earlyShort": "vroegboek {price}{until, select, none {} other { tot {until}}}{count, select, none {} other { voor de eerste {count}}}",
+      "datesFlex": "Flexpas: de koper kiest zelf een aantal datums",
+      "flexHint": "Eén prijs voor bv. 3 van de 5 datums. De koper kiest de datums bij het bestellen en krijgt per datum een ticket met een gegarandeerde plaats. Annuleren kan enkel voor de hele pas. Alleen voor datums met vrije plaatsen.",
+      "flexDates": "Hoeveel datums kiest de koper?",
+      "flexDatesRequired": "Kies minstens {count} datums waaruit de koper kan kiezen.",
+      "visits": "Hoeveel beurten?",
+      "visitsHint": "De koper krijgt één ticket. De scanner telt af, hoogstens één beurt per datum. Een beurtenkaart houdt geen plaats vrij: is een datum vol, dan beslis je aan de deur. Je kunt later datums toevoegen.",
+      "visitsBadge": "{count} beurten",
+      "flexBadge": "Flexpas: {count} datums",
+      "datesCount": "{count} datums",
+      "datesSelectAll": "Alles kiezen",
+      "datesSelectNone": "Niets kiezen"
     },
     "publish": {
       "publish": "Publiceren",
@@ -1572,14 +1683,16 @@
       "orders": "Bestellingen",
       "settings": "Instellingen",
       "nameCard": "Naamkaartje",
-      "extras": "Extra's"
+      "extras": "Extra's",
+      "waitingList": "Wachtlijst"
     },
     "overview": {
       "dates": "Speeldata",
       "noDates": "Dit evenement heeft nog geen speeldata.",
       "addDates": "Voeg ze toe bij Instellingen.",
       "cancelled": "Geannuleerd",
-      "counts": "{tickets} tickets · {checkedIn} binnen · {free} vrij"
+      "counts": "{tickets} tickets · {checkedIn} binnen · {free} vrij",
+      "slots": "{count} tijdsloten"
     },
     "date": {
       "hall": "Zaalkaart",
@@ -1639,6 +1752,28 @@
       "order": "Bestelling",
       "extra": "Extra",
       "quantity": "Aantal"
+    },
+    "waitingList": {
+      "intro": "Komt er plaats vrij, dan krijgt de eerste voor wie het past een mail. De plaatsen blijven {hours, plural, one {# uur} other {# uur}} vast en gaan daarna naar de volgende. Aan de kassa kan je vrije plaatsen altijd verkopen. Na de datum worden de gegevens gewist.",
+      "empty": "Er staat niemand op de wachtlijst. Bij een uitverkochte datum kunnen bezoekers zich inschrijven.",
+      "count": "{count, plural, one {# wachtende} other {# wachtenden}}",
+      "name": "Wie",
+      "quantity": "Plaatsen",
+      "since": "Ingeschreven",
+      "status": "Status",
+      "actions": "Acties",
+      "standing": {
+        "waiting": "Wacht",
+        "offered": "Plaats aangeboden",
+        "ordered": "Besteld",
+        "expired": "Niet op tijd besteld",
+        "left": "Van de lijst"
+      },
+      "offeredUntil": "tot {until}",
+      "toOrder": "Naar de bestelling",
+      "remove": "Van de lijst halen",
+      "removeTitle": "{name} van de wachtlijst halen?",
+      "removeDescription": "Aangeboden plaatsen gaan naar de volgende. Er wordt geen mail gestuurd."
     }
   },
   "seatMap": {
@@ -2178,13 +2313,20 @@
     "discount_code_rejected": "Deze kortingscode geldt niet (meer) voor je bestelling. Controleer het totaal en probeer opnieuw.",
     "early_price_invalid": "Een vroegboekprijs heeft een einde nodig (een datum of een aantal) en is lager dan de gewone prijs. Per zone kan hij enkel waar de zone een eigen prijs heeft.",
     "persons_invalid": "Kies 1 tot 20 personen. Een pas is altijd voor één persoon.",
-    "ticket_type_persons_sold": "Dit tarief is al besteld. Voor hoeveel personen het is, kun je niet meer wijzigen.",
+    "ticket_type_persons_sold": "Dit tarief is al besteld: het aantal personen, beurten of te kiezen datums ligt vast.",
     "ticket_limit_types_invalid": "Kies voor een gedeelde limiet minstens twee verschillende tarieven van dit evenement.",
     "extra_not_found": "Deze extra bestaat niet meer. Herlaad de pagina.",
     "extra_has_orders": "Deze extra is al besteld en kan niet weg. Zet ze uit om de verkoop te stoppen.",
     "extra_not_available": "Van een gekozen extra zijn er niet genoeg meer (nog {value}). Pas het aantal aan.",
     "family_ticket_incomplete": "Een gezinsticket geldt voor {value} personen. Kies het voor precies zoveel plaatsen.",
-    "family_ticket_whole": "Een gezinsticket kun je enkel als geheel annuleren."
+    "family_ticket_whole": "Een gezinsticket of flexpas kan je enkel in zijn geheel annuleren.",
+    "visits_invalid": "Een beurtenkaart heeft 2 tot 100 beurten en gekozen datums.",
+    "flex_dates_invalid": "Een flexpas is voor 2 tot 20 datums, en je moet minstens zoveel datums kiezen waaruit de koper kan kiezen.",
+    "flex_choice_invalid": "Kies het juiste aantal datums voor deze pas, elk één keer.",
+    "time_slots_invalid": "Met deze dag en uren kunnen geen tijdsloten gemaakt worden (minstens 1, hoogstens 100 per keer).",
+    "waiting_list_closed": "Je kan je nu niet inschrijven op deze wachtlijst. Misschien zijn er weer plaatsen: herlaad de pagina.",
+    "waiting_list_not_found": "Deze inschrijving op de wachtlijst bestaat niet meer.",
+    "waiting_list_no_offer": "Er worden nu geen plaatsen voor je vastgehouden. Herlaad de pagina."
   },
   "ticketPdf": {
     "document": "Tickets bestelling {number}",
@@ -2197,7 +2339,8 @@
     "holder": "Op naam van {name}",
     "page": "Ticket {n} van {total}",
     "extras": "Extra's",
-    "extrasHint": "Toon deze codes om je extra's op te halen. Elke code werkt één keer."
+    "extrasHint": "Toon deze codes om je extra's op te halen. Elke code werkt één keer.",
+    "visits": "{count} beurten"
   },
   "orders": {
     "metaTitle": "Bestellingen",
@@ -2358,7 +2501,10 @@
         "orderCancelled": "Bestelling geannuleerd",
         "ticketsCancelled": "Tickets geannuleerd",
         "orderExpired": "Bestelling verlopen",
-        "subscriptionRenewal": "Uitnodiging om te verlengen"
+        "subscriptionRenewal": "Uitnodiging om te verlengen",
+        "waitingJoined": "Op de wachtlijst",
+        "waitingOffer": "Plaats vrij voor de wachtlijst",
+        "waitingOver": "Reservatie van de wachtlijst verlopen"
       },
       "mailPreview": "Voorbeeld",
       "mailPreviewOf": "Voorbeeld van de mail {mail}",
@@ -2373,7 +2519,8 @@
       "discount": "Korting: {name}",
       "extras": "Extra's",
       "handedOut": "Uitgegeven op {time}",
-      "persons": "{count} personen"
+      "persons": "{count} personen",
+      "visitsLeft": "nog {left} van {count} beurten"
     }
   },
   "failedMails": {
@@ -2427,7 +2574,13 @@
     "codeApplied": "De kortingscode is nagekeken. Controleer het totaal en verkoop opnieuw.",
     "extras": "Extra's",
     "extraLeft": "nog {count}",
-    "persons": "{count} personen"
+    "persons": "{count} personen",
+    "otherSlots": "Tijdsloten van deze dag",
+    "visits": "{count} beurten",
+    "flexPasses": "Flexpassen",
+    "flexRemove": "{pass} verwijderen",
+    "flexChoose": "Kies {count} datums.",
+    "flexAdd": "Toevoegen"
   },
   "hall": {
     "pickHint": "Klik op een stoel om te zien wie er zit.",

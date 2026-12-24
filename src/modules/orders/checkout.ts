@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { DomainError } from "@/core/errors";
-import { familySeats, passOnSale, priceInZone, soldOn, soldUntil } from "@/core/events";
+import { familySeats, passOnSale, placesPerTicket, priceInZone, soldOn, soldUntil } from "@/core/events";
 import { LOCALES, type Locale } from "@/core/locale";
 import { holdExpired, orderNumber } from "@/core/orders";
 import { splitCents } from "@/core/money";
@@ -37,6 +37,8 @@ export type CheckoutInput = {
   choices: readonly { performanceId: string; seatKey: string; ticketTypeId: string; attendeeName?: string | null }[];
   /** Who the places without a seat are for, a name per ticket. */
   placeNames?: readonly { performanceId: string; ticketTypeId: string; names: readonly string[] }[];
+  /** Who the flex passes are for, one name for all dates of the pass. */
+  flexNames?: readonly { id: string; name: string }[];
   /** A subscription in the basket: the rate and the name per seat, for all its dates. */
   subscriptionSeats?: readonly SubscriptionChoice[];
   /** Bought next to the tickets (not next to a subscription). */
@@ -88,6 +90,7 @@ const linesOf = (q: Reader, orderId: string) =>
       eventId: performance.eventId,
       startsAt: performance.startsAt,
       endsAt: performance.endsAt,
+      timeSlot: performance.timeSlot,
     })
     .from(orderLine)
     .innerJoin(performance, eq(performance.id, orderLine.performanceId))
@@ -130,14 +133,16 @@ async function priceTickets(tx: Tx, cartId: string, lines: Lines, input: Checkou
     const choice = l.seatKey ? chosen.get(`${l.line.performanceId}/${l.seatKey}`) : undefined;
     const typeId = choice?.ticketTypeId ?? l.line.ticketTypeId;
     const type = typeId ? types.get(typeId) : undefined;
-    const date = { id: l.line.performanceId!, startsAt: l.startsAt, endsAt: l.endsAt };
+    const date = { id: l.line.performanceId!, startsAt: l.startsAt, endsAt: l.endsAt, timeSlot: l.timeSlot };
     const onSale = type?.passScan ? passOnSale(type, passes.get(type.id) ?? [], now) : !!type && soldUntil(type, date, timeZone) > now;
     if (!type || !onSale || type.visibility !== "public" || !soldOn(type, date.id))
       throw new DomainError("ticket_type_not_available", [{ path: l.seatKey ?? typeId ?? "", message: "not_for_sale" }]);
     // A name per ticket, only when the ticket type asks for them.
     const given = l.seatKey
       ? [choice?.attendeeName ?? ""]
-      : (input.placeNames?.find((n) => n.performanceId === date.id && n.ticketTypeId === type.id)?.names ?? []);
+      : type.flexDates
+        ? [input.flexNames?.find((n) => n.id === l.line.familyId)?.name ?? ""]
+        : (input.placeNames?.find((n) => n.performanceId === date.id && n.ticketTypeId === type.id)?.names ?? []);
     const names = type.requiresAttendeeName ? given.slice(0, l.line.quantity).map((n) => n.trim()) : [];
     if (type.requiresAttendeeName && names.filter(Boolean).length < l.line.quantity)
       throw new DomainError("attendee_names_required", [{ path: l.seatKey ?? type.id, message: "name_required" }]);
@@ -146,8 +151,9 @@ async function priceTickets(tx: Tx, cartId: string, lines: Lines, input: Checkou
 
   // Limits of a ticket type: per order (here) and per performance (over everyone's baskets and orders).
   for (const [typeId, group] of Map.groupBy(typed, (p) => p.type.id)) {
-    const { persons, minPerOrder, maxPerOrder } = group[0]!.type;
-    const count = group.reduce((sum, p) => sum + p.line.quantity, 0) / persons;
+    const { type } = group[0]!;
+    const { minPerOrder, maxPerOrder } = type;
+    const count = group.reduce((sum, p) => sum + p.line.quantity, 0) / placesPerTicket(type);
     if (minPerOrder !== null && count < minPerOrder) {
       throw new DomainError("ticket_type_limit", [{ path: typeId, message: `min:${minPerOrder}` }]);
     }
@@ -182,9 +188,14 @@ async function priceTickets(tx: Tx, cartId: string, lines: Lines, input: Checkou
   return { title: theEvent.title, eventId: theEvent.id, priced: priceLines(typed.map((p) => ({ ...p, type: atPrice.get(p.type.id)! }))) };
 }
 
-/** Today's price of each line: seats of a family ticket share it, so there must be enough of them. */
+/** Today's price of each line: seats of a family ticket share it, so there must be enough of them; the dates of a flex pass too. */
 function priceLines<
-  T extends { line: { performanceId: string | null; quantity: number }; seatKey: string | null; zoneKey: string | null; type: TicketType },
+  T extends {
+    line: Pick<typeof orderLine.$inferSelect, "id" | "performanceId" | "quantity" | "familyId">;
+    seatKey: string | null;
+    zoneKey: string | null;
+    type: TicketType;
+  },
 >(lines: readonly T[]) {
   const seats = familySeats(
     lines.map((l) => {
@@ -199,12 +210,21 @@ function priceLines<
     seats.incomplete,
     lines.map((l) => l.type),
   );
-  return lines.map((l, i) => ({
-    ...l,
-    unit: seats.units[i]!.unit,
-    family: seats.units[i]!.group,
-    quantity: l.seatKey ? 1 : l.line.quantity / l.type.persons,
-  }));
+  // By their lines in the order they were made: the same date gets the same share every time.
+  const flexPasses = [
+    ...Map.groupBy(
+      lines.filter((l) => l.type.flexDates).map((l) => l.line),
+      (l) => l.familyId,
+    ).values(),
+  ].map((own) => own.map((l) => l.id).sort());
+  return lines.map((l, i) => {
+    const { unit, group } = seats.units[i]!;
+    const flex = flexPasses.findIndex((ids) => ids.includes(l.line.id));
+    if (flex === -1) return { ...l, unit, family: group, quantity: l.seatKey ? 1 : l.line.quantity / l.type.persons };
+    const ids = flexPasses[flex]!;
+    // Numbered after the family tickets, of which there are never more than seats.
+    return { ...l, unit: splitCents(unit, ids.length)[ids.indexOf(l.line.id)]!, family: lines.length + flex, quantity: 1 };
+  });
 }
 
 /** Seats of a family ticket that do not make a whole family (`familySeats`). */

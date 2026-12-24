@@ -30,6 +30,7 @@ export type PlaceTicketType = {
   early: EarlyInfo | null;
   persons: number;
   maxPerOrder: number | null;
+  visits: number | null;
   passDates: PassDate[] | null;
 } & EntryTimes;
 
@@ -70,7 +71,7 @@ export function PlacePicker({
   const update = useCallback(({ freePlaces: free }: { freePlaces?: number | null }) => {
     if (free !== undefined) setFreePlaces(free);
   }, []);
-  const { cart, setCart, empty, left, notice, setNotice, availability, reload, ask, pending, error, clearError } = useBasket({
+  const { cart, setCart, empty, left, notice, setNotice, availability, reload, ask, removeFlex, pending, error, clearError } = useBasket({
     eventSlug,
     performanceSlug,
     allHeldText: tp("allHeld"),
@@ -133,13 +134,14 @@ export function PlacePicker({
             const canAdd =
               canOrder &&
               !pending &&
-              (freePlaces === null || freePlaces >= type.persons) &&
+              (type.visits !== null || freePlaces === null || freePlaces >= type.persons) &&
               inBasket + type.persons <= ticketLimit &&
               (type.maxPerOrder === null || quantity < type.maxPerOrder);
             return (
               <li key={type.id} className="flex items-center justify-between gap-3 p-3">
                 <span>
                   <span className="block font-medium">{name}</span>
+                  {type.visits && <span className="block text-sm">{tPublic("visitsHint", { count: type.visits })}</span>}
                   {entry && <span className="block text-sm">{entry}</span>}
                   <span className="block text-sm text-muted-foreground">
                     {type.priceCents === null ? tp("free") : euros(type.priceCents)}
@@ -203,6 +205,7 @@ export function PlacePicker({
           fallback={fallback}
           pending={pending}
           onRemoveSeat={(seat) => void removeSeat(seat)}
+          onRemoveFlex={(id) => void removeFlex(id)}
           onRemovePlace={(place: CartPlace) => void change(place.ticketTypeId, 0, place.performanceSlug)}
         />
       </aside>

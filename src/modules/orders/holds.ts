@@ -7,6 +7,7 @@ import { db, type Tx } from "@/db";
 import { event, order, orderDiscount, orderLine, payment, performance, performanceSeat, seat, subscription, ticketType } from "@/db/schema";
 import { announcePlaces, announceSeatChanges, announceSeats, freeSeats } from "@/modules/events/live-seats";
 import { lockSeats } from "@/modules/events/locks";
+import { keptForWaiting } from "@/modules/events/waiting";
 import { frozenLayout } from "@/modules/events/frozen-layout";
 import { datesOfLines, salesEnds } from "@/modules/events/places";
 import { atCurrentPrice, listTicketTypes } from "@/modules/events/ticket-types";
@@ -120,6 +121,8 @@ export type HoldInput = {
   seatKeys: readonly string[];
   /** The buyer saw the advice about single seats and chose anyway: it is advice, not a wall. */
   allowSingles?: boolean;
+  /** An offer to someone on the waiting list, who these places are kept for. */
+  forWaiting?: boolean;
 };
 
 /**
@@ -196,6 +199,12 @@ export async function holdSeats(input: HoldInput, now = new Date()): Promise<Car
       throw new DomainError(
         "seat_taken",
         taken.map((s) => ({ path: s.key, message: "taken" })),
+      );
+
+    if (!input.forWaiting && seats.some((s) => !mine(s)) && (await keptForWaiting(tx, found.performance.id, now)))
+      throw new DomainError(
+        "seat_taken",
+        keys.map((path) => ({ path, message: "taken" })),
       );
 
     // A ticket type to start from: the first public one that sells now on this date in the seat's zone.

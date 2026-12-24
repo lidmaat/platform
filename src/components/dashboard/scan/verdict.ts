@@ -29,9 +29,11 @@ export function useVerdict(): (
           reason =
             outcome.ticket.passScan === "once"
               ? t("reason.okOnce")
-              : performanceStartsAt
-                ? t("reason.ok", { day: dates.day(performanceStartsAt), time: dates.time(performanceStartsAt) })
-                : t("reason.okNoDate");
+              : outcome.ticket.visits
+                ? t("reason.okVisits", { count: outcome.ticket.visits.left })
+                : performanceStartsAt
+                  ? t("reason.ok", { day: dates.day(performanceStartsAt), time: dates.time(performanceStartsAt) })
+                  : t("reason.okNoDate");
           break;
         case "reentry":
           reason = t("reason.reentry", { day: dates.day(outcome.firstCheckedIn.at), time: dates.time(outcome.firstCheckedIn.at) });
@@ -41,6 +43,9 @@ export function useVerdict(): (
           break;
         case "wrong_performance":
           reason = t("reason.wrong_performance");
+          break;
+        case "no_visits_left":
+          reason = t("reason.no_visits_left", { count: outcome.ticket.visits?.total ?? 0 });
           break;
         case "outside_hours":
           reason = entryOf(outcome.entry);

@@ -183,6 +183,13 @@
               "price_too_high",
               "early_price_invalid",
               "persons_invalid",
+              "visits_invalid",
+              "flex_dates_invalid",
+              "flex_choice_invalid",
+              "time_slots_invalid",
+              "waiting_list_closed",
+              "waiting_list_not_found",
+              "waiting_list_no_offer",
               "ticket_type_persons_sold",
               "ticket_limit_types_invalid",
               "extra_not_found",
@@ -1367,6 +1374,8 @@
               "event.ticket_type_delete",
               "event.ticket_type_reorder",
               "event.ticket_limits_update",
+              "event.time_slots_create",
+              "waiting_list.remove",
               "event.extra_create",
               "event.extra_update",
               "event.extra_delete",
@@ -2026,7 +2035,34 @@
                       "type": "null"
                     }
                   ],
-                  "description": "The tickets of one family ticket share it: they are only cancelled together."
+                  "description": "The tickets of one family ticket, or of one flex pass (one per date), share it: they are only cancelled together."
+                },
+                "startsAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "description": "The date it is for."
+                },
+                "visits": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "total": {
+                          "type": "integer"
+                        },
+                        "used": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "total",
+                        "used"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 }
               },
               "required": [
@@ -2038,7 +2074,9 @@
                 "seat",
                 "checkedInAt",
                 "priceCents",
-                "familyId"
+                "familyId",
+                "startsAt",
+                "visits"
               ]
             }
           },
@@ -4628,6 +4666,14 @@
             "type": "boolean",
             "description": "Buyers cannot leave a single seat free when a better choice exists."
           },
+          "waitingList": {
+            "type": "boolean",
+            "description": "Buyers can put themselves on a waiting list for a sold-out date."
+          },
+          "offerHours": {
+            "type": "integer",
+            "description": "How long someone on that list has to take places that came free."
+          },
           "seasonId": {
             "type": [
               "string",
@@ -4679,6 +4725,8 @@
           "publishedAt",
           "visibility",
           "preventSingleSeats",
+          "waitingList",
+          "offerHours",
           "seasonId",
           "duplicatedFromEventId",
           "performances",
@@ -4790,6 +4838,10 @@
               "scheduled",
               "cancelled"
             ]
+          },
+          "timeSlot": {
+            "type": "boolean",
+            "description": "A time slot: sold until it ends, shown to buyers under its day, and scanned together with the others of its day."
           }
         },
         "required": [
@@ -4803,7 +4855,8 @@
           "seatingPlanId",
           "seatingPlanVersionId",
           "label",
-          "status"
+          "status",
+          "timeSlot"
         ]
       },
       "TicketType": {
@@ -4964,9 +5017,24 @@
               "once",
               "per_day",
               "per_date",
+              "visits",
               null
             ],
-            "description": "Set = a pass: one ticket for all its `dates` (at least two, without numbered seats), which takes a place on each. How often it goes in: `once` for all dates together, once `per_day`, or once `per_date`. Null = a ticket for one date."
+            "description": "Set = a pass: one ticket for all its `dates` (at least two, without numbered seats), which takes a place on each. How often it goes in: `once` for all dates together, once `per_day`, or once `per_date`. `visits` = a card for `visits` visits, one per date: it takes no places. Null = a ticket for one date."
+          },
+          "visits": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "With `passScan: visits`: how many visits the card is for."
+          },
+          "flexDates": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Set = a flex pass: for one price the buyer chooses this many of its dates, and gets a ticket for each."
           },
           "passSaleUntil": {
             "type": "string",
@@ -5030,6 +5098,8 @@
           "buyerCanRename",
           "dates",
           "passScan",
+          "visits",
+          "flexDates",
           "passSaleUntil",
           "reentry",
           "persons",
@@ -5171,6 +5241,14 @@
           "preventSingleSeats": {
             "type": "boolean"
           },
+          "waitingList": {
+            "type": "boolean"
+          },
+          "offerHours": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 168
+          },
           "imageFileId": {
             "type": [
               "string",
@@ -5282,6 +5360,63 @@
         },
         "required": [
           "startsAt"
+        ]
+      },
+      "CreateTimeSlots": {
+        "type": "object",
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date",
+            "example": "2027-07-01"
+          },
+          "lastDay": {
+            "type": "string",
+            "format": "date",
+            "example": "2027-07-04"
+          },
+          "from": {
+            "type": "string",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "example": "10:00",
+            "description": "On the organization's clocks."
+          },
+          "until": {
+            "type": "string",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "example": "17:00",
+            "description": "When the last slot ends; `00:00` = midnight."
+          },
+          "minutes": {
+            "type": "integer",
+            "minimum": 5,
+            "maximum": 1440
+          },
+          "capacity": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 100000,
+            "default": null,
+            "description": "`null` = unlimited places. Omit to take the venue's default capacity (unlimited when it has none; no free places with a seating plan)."
+          },
+          "venueId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "default": null
+          }
+        },
+        "required": [
+          "day",
+          "lastDay",
+          "from",
+          "until",
+          "minutes"
         ]
       },
       "PerformancePatch": {
@@ -5772,6 +5907,7 @@
               "once",
               "per_day",
               "per_date",
+              "visits",
               null
             ],
             "default": null
@@ -5783,6 +5919,24 @@
               "last_date"
             ],
             "default": "first_date"
+          },
+          "visits": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 2,
+            "maximum": 100,
+            "default": null
+          },
+          "flexDates": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 2,
+            "maximum": 20,
+            "default": null
           },
           "reentry": {
             "type": "boolean",
@@ -5994,6 +6148,7 @@
               "once",
               "per_day",
               "per_date",
+              "visits",
               null
             ]
           },
@@ -6003,6 +6158,22 @@
               "first_date",
               "last_date"
             ]
+          },
+          "visits": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 2,
+            "maximum": 100
+          },
+          "flexDates": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 2,
+            "maximum": 20
           },
           "reentry": {
             "type": "boolean"
@@ -6567,6 +6738,13 @@
             },
             "description": "Places without a seat (free seating), one entry per ticket type and performance."
           },
+          "flexPasses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CartFlexPass"
+            },
+            "description": "Flex passes, each with a place on the dates chosen for it."
+          },
           "subscription": {
             "anyOf": [
               {
@@ -6585,6 +6763,7 @@
           "totalCents",
           "seats",
           "places",
+          "flexPasses",
           "subscription"
         ]
       },
@@ -6758,6 +6937,59 @@
           "unitPriceCents"
         ]
       },
+      "CartFlexPass": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "To take it out of the basket, and for its name in `flexNames` at the checkout."
+          },
+          "eventSlug": {
+            "type": "string"
+          },
+          "ticketTypeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ticketTypeName": {
+            "type": "object",
+            "properties": {
+              "nl": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "en": {
+                "type": "string",
+                "maxLength": 200
+              }
+            },
+            "example": {
+              "nl": "De Planken",
+              "en": "De Planken"
+            }
+          },
+          "dates": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "The start of each chosen date."
+          },
+          "unitPriceCents": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "eventSlug",
+          "ticketTypeId",
+          "ticketTypeName",
+          "dates",
+          "unitPriceCents"
+        ]
+      },
       "CartSubscription": {
         "type": "object",
         "properties": {
@@ -6891,6 +7123,35 @@
           "performanceSlug",
           "ticketTypeId",
           "quantity"
+        ]
+      },
+      "CartFlexPassChoice": {
+        "type": "object",
+        "properties": {
+          "eventSlug": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+            "example": "peter-pan"
+          },
+          "ticketTypeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "performanceSlugs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}-\\d{4}$",
+              "example": "2027-03-14-2000"
+            },
+            "minItems": 2,
+            "maxItems": 20
+          }
+        },
+        "required": [
+          "eventSlug",
+          "ticketTypeId",
+          "performanceSlugs"
         ]
       },
       "CartSubscriptionSeats": {
@@ -7222,6 +7483,30 @@
             "default": [],
             "description": "For places without a seat: a name per ticket (for a family ticket one per person). Needed (here, or `attendeeName` for a seat) for ticket types with `requiresAttendeeName`, else `attendee_names_required`; names for other ticket types are not kept."
           },
+          "flexNames": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "name": {
+                  "type": "string",
+                  "maxLength": 161,
+                  "example": "An Peeters"
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ]
+            },
+            "maxItems": 50,
+            "default": [],
+            "description": "For flex passes that need a name: one name per pass (`flexPasses[].id` of the basket)."
+          },
           "expectedTotalCents": {
             "type": "integer",
             "minimum": 0,
@@ -7267,6 +7552,87 @@
           "firstName",
           "lastName",
           "email"
+        ]
+      },
+      "JoinWaitingList": {
+        "type": "object",
+        "properties": {
+          "eventSlug": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+          },
+          "performanceSlug": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}-\\d{4}$"
+          },
+          "firstName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "lastName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "email": {
+            "type": "string"
+          },
+          "locale": {
+            "type": "string",
+            "enum": [
+              "nl",
+              "en"
+            ],
+            "example": "nl"
+          },
+          "quantity": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "tickets": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "ticketTypeId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "quantity": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 100
+                }
+              },
+              "required": [
+                "ticketTypeId",
+                "quantity"
+              ]
+            },
+            "maxItems": 20
+          }
+        },
+        "required": [
+          "eventSlug",
+          "performanceSlug",
+          "firstName",
+          "lastName",
+          "email",
+          "locale"
+        ]
+      },
+      "WaitingListToken": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{43}$"
+          }
+        },
+        "required": [
+          "token"
         ]
       },
       "Payment": {
@@ -7546,6 +7912,17 @@
                 }
               ]
             },
+            "slots": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "How many time slots this day has: they are scanned together, under the first one. Null for an ordinary performance."
+            },
             "counts": {
               "type": "object",
               "properties": {
@@ -7572,6 +7949,7 @@
             "slug",
             "startsAt",
             "venueName",
+            "slots",
             "counts"
           ]
         }
@@ -7667,9 +8045,33 @@
                       "once",
                       "per_day",
                       "per_date",
+                      "visits",
                       null
                     ],
                     "description": "A pass, and how often it goes in; null for a ticket for one performance."
+                  },
+                  "visits": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "total": {
+                            "type": "integer"
+                          },
+                          "left": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "total",
+                          "left"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "A card for a number of visits: how many are left after this scan."
                   }
                 },
                 "required": [
@@ -7678,7 +8080,8 @@
                   "attendeeName",
                   "ticketTypeName",
                   "seat",
-                  "passScan"
+                  "passScan",
+                  "visits"
                 ]
               },
               "counts": {
@@ -7784,9 +8187,33 @@
                       "once",
                       "per_day",
                       "per_date",
+                      "visits",
                       null
                     ],
                     "description": "A pass, and how often it goes in; null for a ticket for one performance."
+                  },
+                  "visits": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "total": {
+                            "type": "integer"
+                          },
+                          "left": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "total",
+                          "left"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "A card for a number of visits: how many are left after this scan."
                   }
                 },
                 "required": [
@@ -7795,7 +8222,8 @@
                   "attendeeName",
                   "ticketTypeName",
                   "seat",
-                  "passScan"
+                  "passScan",
+                  "visits"
                 ]
               },
               "counts": {
@@ -7921,9 +8349,33 @@
                       "once",
                       "per_day",
                       "per_date",
+                      "visits",
                       null
                     ],
                     "description": "A pass, and how often it goes in; null for a ticket for one performance."
+                  },
+                  "visits": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "total": {
+                            "type": "integer"
+                          },
+                          "left": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "total",
+                          "left"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "A card for a number of visits: how many are left after this scan."
                   }
                 },
                 "required": [
@@ -7932,7 +8384,8 @@
                   "attendeeName",
                   "ticketTypeName",
                   "seat",
-                  "passScan"
+                  "passScan",
+                  "visits"
                 ]
               },
               "counts": {
@@ -8057,9 +8510,33 @@
                       "once",
                       "per_day",
                       "per_date",
+                      "visits",
                       null
                     ],
                     "description": "A pass, and how often it goes in; null for a ticket for one performance."
+                  },
+                  "visits": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "total": {
+                            "type": "integer"
+                          },
+                          "left": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "total",
+                          "left"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "A card for a number of visits: how many are left after this scan."
                   }
                 },
                 "required": [
@@ -8068,7 +8545,8 @@
                   "attendeeName",
                   "ticketTypeName",
                   "seat",
-                  "passScan"
+                  "passScan",
+                  "visits"
                 ]
               },
               "counts": {
@@ -8206,9 +8684,33 @@
                       "once",
                       "per_day",
                       "per_date",
+                      "visits",
                       null
                     ],
                     "description": "A pass, and how often it goes in; null for a ticket for one performance."
+                  },
+                  "visits": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "total": {
+                            "type": "integer"
+                          },
+                          "left": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "total",
+                          "left"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "A card for a number of visits: how many are left after this scan."
                   }
                 },
                 "required": [
@@ -8217,7 +8719,8 @@
                   "attendeeName",
                   "ticketTypeName",
                   "seat",
-                  "passScan"
+                  "passScan",
+                  "visits"
                 ]
               },
               "counts": {
@@ -8343,9 +8846,33 @@
                       "once",
                       "per_day",
                       "per_date",
+                      "visits",
                       null
                     ],
                     "description": "A pass, and how often it goes in; null for a ticket for one performance."
+                  },
+                  "visits": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "total": {
+                            "type": "integer"
+                          },
+                          "left": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "total",
+                          "left"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "A card for a number of visits: how many are left after this scan."
                   }
                 },
                 "required": [
@@ -8354,7 +8881,8 @@
                   "attendeeName",
                   "ticketTypeName",
                   "seat",
-                  "passScan"
+                  "passScan",
+                  "visits"
                 ]
               },
               "counts": {
@@ -8387,6 +8915,143 @@
               "ticket",
               "counts",
               "ticketStatus"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "result": {
+                "type": "string",
+                "enum": [
+                  "no_visits_left"
+                ]
+              },
+              "ticket": {
+                "type": "object",
+                "properties": {
+                  "ticketId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "orderNumber": {
+                    "type": "string"
+                  },
+                  "attendeeName": {
+                    "type": "string"
+                  },
+                  "ticketTypeName": {
+                    "type": "object",
+                    "properties": {
+                      "nl": {
+                        "type": "string",
+                        "maxLength": 200
+                      },
+                      "en": {
+                        "type": "string",
+                        "maxLength": 200
+                      }
+                    },
+                    "example": {
+                      "nl": "De Planken",
+                      "en": "De Planken"
+                    }
+                  },
+                  "seat": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "groupKind": {
+                            "type": "string"
+                          },
+                          "groupLabel": {
+                            "type": "string"
+                          },
+                          "label": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "groupKind",
+                          "groupLabel",
+                          "label"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "passScan": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "once",
+                      "per_day",
+                      "per_date",
+                      "visits",
+                      null
+                    ],
+                    "description": "A pass, and how often it goes in; null for a ticket for one performance."
+                  },
+                  "visits": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "total": {
+                            "type": "integer"
+                          },
+                          "left": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "total",
+                          "left"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "A card for a number of visits: how many are left after this scan."
+                  }
+                },
+                "required": [
+                  "ticketId",
+                  "orderNumber",
+                  "attendeeName",
+                  "ticketTypeName",
+                  "seat",
+                  "passScan",
+                  "visits"
+                ]
+              },
+              "counts": {
+                "type": "object",
+                "properties": {
+                  "valid": {
+                    "type": "integer",
+                    "description": "Valid tickets of the performance."
+                  },
+                  "checkedIn": {
+                    "type": "integer",
+                    "description": "How many of them are in already."
+                  }
+                },
+                "required": [
+                  "valid",
+                  "checkedIn"
+                ]
+              }
+            },
+            "required": [
+              "result",
+              "ticket",
+              "counts"
             ]
           },
           {
@@ -10538,6 +11203,7 @@
                 "venue",
                 "season",
                 "event",
+                "waiting_list",
                 "subscription",
                 "discount",
                 "payment_provider",
@@ -12052,6 +12718,38 @@
                     "maxItems": 20,
                     "default": []
                   },
+                  "flexPasses": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "ticketTypeId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "performanceIds": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "maxItems": 20
+                        },
+                        "attendeeName": {
+                          "type": "string",
+                          "maxLength": 161,
+                          "example": "An Peeters"
+                        }
+                      },
+                      "required": [
+                        "ticketTypeId",
+                        "performanceIds"
+                      ]
+                    },
+                    "maxItems": 20,
+                    "default": [],
+                    "description": "Flex passes, each with its chosen dates of the event (as many as the ticket type's `flexDates`)."
+                  },
                   "extras": {
                     "type": "array",
                     "items": {
@@ -12106,7 +12804,7 @@
             }
           },
           "400": {
-            "description": "`invalid_request`: The request is not valid; see errors.",
+            "description": "`invalid_request`: The request is not valid; see errors.\n`flex_choice_invalid`: Choose as many different dates as the flex pass is for, all of them dates it is sold on.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -12240,6 +12938,38 @@
                     },
                     "maxItems": 20,
                     "default": []
+                  },
+                  "flexPasses": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "ticketTypeId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "performanceIds": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "maxItems": 20
+                        },
+                        "attendeeName": {
+                          "type": "string",
+                          "maxLength": 161,
+                          "example": "An Peeters"
+                        }
+                      },
+                      "required": [
+                        "ticketTypeId",
+                        "performanceIds"
+                      ]
+                    },
+                    "maxItems": 20,
+                    "default": [],
+                    "description": "Flex passes, each with its chosen dates of the event (as many as the ticket type's `flexDates`)."
                   },
                   "extras": {
                     "type": "array",
@@ -12394,7 +13124,7 @@
             }
           },
           "400": {
-            "description": "`invalid_request`: The request is not valid; see errors.\n`no_seats_chosen`: Choose at least one seat.\n`seat_not_found`: A chosen seat does not exist at this performance.",
+            "description": "`invalid_request`: The request is not valid; see errors.\n`no_seats_chosen`: Choose at least one seat.\n`seat_not_found`: A chosen seat does not exist at this performance.\n`flex_choice_invalid`: Choose as many different dates as the flex pass is for, all of them dates it is sold on.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -15686,6 +16416,114 @@
         }
       }
     },
+    "/api/v1/events/{id}/time-slots": {
+      "post": {
+        "security": [
+          {
+            "Session": []
+          }
+        ],
+        "tags": [
+          "Events"
+        ],
+        "summary": "Add time slots",
+        "description": "Makes performances that follow each other from `from` to `until`, the same on every day; at most 100 at a time. All or none.\n\nNeeds the permission `events.manage`.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateTimeSlots"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "performances": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Performance"
+                      }
+                    }
+                  },
+                  "required": [
+                    "performances"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_request`: The request is not valid; see errors.\n`time_slots_invalid`: Choose times that give 1 to 100 slots.\n`venue_invalid`: This venue no longer exists or is archived, choose another.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`not_signed_in`: Sign in first.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`not_staff`: This account has no access to the admin.\n`missing_permission`: You do not have the permission for this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`event_not_found`: No such event.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`performance_exists`: The event already has a performance at this time.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/performances/{id}": {
       "patch": {
         "security": [
@@ -16229,7 +17067,7 @@
             }
           },
           "400": {
-            "description": "`invalid_request`: The request is not valid; see errors.\n`price_required`: A fixed price needs an amount of at least 1 cent.\n`price_not_allowed`: A free ticket type has no price.\n`price_too_high`: The price is too high.\n`min_above_max`: The minimum per order is above the maximum.\n`zone_price_invalid`: A zone price is not allowed: free ticket types can only be not for sale in a zone.\n`ticket_type_dates_invalid`: Choose dates of this event, each one once.\n`pass_dates_invalid`: A pass needs at least two chosen dates, all without numbered seats.\n`early_price_invalid`: An early price is lower than the price, and lasts until a date, for a number of tickets, or both.\n`persons_invalid`: A ticket is for 1 to 20 persons.",
+            "description": "`invalid_request`: The request is not valid; see errors.\n`price_required`: A fixed price needs an amount of at least 1 cent.\n`price_not_allowed`: A free ticket type has no price.\n`price_too_high`: The price is too high.\n`min_above_max`: The minimum per order is above the maximum.\n`zone_price_invalid`: A zone price is not allowed: free ticket types can only be not for sale in a zone.\n`ticket_type_dates_invalid`: Choose dates of this event, each one once.\n`pass_dates_invalid`: A pass needs at least two chosen dates, all without numbered seats.\n`early_price_invalid`: An early price is lower than the price, and lasts until a date, for a number of tickets, or both.\n`persons_invalid`: A ticket is for 1 to 20 persons.\n`visits_invalid`: A card is for 2 to 100 visits, by one person.\n`flex_dates_invalid`: A flex pass is for 2 to 20 dates, for one person, and is sold on at least that many. It has no numbered seats.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -16316,7 +17154,7 @@
             }
           },
           "400": {
-            "description": "`invalid_request`: The request is not valid; see errors.\n`price_required`: A fixed price needs an amount of at least 1 cent.\n`price_not_allowed`: A free ticket type has no price.\n`price_too_high`: The price is too high.\n`min_above_max`: The minimum per order is above the maximum.\n`zone_price_invalid`: A zone price is not allowed: free ticket types can only be not for sale in a zone.\n`ticket_type_dates_invalid`: Choose dates of this event, each one once.\n`pass_dates_invalid`: A pass needs at least two chosen dates, all without numbered seats.\n`early_price_invalid`: An early price is lower than the price, and lasts until a date, for a number of tickets, or both.\n`persons_invalid`: A ticket is for 1 to 20 persons.",
+            "description": "`invalid_request`: The request is not valid; see errors.\n`price_required`: A fixed price needs an amount of at least 1 cent.\n`price_not_allowed`: A free ticket type has no price.\n`price_too_high`: The price is too high.\n`min_above_max`: The minimum per order is above the maximum.\n`zone_price_invalid`: A zone price is not allowed: free ticket types can only be not for sale in a zone.\n`ticket_type_dates_invalid`: Choose dates of this event, each one once.\n`pass_dates_invalid`: A pass needs at least two chosen dates, all without numbered seats.\n`early_price_invalid`: An early price is lower than the price, and lasts until a date, for a number of tickets, or both.\n`persons_invalid`: A ticket is for 1 to 20 persons.\n`visits_invalid`: A card is for 2 to 100 visits, by one person.\n`flex_dates_invalid`: A flex pass is for 2 to 20 dates, for one person, and is sold on at least that many. It has no numbered seats.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -16356,7 +17194,7 @@
             }
           },
           "409": {
-            "description": "`ticket_type_date_sold`: Tickets of this type are sold or in a basket for a date that would be removed.\n`pass_sold`: Tickets of this type are sold or in a basket: whether it is a pass, and a pass's dates, can no longer change.\n`ticket_type_persons_sold`: Tickets of this type are sold or in a basket: for how many persons one is can no longer change.",
+            "description": "`ticket_type_date_sold`: Tickets of this type are sold or in a basket for a date that would be removed.\n`pass_sold`: Tickets of this type are sold or in a basket: whether it is a pass, and a pass's dates, can no longer change.\n`ticket_type_persons_sold`: Tickets of this type are sold or in a basket: for how many persons, visits or dates one is can no longer change.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -17410,6 +18248,128 @@
         }
       }
     },
+    "/api/v1/cart/flex-passes": {
+      "post": {
+        "tags": [
+          "Cart"
+        ],
+        "summary": "Add a flex pass",
+        "description": "Puts one flex pass in the basket, with a place on each of the chosen dates. All or nothing: `places_not_available` has the full dates (`errors[].path` = the performance's slug) and nothing changes.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CartFlexPassChoice"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The basket as it is now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Cart"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`flex_choice_invalid`: Choose as many different dates as the flex pass is for, all of them dates it is sold on.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`performance_not_found`: No such performance.\n`ticket_type_not_found`: No such ticket type.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`performance_not_on_sale`: Tickets for this performance cannot be ordered now.\n`places_not_for_sale`: This performance has no free places, or no ticket type sells them.\n`places_not_available`: Not that many places are left; nothing changed. `errors[0].message` says how many are.\n`cart_full`: The basket would hold more tickets than one order may have.\n`cart_other_event`: A basket holds tickets of one event: finish or empty it first.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`too_many_requests`: Too many requests. Wait a moment and try again.\n`too_many_held`: Too many tickets are held from this network right now. Finish or let go of a basket first.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cart/flex-passes/{id}": {
+      "delete": {
+        "tags": [
+          "Cart"
+        ],
+        "summary": "Take a flex pass out of the basket",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The basket without it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Cart"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`cart_not_found`: The basket does not exist (anymore): its time may be over.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`too_many_requests`: Too many requests. Wait a moment and try again.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/cart/subscription": {
       "put": {
         "tags": [
@@ -17673,6 +18633,263 @@
           },
           "429": {
             "description": "`too_many_requests`: Too many requests. Wait a moment and try again.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/waiting-list": {
+      "post": {
+        "tags": [
+          "Waiting list"
+        ],
+        "summary": "Join the waiting list of a date",
+        "description": "For a sold-out date of an event with a waiting list. With numbered seats `quantity` says how many, otherwise `tickets` which ticket types. The mail has the link to the place on the list. An address that is on it already gets that mail again and stays where it was; the answer is the same.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JoinWaitingList"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "On the list; a mail is on its way"
+          },
+          "400": {
+            "description": "`invalid_request`: The request is not valid; see errors.\n`no_seats_chosen`: Choose at least one seat.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`performance_not_found`: No such performance.\n`ticket_type_not_found`: No such ticket type.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`performance_not_on_sale`: Tickets for this performance cannot be ordered now.\n`waiting_list_closed`: This date has no waiting list now: there are places left, or it is not for sale.\n`ticket_type_limit`: A ticket type has a minimum or maximum per order or performance; `errors[0].path` is the type, `message` is `min:N` or `max:N`.\n`cart_full`: The basket would hold more tickets than one order may have.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`too_many_requests`: Too many requests. Wait a moment and try again.\n`too_many_requests`: Too many requests. Wait a moment and try again.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/waiting-list/open": {
+      "post": {
+        "tags": [
+          "Waiting list"
+        ],
+        "summary": "Continue with offered places",
+        "description": "Makes the offered places the basket of this browser (cookie), to check out with. Any other basket is let go.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WaitingListToken"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The event to check out for",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "eventSlug": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "eventSlug"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`waiting_list_not_found`: No such place on a waiting list.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`waiting_list_no_offer`: There is no offer (any more) for this place on the waiting list.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`too_many_requests`: Too many requests. Wait a moment and try again.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/waiting-list/leave": {
+      "post": {
+        "tags": [
+          "Waiting list"
+        ],
+        "summary": "Leave the waiting list",
+        "description": "Places that were offered go to the next one.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WaitingListToken"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Off the list"
+          },
+          "404": {
+            "description": "`waiting_list_not_found`: No such place on a waiting list.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`waiting_list_no_offer`: There is no offer (any more) for this place on the waiting list.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`too_many_requests`: Too many requests. Wait a moment and try again.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/waiting-list-entries/{id}": {
+      "delete": {
+        "security": [
+          {
+            "Session": []
+          }
+        ],
+        "tags": [
+          "Waiting list"
+        ],
+        "summary": "Take someone off a waiting list",
+        "description": "They get no mail. Places that were offered to them go to the next one.\n\nNeeds the permission `orders.create`.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Off the list"
+          },
+          "401": {
+            "description": "`not_signed_in`: Sign in first.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`not_staff`: This account has no access to the admin.\n`missing_permission`: You do not have the permission for this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`waiting_list_not_found`: No such place on a waiting list.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`waiting_list_no_offer`: There is no offer (any more) for this place on the waiting list.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -18123,7 +19340,7 @@
           "Scan"
         ],
         "summary": "Scan one ticket",
-        "description": "One scan: the signed QR text (`qr`) or a typed `code`, for the chosen performance, at the device's time (`scannedAt`). The answer is the result: `ok` (first scan), `duplicate`, `reentry` (in already, and its ticket type may come back in), `wrong_performance`, `outside_hours` (the ticket type gives no entry now), `cancelled`, or `invalid` (not a signed ticket; not stored). Every result except `invalid` is recorded in `check_in`. The code of an extra hands it out, once: `extra_ok`, `extra_duplicate`, `extra_cancelled` or `extra_other_event`.\n\nNeeds the permission `tickets.scan`.",
+        "description": "One scan: the signed QR text (`qr`) or a typed `code`, for the chosen performance, at the device's time (`scannedAt`). The answer is the result: `ok` (first scan), `duplicate`, `reentry` (in already, and its ticket type may come back in), `wrong_performance`, `outside_hours` (the ticket type gives no entry now, or its time slot has not begun), `no_visits_left` (a card whose visits are all used), `cancelled`, or `invalid` (not a signed ticket; not stored). Every result except `invalid` is recorded in `check_in`. The code of an extra hands it out, once: `extra_ok`, `extra_duplicate`, `extra_cancelled` or `extra_other_event`.\n\nNeeds the permission `tickets.scan`.",
         "requestBody": {
           "required": true,
           "content": {

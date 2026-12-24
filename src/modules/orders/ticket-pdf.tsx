@@ -92,7 +92,9 @@ function TicketsDocument({ organization, brand, number, buyerName, locale, fallb
               <Text style={styles.line}>{t("doors", { time: date(ticket.doorsOpenAt, "short") })}</Text>
             )}
             {ticket.venueName && <Text style={styles.line}>{ticket.venueName}</Text>}
-            <Text style={[styles.line, styles.strong]}>{ticket.seat ? seatName(ticket.seat) : t("noSeat")}</Text>
+            <Text style={[styles.line, styles.strong]}>
+              {ticket.visits ? t("visits", { count: ticket.visits.total }) : ticket.seat ? seatName(ticket.seat) : t("noSeat")}
+            </Text>
             <Text style={styles.line}>{resolveText(ticket.ticketTypeName, locale, fallback)}</Text>
             {!ticket.passDates && entryText(ticket, tEntry) && (
               <Text style={[styles.line, styles.strong]}>{entryText(ticket, tEntry)}</Text>
@@ -153,8 +155,8 @@ export async function renderTicketPdf(
     locale: order.locale,
     fallback: org?.defaultLocale ?? order.locale,
     timeZone: org?.timezone ?? "Europe/Brussels",
-    tickets,
-    // Only what the page shows: handing one out does not change it.
+    // Only what the page shows: a scan or handing out an extra does not change it.
+    tickets: tickets.map((t) => ({ ...t, visits: t.visits && { ...t.visits, used: 0 } })),
     extras: extras.map((e) => ({ ...e, handedOutAt: null })),
   };
   // Keyed by everything it shows: a cancelled ticket or a new name draws a new one.

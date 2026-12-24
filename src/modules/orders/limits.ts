@@ -1,4 +1,4 @@
-import { and, eq, inArray, or, sql, type SQL } from "drizzle-orm";
+import { and, eq, inArray, notInArray, or, sql, type SQL } from "drizzle-orm";
 import { type Tx } from "@/db";
 import { order, orderLine } from "@/db/schema";
 import { passesOn, placesOfLine } from "@/modules/events/places";
@@ -21,9 +21,11 @@ export async function hasLimits(tx: Tx, eventId: string, types: readonly WantedP
   return (await listTicketLimits(eventId, tx)).some((l) => types.some((t) => l.ticketTypeIds.includes(t.id)));
 }
 
-/** Places of these ticket types in baskets (still running) and orders, at a performance (null: on all dates), less those that match `except`. */
+/** Places (without those of cards for visits, which take none on a date) of these ticket types in baskets (still running) and orders, at a performance (null: on all dates), less those that match `except`. */
 async function placesOfTypes(tx: Tx, typeIds: readonly string[], performanceId: string | null, now: Date, except: SQL | undefined) {
-  const passes = performanceId ? (await passesOn(tx, [performanceId])).map((p) => p.ticketTypeId).filter((id) => typeIds.includes(id)) : [];
+  const own = performanceId ? (await passesOn(tx, [performanceId])).filter((p) => typeIds.includes(p.ticketTypeId)) : [];
+  const passes = own.filter((p) => p.passScan !== "visits").map((p) => p.ticketTypeId);
+  const cards = own.filter((p) => p.passScan === "visits").map((p) => p.ticketTypeId);
   const [row] = await tx
     .select({ n: sql<number>`coalesce(sum(${placesOfLine}), 0)::int` })
     .from(orderLine)
@@ -34,6 +36,7 @@ async function placesOfTypes(tx: Tx, typeIds: readonly string[], performanceId: 
         performanceId
           ? or(eq(orderLine.performanceId, performanceId), passes.length ? inArray(orderLine.ticketTypeId, passes) : undefined)
           : undefined,
+        cards.length ? notInArray(orderLine.ticketTypeId, cards) : undefined,
         eq(orderLine.kind, "ticket"),
         sql`(${order.status} in ('pending_payment', 'confirmed') or (${order.status} = 'cart' and ${order.expiresAt} > ${now}))`,
         except ? sql`not (${except})` : undefined,
@@ -61,7 +64,7 @@ export async function overLimit(
     }
   }
   for (const { ticketTypeIds, maxPerPerformance } of await listTicketLimits(eventId, tx)) {
-    const own = wanted.filter((w) => ticketTypeIds.includes(w.type.id));
+    const own = wanted.filter((w) => ticketTypeIds.includes(w.type.id) && w.type.passScan !== "visits");
     for (const date of new Set(own.flatMap((w) => w.dates))) {
       const asked = own.filter((w) => w.dates.includes(date)).reduce((sum, w) => sum + w.places, 0);
       const left = maxPerPerformance - (await placesOfTypes(tx, ticketTypeIds, date, now, except));

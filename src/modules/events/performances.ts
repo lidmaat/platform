@@ -2,7 +2,7 @@ import { DomainError } from "@/core/errors";
 import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { recordAudit, recordChange } from "@/modules/audit";
 import type { Actor } from "@/core/audit";
-import { performanceSlug, performanceTimesError } from "@/core/events";
+import { performanceSlug, performanceTimesError, type TimeSlotInput, timeSlots } from "@/core/events";
 import { db, type Tx, one } from "@/db";
 import { performance, season, seatingPlan, venue } from "@/db/schema";
 import { freezePerformances, planOfVenue, siblingPlan, unfreezePerformance } from "./seating";
@@ -136,6 +136,8 @@ export async function updatePerformance(id: string, patch: Partial<PerformanceIn
         doorsOpenAt: patch.doorsOpenAt === undefined ? current.doorsOpenAt : patch.doorsOpenAt,
       };
       checkTimes(times);
+      // A time slot is sold until it ends.
+      if (current.timeSlot && times.endsAt === null) throw new DomainError("performance_times");
       const slug = parent.status === "draft" ? performanceSlug(times.startsAt, timezone) : current.slug;
       const row = one(
         await tx
@@ -201,6 +203,7 @@ async function adoptPlan(tx: Tx, parent: EventRow, from: PerformanceRow, actor: 
         eq(performance.eventId, parent.id),
         eq(performance.venueId, from.venueId),
         isNull(performance.seatingPlanId),
+        eq(performance.timeSlot, false),
         ne(performance.id, from.id),
       ),
     )
@@ -226,6 +229,33 @@ async function adoptPlan(tx: Tx, parent: EventRow, from: PerformanceRow, actor: 
     });
   }
   return rows;
+}
+
+/** Makes a day (or more, all the same) of time slots at once, with free places; all or none. */
+export async function createTimeSlots(
+  eventId: string,
+  input: TimeSlotInput & { capacity: number | null; venueId: string | null },
+  actor: Actor,
+): Promise<Performance[]> {
+  return write(() =>
+    db().transaction(async (tx) => {
+      const parent = await lockEvent(tx, eventId);
+      const { timezone } = await orgSettings(tx);
+      const slots = timeSlots(input, timezone);
+      if (!slots) throw new DomainError("time_slots_invalid");
+      const place = await resolveVenue(tx, input.venueId, input.capacity);
+      const rows = await tx
+        .insert(performance)
+        .values(slots.map((s) => ({ eventId, slug: performanceSlug(s.startsAt, timezone), ...s, ...place, timeSlot: true })))
+        .returning();
+      await recordChange(tx, actor, {
+        action: "event.time_slots_create",
+        entity: { type: "event", id: eventId, label: parent.slug },
+        after: { startsOn: input.day, endsOn: input.lastDay, slots: rows.length, capacity: input.capacity, venueId: input.venueId },
+      });
+      return rows.map(toPerformance);
+    }),
+  );
 }
 
 /** Only while the event is a draft; after publishing a performance is cancelled instead. */

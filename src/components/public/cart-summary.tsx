@@ -64,14 +64,14 @@ export function useSeatName() {
 /** The seats in the basket; one of a subscription is there once, for all its dates. */
 export const seatsIn = (cart: Cart | null): CartSeat[] => cart?.subscription?.seats ?? cart?.seats ?? [];
 
-/** How many tickets the basket holds: one per seat, plus one per person for the places. */
+/** How many tickets the basket holds: one per seat and per flex pass, plus one per person for the places. */
 export const ticketCount = (cart: Cart | null) =>
-  seatsIn(cart).length + (cart?.places.reduce((n, p) => n + p.quantity * p.persons, 0) ?? 0);
+  seatsIn(cart).length + (cart?.flexPasses.length ?? 0) + (cart?.places.reduce((n, p) => n + p.quantity * p.persons, 0) ?? 0);
 
 /** Where this basket is ordered; null while it is empty. */
 export function checkoutOf(cart: Cart | null): string | null {
   if (cart?.subscription) return ROUTES.publicSubscriptionCheckout(cart.subscription.slug);
-  const slug = (cart?.seats[0] ?? cart?.places[0])?.eventSlug;
+  const slug = (cart?.seats[0] ?? cart?.places[0] ?? cart?.flexPasses[0])?.eventSlug;
   return slug ? ROUTES.publicCheckout(slug) : null;
 }
 
@@ -89,9 +89,21 @@ export function useBasketText() {
   );
 }
 
+/** The dates chosen for a flex pass: "vr 2 jul 20:00, za 3 jul 20:00". */
+export const flexText = (f: Cart["flexPasses"][number], format: ReturnType<typeof useFormatter>, timeZone: string) =>
+  format.list(
+    f.dates.map((d) =>
+      format.dateTime(new Date(d), { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone }),
+    ),
+  );
+
 const clock = (ms: number) => {
   const total = Math.ceil(ms / SECOND);
-  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
+  const minutes = Math.floor(total / 60);
+  const two = (n: number) => String(n).padStart(2, "0");
+  // Places offered from a waiting list are kept for hours.
+  const upToSeconds = minutes < 60 ? minutes : `${Math.floor(minutes / 60)}:${two(minutes % 60)}`;
+  return `${upToSeconds}:${two(total % 60)}`;
 };
 
 /**
@@ -109,7 +121,7 @@ export function CartTimer({ left }: { left: number | null }) {
           {t("timer", { time: clock(left) })}
         </span>
         <span className="sr-only" role="status">
-          {t("timerMinutes", { count: minutes })}
+          {minutes < 120 ? t("timerMinutes", { count: minutes }) : t("timerHours", { count: Math.floor(minutes / 60) })}
         </span>
       </p>
       {left <= WARN_BEFORE_MS && (
@@ -161,6 +173,7 @@ export function CartSummary({
   pending,
   onRemoveSeat,
   onRemovePlace,
+  onRemoveFlex,
 }: {
   /** The basket, or null when there is none yet: the panel stays, with a grayed out order button. */
   cart: Cart | null;
@@ -173,6 +186,7 @@ export function CartSummary({
   pending: boolean;
   onRemoveSeat: (seat: CartSeat) => void;
   onRemovePlace: (place: CartPlace) => void;
+  onRemoveFlex: (id: string) => void;
 }) {
   const t = useTranslations("public.cart");
   const format = useFormatter();
@@ -252,6 +266,33 @@ export function CartSummary({
                   onClick={(e) => {
                     refocus(e);
                     onRemovePlace(p);
+                  }}
+                >
+                  <XIcon />
+                </Button>
+              </span>
+            </li>
+          );
+        })}
+        {cart?.flexPasses.map((f) => {
+          const name = resolveText(f.ticketTypeName, locale, fallback);
+          return (
+            <li key={f.id} className="flex items-center justify-between gap-2 py-2">
+              <span>
+                {name}
+                <span className="block text-sm text-muted-foreground">{flexText(f, format, timeZone)}</span>
+              </span>
+              <span className="flex items-center gap-1">
+                {euros(f.unitPriceCents)}
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  disabled={pending}
+                  aria-label={t("remove", { seat: `${name} (${flexText(f, format, timeZone)})` })}
+                  onClick={(e) => {
+                    refocus(e);
+                    onRemoveFlex(f.id);
                   }}
                 >
                   <XIcon />

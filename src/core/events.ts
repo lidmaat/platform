@@ -47,7 +47,14 @@ export const NOT_FREE_SEAT_STATUSES = SEAT_STATUSES.filter((s) => s !== "availab
 export type EventSettings = {
   /** "No single seats" (design doc 05 §4); on unless the event turns it off. */
   preventSingleSeats?: boolean;
+  /** Buyers can put themselves on a list for a sold-out date; off unless the event turns it on. */
+  waitingList?: boolean;
+  /** How long an offer from that list lasts. */
+  offerHours?: number;
 };
+
+export const DEFAULT_OFFER_HOURS = 24;
+export const MAX_OFFER_HOURS = 168;
 
 /** URL part of a performance: its start on the organization's clocks, `2027-03-14-2000`. */
 export function performanceSlug(startsAt: Date, timeZone: string): string {
@@ -88,9 +95,20 @@ export type TicketTypeDate = { performanceId: string } & EntryTimes;
 
 // A pass: a ticket type that is one ticket for all its dates (a day ticket, a weekend). It takes a place on each of them.
 
-/** How often a pass goes in: once for all its dates (then a wristband), once a day, or once per date. */
-export const PASS_SCANS = ["once", "per_day", "per_date"] as const;
+/**
+ * How often a pass goes in: once for all its dates (then a wristband), once a day, or once per date. `visits`: a card for a
+ * number of visits, once per date; nobody knows which dates, so it takes no place on them.
+ */
+export const PASS_SCANS = ["once", "per_day", "per_date", "visits"] as const;
 export type PassScan = (typeof PASS_SCANS)[number];
+
+export const MAX_VISITS = 100;
+
+/** A flex pass: the buyer chooses this many of the dates it is sold on, and gets a place and a ticket on each. */
+export const MAX_FLEX_DATES = 20;
+
+/** How many places (order line quantities) one ticket of this type is made of: the people of a family, the dates of a flex pass. */
+export const placesPerTicket = (t: { persons: number; flexDates: number | null }): number => t.persons * (t.flexDates ?? 1);
 
 /** Until when a pass is sold online: until its first or its last date starts. */
 export const PASS_SALES = ["first_date", "last_date"] as const;
@@ -148,13 +166,56 @@ export function entryWindow(startsAt: Date, entry: EntryTimes, timeZone: string)
  * Until when a ticket type (no pass, see `passOnSale`) is sold online for a date: until its entry ends, or without an
  * end until the date starts. Never after the date is over: the scanner does not show it anymore.
  */
-export function soldUntil(
-  t: { dates: readonly TicketTypeDate[] | null },
-  p: { id: string; startsAt: Date; endsAt: Date | null },
-  timeZone: string,
-): Date {
+export function soldUntil(t: { dates: readonly TicketTypeDate[] | null }, p: { id: string } & SaleTimes, timeZone: string): Date {
   const { until } = entryWindow(p.startsAt, entryTimesOf(t, p.id), timeZone);
-  return until ? new Date(Math.min(until.getTime(), overAt(p))) : p.startsAt;
+  return until ? new Date(Math.min(until.getTime(), overAt(p))) : saleEndOf(p);
+}
+
+export type SaleTimes = { startsAt: Date; endsAt: Date | null; timeSlot: boolean };
+
+/** Until when a date is sold online when no ticket type says otherwise: until it starts, a time slot until it ends. */
+export const saleEndOf = (p: SaleTimes): Date => (p.timeSlot && p.endsAt ? p.endsAt : p.startsAt);
+
+// Time slots: dates of an event that people come in on (a museum, a walk), made many at a time.
+
+export const MAX_TIME_SLOTS = 100;
+
+/** The dates as people look at them: the time slots of a day together, every other date by itself. Keeps the order. */
+export const slotDays = <T extends { startsAt: Date; timeSlot: boolean }>(performances: readonly T[], timeZone: string): T[][] => [
+  ...Map.groupBy(performances, (p) => (p.timeSlot ? zonedParts(p.startsAt, timeZone).day : p)).values(),
+];
+
+export type TimeSlotInput = {
+  /** From this day (YYYY-MM-DD) to this one, the same slots every day. */
+  day: string;
+  lastDay: string;
+  /** "HH:MM" on the organization's clocks: the first slot starts, the last one ends. */
+  from: string;
+  until: string;
+  minutes: number;
+};
+
+/** The slots, in order, or null when there are none or too many. A slot that the clock change skips is left out. */
+export function timeSlots(
+  { day, lastDay, from, until, minutes }: TimeSlotInput,
+  timeZone: string,
+): { startsAt: Date; endsAt: Date }[] | null {
+  const minuteOf = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
+  const timeOf = (minute: number) => `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
+  // Midnight as an end is the end of the day.
+  const end = minuteOf(until) || 24 * 60;
+  const at = (d: string, minute: number) =>
+    minute === 24 * 60 ? zonedTime(nextDay(d), "00:00", timeZone) : zonedTime(d, timeOf(minute), timeZone);
+  const slots: { startsAt: Date; endsAt: Date }[] = [];
+  if (minutes < 1) return null;
+  for (let d = day; d <= lastDay; d = nextDay(d)) {
+    for (let minute = minuteOf(from); minute + minutes <= end; minute += minutes) {
+      const slot = { startsAt: at(d, minute), endsAt: at(d, minute + minutes) };
+      if (slot.endsAt > slot.startsAt && !slots.some((s) => s.startsAt.getTime() === slot.startsAt.getTime())) slots.push(slot);
+      if (slots.length > MAX_TIME_SLOTS) return null;
+    }
+  }
+  return slots.length > 0 ? slots : null;
 }
 
 /** Until when a buyer may change the name on a ticket: until the entry of its (first) date begins. */
@@ -170,6 +231,9 @@ export function entryText(
   return t(from && until ? "between" : from ? "from" : "until", { from: from ?? "", until: until ?? "" });
 }
 
+/** A pass with more dates than this is described by its first and last one. */
+const LISTED_PASS_DATES = 8;
+
 /**
  * "Geldig op vr 25 dec. en za 26 dec. (toegang van 18:00 tot 02:00)": the dates of a pass. `format`: next-intl's formatter,
  * `t`: the texts of `public.entry`.
@@ -177,15 +241,23 @@ export function entryText(
 export function passText(
   dates: readonly ({ startsAt: Date | string } & EntryTimes)[],
   format: Pick<ReturnType<typeof createFormatter>, "dateTime" | "list">,
-  t: Parameters<typeof entryText>[1] & ((key: "validOn", values: { dates: string }) => string),
+  t: Parameters<typeof entryText>[1] &
+    ((key: "validOn", values: { dates: string }) => string) &
+    ((key: "validBetween", values: { from: string; until: string }) => string),
   timeZone?: string,
 ): string {
+  const at = (d: { startsAt: Date | string }) => new Date(d.startsAt);
+  if (dates.length > LISTED_PASS_DATES && dates.every((d) => !entryText(d, t))) {
+    const day = (d: { startsAt: Date | string }) => format.dateTime(at(d), { day: "numeric", month: "short", year: "numeric", timeZone });
+    return t("validBetween", { from: day(dates[0]!), until: day(dates.at(-1)!) });
+  }
   const text = dates.map((d) => {
-    const day = format.dateTime(new Date(d.startsAt), { weekday: "short", day: "numeric", month: "short", timeZone });
+    const day = format.dateTime(at(d), { weekday: "short", day: "numeric", month: "short", timeZone });
     const entry = entryText(d, t);
     return entry ? `${day} (${entry.charAt(0).toLowerCase()}${entry.slice(1)})` : day;
   });
-  return t("validOn", { dates: format.list(text) });
+  // The time slots of a day read the same.
+  return t("validOn", { dates: format.list(new Set(text)) });
 }
 
 /** At most this many zone exceptions per ticket type (a plan has at most 50 zones). */
@@ -201,11 +273,15 @@ export type TicketTypeRules = {
   passScan?: PassScan | null;
   dates?: readonly TicketTypeDate[] | null;
   persons?: number;
+  visits?: number | null;
+  flexDates?: number | null;
 } & Partial<EarlyPrice>;
 
 export type TicketTypeProblem =
   | "early_price_invalid"
   | "persons_invalid"
+  | "visits_invalid"
+  | "flex_dates_invalid"
   | "pass_dates_invalid"
   | "price_required"
   | "price_not_allowed"
@@ -228,6 +304,13 @@ export function ticketTypeProblem(t: TicketTypeRules): TicketTypeProblem | null 
   }
   const persons = t.persons ?? 1;
   if (!Number.isInteger(persons) || persons < 1 || persons > MAX_PERSONS) return "persons_invalid";
+  const between = (n: number, max: number) => Number.isInteger(n) && n >= 2 && n <= max;
+  const visits = t.visits ?? null;
+  if ((t.passScan === "visits") !== (visits !== null) || (visits !== null && (!between(visits, MAX_VISITS) || persons > 1)))
+    return "visits_invalid";
+  const flex = t.flexDates ?? null;
+  if (flex !== null && (!between(flex, MAX_FLEX_DATES) || t.passScan || persons > 1 || (t.dates && t.dates.length < flex)))
+    return "flex_dates_invalid";
   return earlyPriceValid(t) ? null : "early_price_invalid";
 }
 

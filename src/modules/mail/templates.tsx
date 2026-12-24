@@ -44,6 +44,14 @@ export const SECURITY_CHANGES = ["twoFactorEnabled", "twoFactorDisabled", "backu
 /** Changes every admin hears about (src/modules/staff/alerts.ts). */
 export const ADMIN_ALERTS = ["paymentProvider", "roleChange", "adminInvited", "twoFactorDisabled"] as const;
 const token = z.string().min(1).max(200);
+const waitingData = z.object({
+  firstName: name,
+  eventTitle: z.string().max(300),
+  date: z.string().min(1).max(100),
+  count: z.number().int().positive(),
+  token,
+});
+const seatLabel = z.object({ groupKind: z.string(), groupLabel: z.string(), label: z.string() });
 const euros = (locale: Locale, cents: number) =>
   new Intl.NumberFormat(locale, { style: "currency", currency: CURRENCY }).format(cents / 100);
 
@@ -280,6 +288,71 @@ export const templates = {
           {t("subscriptionRenewal.button")}
         </Button>
         <Paragraph>{t("subscriptionRenewal.after")}</Paragraph>
+      </>
+    ),
+  }),
+
+  /** On the waiting list of a sold-out date: the page to go off it again (src/modules/waiting-list). */
+  waitingJoined: define({
+    data: waitingData,
+    subject: ({ t, data }) => t("waitingJoined.subject", { event: data.eventTitle }),
+    preview: ({ t }) => t("waitingJoined.preview"),
+    body: ({ brand, t, data, appUrl }) => (
+      <>
+        <Heading>{t("waitingJoined.heading")}</Heading>
+        <Paragraph>{t("greeting", { name: data.firstName })}</Paragraph>
+        <Paragraph>{t("waitingJoined.body", { event: data.eventTitle, date: data.date, count: data.count })}</Paragraph>
+        <Button brand={brand} href={`${appUrl}${ROUTES.publicWaiting(data.token)}`}>
+          {t("waitingJoined.button")}
+        </Button>
+      </>
+    ),
+  }),
+
+  /** Places came free: they are kept for this person for a while. */
+  waitingOffer: define({
+    data: waitingData.extend({ until: z.string().min(1).max(100), seats: z.array(seatLabel).max(50) }),
+    subject: ({ t, data }) => t("waitingOffer.subject", { event: data.eventTitle }),
+    preview: ({ t, data }) => t("waitingOffer.preview", { until: data.until }),
+    body: ({ brand, t, data, appUrl }) => (
+      <>
+        <Heading>{t("waitingOffer.heading")}</Heading>
+        <Paragraph>{t("greeting", { name: data.firstName })}</Paragraph>
+        <Paragraph>{t("waitingOffer.body", { event: data.eventTitle, date: data.date, count: data.count, until: data.until })}</Paragraph>
+        {data.seats.length > 0 && (
+          <Paragraph>
+            {t("waitingOffer.seats", {
+              seats: data.seats
+                .map((s) =>
+                  s.groupKind === "table"
+                    ? t("waitingOffer.tableSeat", { table: s.groupLabel, seat: s.label })
+                    : t("waitingOffer.rowSeat", { row: s.groupLabel, seat: s.label }),
+                )
+                .join("; "),
+            })}
+          </Paragraph>
+        )}
+        <Button brand={brand} href={`${appUrl}${ROUTES.publicWaiting(data.token)}`}>
+          {t("waitingOffer.button")}
+        </Button>
+        <Paragraph>{t("waitingOffer.after")}</Paragraph>
+      </>
+    ),
+  }),
+
+  /** The offer was not taken in time: the places go to the next. */
+  waitingOver: define({
+    data: waitingData.omit({ token: true, count: true }).extend({ eventSlug: z.string().min(1).max(100) }),
+    subject: ({ t, data }) => t("waitingOver.subject", { event: data.eventTitle }),
+    preview: ({ t }) => t("waitingOver.preview"),
+    body: ({ brand, t, data, appUrl }) => (
+      <>
+        <Heading>{t("waitingOver.heading")}</Heading>
+        <Paragraph>{t("greeting", { name: data.firstName })}</Paragraph>
+        <Paragraph>{t("waitingOver.body", { event: data.eventTitle, date: data.date })}</Paragraph>
+        <Button brand={brand} href={`${appUrl}${ROUTES.publicEvent(data.eventSlug)}`}>
+          {t("waitingOver.button")}
+        </Button>
       </>
     ),
   }),

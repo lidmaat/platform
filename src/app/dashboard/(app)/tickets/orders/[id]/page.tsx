@@ -62,6 +62,7 @@ export default async function OrderPage({ params }: PageProps<"/dashboard/ticket
   const refundDue = order.payments.some((p) => p.refundableCents > 0);
   const mailName = (template: string) => (MAIL_TEMPLATES.has(template) ? t(`mailTemplates.${template as MailTemplate}`) : template);
   const cancellable = order.status === "confirmed" || order.status === "pending_payment";
+  const severalDates = new Set(order.tickets.map((tk) => tk.startsAt.getTime())).size > 1;
   // A family ticket is one: it is only cancelled as a whole.
   const units = [
     ...Map.groupBy(
@@ -72,6 +73,8 @@ export default async function OrderPage({ params }: PageProps<"/dashboard/ticket
   const cancellableItems = [
     ...units.map(([key, own]) => {
       const [first] = own as [(typeof own)[number]];
+      // The tickets of a flex pass are for one person on several dates, those of a family ticket for several on one.
+      const flex = new Set(own.map((tk) => tk.startsAt.getTime())).size > 1;
       const seats = own.flatMap((tk) => (tk.seat ? [seatName(tk.seat)] : [])).join(", ");
       return {
         id: key,
@@ -80,8 +83,8 @@ export default async function OrderPage({ params }: PageProps<"/dashboard/ticket
         label: seats || name(first.ticketTypeName),
         detail: [
           seats && name(first.ticketTypeName),
-          first.familyId && t("persons", { count: own.length }),
-          own.flatMap((tk) => tk.attendeeName ?? []).join(", "),
+          flex ? own.map((tk) => when(tk.startsAt)).join(", ") : first.familyId && own.length > 1 && t("persons", { count: own.length }),
+          [...new Set(own.flatMap((tk) => tk.attendeeName ?? []))].join(", "),
         ]
           .filter(Boolean)
           .join(" · "),
@@ -240,7 +243,13 @@ export default async function OrderPage({ params }: PageProps<"/dashboard/ticket
                 <span>
                   {tk.seat ? seatName(tk.seat) : name(tk.ticketTypeName)}
                   {tk.seat && <span className="text-muted-foreground"> · {name(tk.ticketTypeName)}</span>}
+                  {severalDates && !tk.visits && <span className="text-muted-foreground"> · {when(tk.startsAt)}</span>}
                   {tk.attendeeName && <span className="block">{tk.attendeeName}</span>}
+                  {tk.visits && (
+                    <span className="block text-muted-foreground">
+                      {t("visitsLeft", { left: tk.visits.total - tk.visits.used, count: tk.visits.total })}
+                    </span>
+                  )}
                   {tk.checkedInAt && <span className="block text-muted-foreground">{t("checkedIn", { time: when(tk.checkedInAt) })}</span>}
                 </span>
                 <span className="flex items-center gap-2">

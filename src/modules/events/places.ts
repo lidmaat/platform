@@ -1,7 +1,7 @@
 import { and, asc, eq, inArray, isNotNull, isNull, ne, notInArray, or, sql, type SQL } from "drizzle-orm";
 import { DomainError } from "@/core/errors";
 import { type Availability, availabilityOf, type PlaceCounts } from "@/core/availability";
-import { isOver, type PassDate, type PerformanceStatus, type SeatStatus, soldUntil } from "@/core/events";
+import { isOver, type PassDate, type PerformanceStatus, saleEndOf, type SaleTimes, type SeatStatus, soldUntil } from "@/core/events";
 import { type Reader } from "@/db";
 import { getRegional } from "@/modules/organization/basics";
 import { order, orderLine, performance, performanceSeat, subscriptionPerformance, ticketType, ticketTypePerformance } from "@/db/schema";
@@ -66,13 +66,9 @@ export function shownPassDates(rows: PassDateRow[] | undefined): PassDate[] | nu
   return (on.length ? on : rows).map(({ startsAt, entryFrom, entryUntil }) => ({ startsAt, entryFrom, entryUntil }));
 }
 
-/** Until when these performances are sold online: until they start, or longer for a public ticket type with an end of the entry. */
-export async function salesEnds(
-  q: Reader,
-  performances: readonly { id: string; startsAt: Date; endsAt: Date | null }[],
-  now: Date,
-): Promise<Map<string, Date>> {
-  const ends = new Map(performances.map((p) => [p.id, p.startsAt]));
+/** Until when these performances are sold online: until they start (a time slot: ends), or longer for a public ticket type with an end of the entry. */
+export async function salesEnds(q: Reader, performances: readonly ({ id: string } & SaleTimes)[], now: Date): Promise<Map<string, Date>> {
+  const ends = new Map(performances.map((p) => [p.id, saleEndOf(p)]));
   // Only for the dates that go on now does it matter.
   const running = performances.filter((p) => p.startsAt <= now && !isOver(p, now));
   if (running.length === 0) return ends;
@@ -130,7 +126,7 @@ export async function datesOfLines(
 
 /**
  * Free places (no seat) taken per performance: `sold` in orders that are being paid or done, `held` in
- * baskets whose time is not over; a pass counts on each of its dates. `exceptLine` leaves out one order line (the one
+ * baskets whose time is not over; a pass counts on each of its dates (a card for visits on none). `exceptLine` leaves out one order line (the one
  * being changed).
  */
 export async function placesTaken(
@@ -165,7 +161,9 @@ export async function placesTaken(
   const ofPasses = passIds.length ? await count(orderLine.ticketTypeId, inArray(orderLine.ticketTypeId, passIds)) : [];
   for (const { id, status, n } of [
     ...rows,
-    ...ofPasses.flatMap((r) => passes.filter((p) => p.ticketTypeId === r.id).map((p) => ({ ...r, id: p.performanceId }))),
+    ...ofPasses.flatMap((r) =>
+      passes.filter((p) => p.ticketTypeId === r.id && p.passScan !== "visits").map((p) => ({ ...r, id: p.performanceId })),
+    ),
   ]) {
     const taken = result.get(id!) ?? { held: 0, sold: 0 };
     if (status === "cart") taken.held += n;

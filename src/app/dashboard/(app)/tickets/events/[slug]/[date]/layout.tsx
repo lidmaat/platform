@@ -54,6 +54,7 @@ export default async function DateLayout({ params, children }: LayoutProps<"/das
                 minute: "2-digit",
                 timeZone,
               })}
+              {performance.timeSlot && performance.endsAt && ` – ${format.dateTime(performance.endsAt, { timeStyle: "short", timeZone })}`}
             </h1>
             {performance.status === "cancelled" && <Badge variant="outline">{t("overview.cancelled")}</Badge>}
           </div>

@@ -146,6 +146,14 @@ export function SubscriptionPicker({
     );
   }
 
+  async function removeFlex(id: string) {
+    if (pending) return;
+    await change(
+      () => apiRequest("DELETE", "/cart/flex-passes/{id}", { params: { id } }),
+      () => "",
+    );
+  }
+
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
       {region}
@@ -179,6 +187,7 @@ export function SubscriptionPicker({
           pending={pending}
           onRemoveSeat={(seat) => void remove(seat)}
           onRemovePlace={(place) => void removePlace(place)}
+          onRemoveFlex={(id) => void removeFlex(id)}
         />
       </aside>
       <BasketBar cart={cart} left={left} />

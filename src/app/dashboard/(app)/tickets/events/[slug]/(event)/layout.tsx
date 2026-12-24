@@ -70,6 +70,7 @@ export default async function EventLayout({ params, children }: LayoutProps<"/da
           { href: ROUTES.event(found.slug), label: t("tabs.overview"), exact: true },
           { href: ROUTES.eventOrders(found.slug), label: t("tabs.orders") },
           { href: ROUTES.eventExtras(found.slug), label: t("tabs.extras") },
+          ...(found.waitingList ? [{ href: ROUTES.eventWaitingList(found.slug), label: t("tabs.waitingList") }] : []),
           ...(canManage
             ? [
                 { href: ROUTES.eventNameCard(found.slug), label: t("tabs.nameCard") },

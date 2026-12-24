@@ -58,7 +58,8 @@
       "between": "Entry from {from} to {until}",
       "from": "Entry from {from}",
       "until": "Entry until {until}",
-      "validOn": "Valid on {dates}"
+      "validOn": "Valid on {dates}",
+      "validBetween": "Valid from {from} up to and including {until}"
     },
     "notForSale": "Not for sale",
     "freePlaces": "Open seating: you do not choose a seat.",
@@ -114,7 +115,8 @@
       },
       "subscriptionOf": "{name} · {count, plural, one {# performance} other {# performances}}",
       "subscriptionEmpty": "Click a free seat. It is held for you on all dates at once.",
-      "subscriptionCannotOrder": "You cannot choose seats for this subscription now."
+      "subscriptionCannotOrder": "You cannot choose seats for this subscription now.",
+      "timerHours": "{count, plural, one {# hour} other {# hours}} left to order"
     },
     "checkout": {
       "metaTitle": "Complete your order",
@@ -250,7 +252,39 @@
       "limited": "Early price for the first tickets{regular, select, none {} other {, then {regular}}}",
       "both": "Early price for the first tickets, until {date} at the latest{regular, select, none {} other {, then {regular}}}"
     },
-    "persons": "{count} people"
+    "persons": "{count} people",
+    "otherDay": "Other day",
+    "chooseTime": "Choose your time slot",
+    "otherTime": "Other time slot",
+    "visitsHint": "{count} visits, on dates of your choice. Your place is not reserved: full is full.",
+    "visitsLeft": "{left} of {count} visits left",
+    "flex": {
+      "title": "Choose your own dates",
+      "choose": "Choose {count} of the {total} dates.",
+      "full": "full",
+      "add": "Add to my basket",
+      "chosen": "{count} of {total} dates chosen"
+    },
+    "waiting": {
+      "title": "Waiting list",
+      "intro": "Everything is taken, but places may still come free. Sign up: when they do, we keep them for you for a while and send you an email.",
+      "joined": "Done. We are sending an email to {email} with a link to see your place on the list or to leave it.",
+      "quantity": "Number of places",
+      "privacy": "We only use your details for this waiting list and erase them after the date.",
+      "join": "Put me on the waiting list",
+      "order": "Order",
+      "decline": "No, thanks",
+      "leave": "Leave the waiting list",
+      "toEvent": "To the event",
+      "tableSeat": "Table {table}, seat {seat}",
+      "standing": {
+        "waiting": "You are on the waiting list for {count, plural, one {# place} other {# places}}. When places come free, we send you an email.",
+        "offered": "There is a place! We are keeping {count, plural, one {# place} other {# places}} for you until {until}.",
+        "ordered": "You have ordered your places. You will find them in the email of your order.",
+        "expired": "The time to order is over. You are no longer on the waiting list.",
+        "left": "You are no longer on the waiting list."
+      }
+    }
   },
   "testPayment": {
     "title": "Test payment",
@@ -418,7 +452,8 @@
       "extra_ok": "Hand out extra",
       "extra_duplicate": "Extra already handed out",
       "extra_cancelled": "Cancelled extra",
-      "extra_other_event": "Extra of another event"
+      "extra_other_event": "Extra of another event",
+      "no_visits_left": "No visits left"
     },
     "resultDetails": {
       "duplicate": "First scan: {when} by {by}",
@@ -427,7 +462,8 @@
     },
     "scanFailed": "Not scanned. {reason} Hold the ticket in front of the camera again.",
     "extra": "extra",
-    "handedOut": "handed out"
+    "handedOut": "handed out",
+    "slots": "whole day · {count, plural, one {# time slot} other {# time slots}}"
   },
   "scanMode": {
     "verdict": {
@@ -441,7 +477,8 @@
       "extra_ok": "Hand out extra",
       "extra_duplicate": "Already handed out",
       "extra_cancelled": "Do not hand out",
-      "extra_other_event": "Do not hand out"
+      "extra_other_event": "Do not hand out",
+      "no_visits_left": "Not admitted"
     },
     "reason": {
       "ok": "Right ticket · {day} {time}",
@@ -456,7 +493,9 @@
       "extra_ok": "This is not an entry ticket",
       "extra_duplicate": "Handed out on {day} at {time}",
       "extra_cancelled": "This extra was cancelled",
-      "extra_other_event": "Belongs to {event}"
+      "extra_other_event": "Belongs to {event}",
+      "no_visits_left": "All {count} visits have been used",
+      "okVisits": "Visits card · {count, plural, one {# visit} other {# visits}} left"
     },
     "whatNow": {
       "duplicate": "Ask whether someone else showed this ticket (e.g. a screenshot).",
@@ -466,7 +505,8 @@
       "outside_hours": "The ticket is valid, but not at this time. Let the visitor come back or send them to the box office.",
       "extra_duplicate": "This code works only once. Ask whether someone else already collected the extra.",
       "extra_cancelled": "This extra is no longer valid. Send them to the box office.",
-      "extra_other_event": "Choose the right event to scan for, or send them to the box office."
+      "extra_other_event": "Choose the right event to scan for, or send them to the box office.",
+      "no_visits_left": "The card is used up. Send them to the box office for a new ticket."
     },
     "firstScanAt": "First scanned at",
     "by": "by {name}",
@@ -901,6 +941,31 @@
       "body": "You had a subscription last season. We are keeping your seat for {subscription}, until {until}. Use the button below to renew with the same seat.",
       "button": "Renew",
       "after": "If you do not renew, your seat becomes available to others after that. The link is personal: do not share it."
+    },
+    "waitingJoined": {
+      "subject": "You are on the waiting list: {event}",
+      "preview": "When places come free, you will hear from us.",
+      "heading": "You are on the waiting list",
+      "body": "You are waiting for {count, plural, one {# place} other {# places}} for {event}, {date}. When places come free, we keep them for you for a while and send you an email. No longer want to wait? Leave the list with the button below.",
+      "button": "View or leave the list"
+    },
+    "waitingOffer": {
+      "subject": "There is a place: {event}",
+      "preview": "We are keeping it for you until {until}.",
+      "heading": "Places have come free",
+      "body": "We are keeping {count, plural, one {# place} other {# places}} for you for {event}, {date}. Order before {until}.",
+      "seats": "Your seats: {seats}.",
+      "tableSeat": "table {table}, seat {seat}",
+      "rowSeat": "row {row}, seat {seat}",
+      "button": "Order or decline",
+      "after": "If you do not order in time, the places go to the next person on the list. The link is personal: do not share it."
+    },
+    "waitingOver": {
+      "subject": "Your reservation has expired: {event}",
+      "preview": "The places go to the next person on the list.",
+      "heading": "Your reservation has expired",
+      "body": "You did not order the places for {event}, {date} in time. They go to the next person on the waiting list and you are no longer on it. Still want to come? Then sign up again.",
+      "button": "To the event"
     }
   },
   "audit": {
@@ -929,7 +994,8 @@
       "order": "Orders",
       "role": "Roles",
       "subscription": "Subscriptions",
-      "discount": "Discounts"
+      "discount": "Discounts",
+      "waiting_list": "Waiting list"
     },
     "when": "When",
     "who": "Who",
@@ -1001,7 +1067,8 @@
         "ticket_limits_update": "changed the shared limits of {entity}",
         "extra_create": "added extra {entity}",
         "extra_update": "changed extra {entity}",
-        "extra_delete": "deleted extra {entity}"
+        "extra_delete": "deleted extra {entity}",
+        "time_slots_create": "made time slots for {entity}"
       },
       "payment_provider": {
         "update": "changed the payment settings of {entity}"
@@ -1033,6 +1100,9 @@
         "create": "added discount {entity}",
         "update": "changed discount {entity}",
         "delete": "deleted discount {entity}"
+      },
+      "waiting_list": {
+        "remove": "removed someone from the waiting list of {entity}"
       }
     },
     "fields": {
@@ -1114,7 +1184,13 @@
       "persons": "Number of people",
       "earlyPriceCents": "Early price",
       "earlyUntil": "Early price until",
-      "earlyQuantity": "Early price for the first"
+      "earlyQuantity": "Early price for the first",
+      "visits": "Number of visits",
+      "flexDates": "Number of dates to choose",
+      "waitingList": "Waiting list",
+      "offerHours": "Hours kept",
+      "slots": "Time slots",
+      "quantity": "Quantity"
     },
     "values": {
       "empty": "empty",
@@ -1265,7 +1341,11 @@
       "deleteTitle": "Delete {title}?",
       "deleteDescription": "The event and all its performances are removed. This cannot be undone.",
       "seasonHint": "The first performance falls in {season}.",
-      "linkSeason": "Link to this season"
+      "linkSeason": "Link to this season",
+      "waitingList": "Waiting list for sold-out dates",
+      "waitingListHint": "Visitors sign up when a date is sold out. When places come free, the first gets an email and the places are kept for a while. You see the list in the Waiting list tab.",
+      "offerHours": "Keep for how many hours?",
+      "offerHoursHint": "That is how long someone can order before the places go to the next. Never longer than online sales run."
     },
     "performance": {
       "title": "Performances",
@@ -1334,7 +1414,25 @@
       "planNotReadyHint": "This plan still has errors (see Checks in the editor). You can choose it, but publishing only works once they are fixed.",
       "planFrozen": "Frozen when the event was published or the first seat was blocked. Choosing another plan or venue drops the blocked seats; possible while nothing is sold.",
       "planSeats": "{count, plural, one {# seat} other {# seats}}",
-      "seats": "Seats"
+      "seats": "Seats",
+      "slots": {
+        "add": "Make time slots",
+        "title": "Make time slots",
+        "description": "For an activity where visitors come at an hour of their choice. Each time slot becomes a performance you can change afterwards. A slot stays on sale online until it ends.",
+        "save": "Make",
+        "day": "Day",
+        "lastDay": "Up to and including (optional)",
+        "from": "From",
+        "until": "Until",
+        "minutes": "Minutes per slot",
+        "count": "{count, plural, one {# time slot} other {# time slots}}",
+        "none": "Fill in the day and the hours. At most {max} time slots at a time.",
+        "invalid": "No time slots can be made with this day and these hours. At least one slot must fit, and at most {max} at a time.",
+        "capacity": "Places per slot (empty = unlimited)",
+        "capacityHint": "Time slots have free places, no numbered seats.",
+        "deleteDay": "Delete the whole day",
+        "deleteTitle": "Delete {count} time slots of {day}?"
+      }
     },
     "descriptionEditor": {
       "title": "Description",
@@ -1456,12 +1554,14 @@
       "passScans": {
         "once": "Once for everything (wristband)",
         "per_day": "Once a day",
-        "per_date": "Once per date"
+        "per_date": "Once per date",
+        "visits": "Number of visits (visits card)"
       },
       "passScansShort": {
         "once": "scanned once",
         "per_day": "scanned every day",
-        "per_date": "scanned on every date"
+        "per_date": "scanned on every date",
+        "visits": "visits card"
       },
       "passSaleUntil": "For sale online until",
       "passSales": {
@@ -1485,7 +1585,18 @@
       "earlyQuantity": "For the first (number of tickets, optional)",
       "earlyZone": "Early price in zone {zone}",
       "earlyZonesHint": "Only for zones with a price of their own. Empty: no early price there.",
-      "earlyShort": "early {price}{until, select, none {} other { until {until}}}{count, select, none {} other { for the first {count}}}"
+      "earlyShort": "early {price}{until, select, none {} other { until {until}}}{count, select, none {} other { for the first {count}}}",
+      "datesFlex": "Flex pass: the buyer chooses a number of dates",
+      "flexHint": "One price for e.g. 3 of the 5 dates. The buyer chooses the dates when ordering and gets a ticket with a guaranteed place for each. It is only cancelled as a whole. Only for dates with free places.",
+      "flexDates": "How many dates does the buyer choose?",
+      "flexDatesRequired": "Choose at least {count} dates the buyer can choose from.",
+      "visits": "How many visits?",
+      "visitsHint": "The buyer gets one ticket. The scanner counts down, at most one visit per date. A visits card does not reserve a place: when a date is full, you decide at the door. You can add dates later.",
+      "visitsBadge": "{count} visits",
+      "flexBadge": "Flex pass: {count} dates",
+      "datesCount": "{count} dates",
+      "datesSelectAll": "Choose all",
+      "datesSelectNone": "Choose none"
     },
     "publish": {
       "publish": "Publish",
@@ -1572,14 +1683,16 @@
       "orders": "Orders",
       "settings": "Settings",
       "nameCard": "Name card",
-      "extras": "Extras"
+      "extras": "Extras",
+      "waitingList": "Waiting list"
     },
     "overview": {
       "dates": "Dates",
       "noDates": "This event has no dates yet.",
       "addDates": "Add them under Settings.",
       "cancelled": "Cancelled",
-      "counts": "{tickets} tickets · {checkedIn} in · {free} free"
+      "counts": "{tickets} tickets · {checkedIn} in · {free} free",
+      "slots": "{count} time slots"
     },
     "date": {
       "hall": "Hall",
@@ -1639,6 +1752,28 @@
       "order": "Order",
       "extra": "Extra",
       "quantity": "Number"
+    },
+    "waitingList": {
+      "intro": "When places come free, the first person they suit gets an email. The places are kept for {hours, plural, one {# hour} other {# hours}} and then go to the next. The box office can always sell free places. After the date the details are erased.",
+      "empty": "Nobody is on the waiting list. Visitors can sign up on a sold-out date.",
+      "count": "{count, plural, one {# waiting} other {# waiting}}",
+      "name": "Who",
+      "quantity": "Places",
+      "since": "Signed up",
+      "status": "Status",
+      "actions": "Actions",
+      "standing": {
+        "waiting": "Waiting",
+        "offered": "Places offered",
+        "ordered": "Ordered",
+        "expired": "Not ordered in time",
+        "left": "Off the list"
+      },
+      "offeredUntil": "until {until}",
+      "toOrder": "To the order",
+      "remove": "Take off the list",
+      "removeTitle": "Take {name} off the waiting list?",
+      "removeDescription": "Offered places go to the next person. No email is sent."
     }
   },
   "seatMap": {
@@ -2178,13 +2313,20 @@
     "discount_code_rejected": "This discount code does not count for your order (any more). Check the total and try again.",
     "early_price_invalid": "An early price needs an end (a date or a number) and is lower than the regular price. Per zone it is only possible where the zone has its own price.",
     "persons_invalid": "Choose 1 to 20 people. A pass is always for one person.",
-    "ticket_type_persons_sold": "This ticket type has been ordered. You can no longer change how many people it is for.",
+    "ticket_type_persons_sold": "This ticket type has been ordered: the number of people, visits or dates to choose is fixed.",
     "ticket_limit_types_invalid": "Choose at least two different ticket types of this event for a shared limit.",
     "extra_not_found": "This extra no longer exists. Reload the page.",
     "extra_has_orders": "This extra has been ordered and cannot be deleted. Switch it off to stop selling it.",
     "extra_not_available": "There are not enough left of an extra you chose ({value} left). Change the number.",
     "family_ticket_incomplete": "A family ticket is for {value} people. Choose it for exactly that many seats.",
-    "family_ticket_whole": "A family ticket can only be cancelled as a whole."
+    "family_ticket_whole": "A family ticket or flex pass can only be cancelled as a whole.",
+    "visits_invalid": "A visits card has 2 to 100 visits and chosen dates.",
+    "flex_dates_invalid": "A flex pass is for 2 to 20 dates, and you must choose at least that many dates for the buyer to choose from.",
+    "flex_choice_invalid": "Choose the right number of dates for this pass, each once.",
+    "time_slots_invalid": "No time slots can be made with this day and these hours (at least 1, at most 100 at a time).",
+    "waiting_list_closed": "You cannot join this waiting list now. There may be places again: reload the page.",
+    "waiting_list_not_found": "This place on the waiting list no longer exists.",
+    "waiting_list_no_offer": "No places are being kept for you now. Reload the page."
   },
   "ticketPdf": {
     "document": "Tickets for order {number}",
@@ -2197,7 +2339,8 @@
     "holder": "In the name of {name}",
     "page": "Ticket {n} of {total}",
     "extras": "Extras",
-    "extrasHint": "Show these codes to collect your extras. Each code works once."
+    "extrasHint": "Show these codes to collect your extras. Each code works once.",
+    "visits": "{count} visits"
   },
   "orders": {
     "metaTitle": "Orders",
@@ -2358,7 +2501,10 @@
         "orderCancelled": "Order cancelled",
         "ticketsCancelled": "Tickets cancelled",
         "orderExpired": "Order expired",
-        "subscriptionRenewal": "Invitation to renew"
+        "subscriptionRenewal": "Invitation to renew",
+        "waitingJoined": "On the waiting list",
+        "waitingOffer": "Places for the waiting list",
+        "waitingOver": "Waiting list reservation expired"
       },
       "mailPreview": "Preview",
       "mailPreviewOf": "Preview of the mail {mail}",
@@ -2373,7 +2519,8 @@
       "discount": "Discount: {name}",
       "extras": "Extras",
       "handedOut": "Handed out on {time}",
-      "persons": "{count} people"
+      "persons": "{count} people",
+      "visitsLeft": "{left} of {count} visits left"
     }
   },
   "failedMails": {
@@ -2427,7 +2574,13 @@
     "codeApplied": "The discount code was checked. Check the total and sell again.",
     "extras": "Extras",
     "extraLeft": "{count} left",
-    "persons": "{count} people"
+    "persons": "{count} people",
+    "otherSlots": "Time slots of this day",
+    "visits": "{count} visits",
+    "flexPasses": "Flex passes",
+    "flexRemove": "Remove {pass}",
+    "flexChoose": "Choose {count} dates.",
+    "flexAdd": "Add"
   },
   "hall": {
     "pickHint": "Click a seat to see who sits there.",

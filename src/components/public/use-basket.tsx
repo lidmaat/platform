@@ -138,5 +138,11 @@ export function useBasket({
     return answer.result;
   }
 
-  return { cart, setCart, empty, left, notice, setNotice, availability, reload, ask, pending, error, clearError };
+  async function removeFlex(id: string) {
+    if (pending) return;
+    const result = await ask(() => apiRequest("DELETE", "/cart/flex-passes/{id}", { params: { id } }));
+    if (result?.ok) setCart(result.data);
+  }
+
+  return { cart, setCart, empty, left, notice, setNotice, availability, reload, ask, removeFlex, pending, error, clearError };
 }

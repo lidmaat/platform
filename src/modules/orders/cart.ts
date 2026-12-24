@@ -54,6 +54,16 @@ type CartPlace = {
   unitPriceCents: number;
 };
 
+/** A flex pass: a line per chosen date, bought and given back together. */
+type CartFlexPass = {
+  id: string;
+  eventSlug: string;
+  ticketTypeId: string;
+  ticketTypeName: LocalizedText;
+  dates: { performanceId: string; startsAt: Date }[];
+  unitPriceCents: number;
+};
+
 export type Cart = {
   /** Only in the answer that creates the basket: the caller keeps it, we keep a hash. */
   token?: string;
@@ -61,6 +71,7 @@ export type Cart = {
   expiresAt: Date;
   seats: CartSeat[];
   places: CartPlace[];
+  flexPasses: CartFlexPass[];
   /** Set: the basket holds a subscription, and nothing else. */
   subscription: CartSubscription | null;
   /** The discounts that count by themselves; a code is typed at checkout. */
@@ -164,8 +175,8 @@ async function cartSeats(q: Reader, orderId: string): Promise<(CartSeat & { subs
   return rows.map((r) => ({ ...r, performanceId: r.performanceId! }));
 }
 
-/** The places without a seat the basket holds, in a stable order. */
-async function cartPlaces(q: Reader, orderId: string): Promise<CartPlace[]> {
+/** The places without a seat the basket holds, in a stable order; those of flex passes with their pass (`familyId`). */
+async function cartPlaces(q: Reader, orderId: string): Promise<(CartPlace & { flexId: string | null })[]> {
   const rows = await q
     .select({
       lineId: orderLine.id,
@@ -174,6 +185,7 @@ async function cartPlaces(q: Reader, orderId: string): Promise<CartPlace[]> {
       ticketTypeName: ticketType.name,
       quantity: sql<number>`${orderLine.quantity} / ${ticketType.persons}`,
       persons: ticketType.persons,
+      flexId: orderLine.familyId,
       unitPriceCents: orderLine.unitPriceCents,
       eventSlug: event.slug,
       performanceSlug: performance.slug,
@@ -197,11 +209,12 @@ async function cartPlaces(q: Reader, orderId: string): Promise<CartPlace[]> {
   }));
 }
 
-/** For how many people the basket holds tickets (seats and places). */
+/** For how many people the basket holds tickets (seats and places); a flex pass is one. */
 export async function ticketsInCart(q: Reader, orderId: string, exceptLine?: string): Promise<number> {
   const [row] = await q
-    .select({ n: sql<number>`coalesce(sum(${orderLine.quantity}), 0)::int` })
+    .select({ n: sql<number>`round(coalesce(sum(${orderLine.quantity}::numeric / coalesce(${ticketType.flexDates}, 1)), 0))::int` })
     .from(orderLine)
+    .innerJoin(ticketType, eq(ticketType.id, orderLine.ticketTypeId))
     .where(and(eq(orderLine.orderId, orderId), eq(orderLine.kind, "ticket"), exceptLine ? ne(orderLine.id, exceptLine) : undefined));
   return row!.n;
 }
@@ -228,13 +241,18 @@ async function cartSubscription(q: Reader, orderId: string, id: string, lines: C
 export async function toCart(q: Reader, row: typeof order.$inferSelect, token: string | undefined, now: Date): Promise<Cart> {
   const seats = await cartSeats(q, row.id);
   const subscription = seats[0]?.subscriptionId ? await cartSubscription(q, row.id, seats[0].subscriptionId, seats) : null;
-  const places = await cartPlaces(q, row.id);
+  const all = await cartPlaces(q, row.id);
+  const places = all.filter((p) => p.flexId === null);
+  const flexPasses = [...Map.groupBy(all, (p) => p.flexId)].flatMap(([id, dates]) => (id === null ? [] : [{ id, dates }]));
   // Worked out when it is read, not kept: a discount may start or end while the basket waits.
   const price = await priceOrder(
     q,
-    [...seats.map((s) => ({ ...s, quantity: 1 })), ...places.map((p) => ({ ...p, seatKey: null }))].flatMap(
-      ({ performanceId, ticketTypeId, seatKey, unitPriceCents: unit, quantity }) =>
-        ticketTypeId ? [{ performanceId, ticketTypeId, seatKey, unit, quantity }] : [],
+    [
+      ...seats.map((s) => ({ ...s, quantity: 1, family: null })),
+      ...places.map((p) => ({ ...p, seatKey: null, family: null })),
+      ...flexPasses.flatMap((f, family) => f.dates.map((p) => ({ ...p, seatKey: null, family }))),
+    ].flatMap(({ performanceId, ticketTypeId, seatKey, unitPriceCents: unit, quantity, family }) =>
+      ticketTypeId ? [{ performanceId, ticketTypeId, seatKey, unit, quantity, family }] : [],
     ),
     null,
     now,
@@ -246,6 +264,16 @@ export async function toCart(q: Reader, row: typeof order.$inferSelect, token: s
     seats: subscription ? [] : seats,
     subscription,
     places,
+    flexPasses: flexPasses.map(({ id, dates }) => ({
+      id,
+      eventSlug: dates[0]!.eventSlug,
+      ticketTypeId: dates[0]!.ticketTypeId,
+      ticketTypeName: dates[0]!.ticketTypeName,
+      dates: dates
+        .map(({ performanceId, startsAt }) => ({ performanceId, startsAt }))
+        .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime()),
+      unitPriceCents: dates.reduce((sum, d) => sum + d.unitPriceCents, 0),
+    })),
     discounts: price.discounts,
     totalCents: row.totalCents - (price.subtotalCents - price.totalCents),
   };

@@ -6,6 +6,9 @@ import { GivenDiscountsSchema, LocalizedTextSchema, orNull, PassDatesSchema } fr
 
 export const SeatSchema = orNull(z.object({ groupKind: z.string(), groupLabel: z.string(), label: z.string() }));
 
+/** A card for a number of visits. */
+export const VisitsSchema = z.object({ total: z.number().int(), used: z.number().int() });
+
 /** The extras someone buys next to their tickets. */
 export const ExtraChoicesSchema = z
   .array(z.object({ extraId: z.uuid(), quantity: z.number().int().min(0).max(100) }))
@@ -109,7 +112,11 @@ export const OrderDetailSchema = z
         seat: SeatSchema,
         checkedInAt: orNull(z.iso.datetime()),
         priceCents: z.number().int().openapi({ description: "What the ticket cost: its share of its order line." }),
-        familyId: orNull(z.uuid()).openapi({ description: "The tickets of one family ticket share it: they are only cancelled together." }),
+        familyId: orNull(z.uuid()).openapi({
+          description: "The tickets of one family ticket, or of one flex pass (one per date), share it: they are only cancelled together.",
+        }),
+        startsAt: z.iso.datetime().openapi({ description: "The date it is for." }),
+        visits: orNull(VisitsSchema),
       }),
     ),
     payments: z.array(

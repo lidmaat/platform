@@ -7,6 +7,7 @@ import { order, orderLine, performance } from "@/db/schema";
 import { announcePlaces } from "@/modules/events/live-seats";
 import { PERFORMANCE_LOCK } from "@/modules/events/locks";
 import { placesTaken } from "@/modules/events/places";
+import { keptForWaiting } from "@/modules/events/waiting";
 import { atCurrentPrice, ticketTypesForSale } from "@/modules/events/ticket-types";
 import { getRegional } from "@/modules/organization";
 import { sellablePerformance } from "./holds";
@@ -25,6 +26,8 @@ export type PlacesInput = {
   ticketTypeId: string;
   /** How many tickets of this type the basket should hold for this performance (0 removes them). A family ticket is one. */
   quantity: number;
+  /** An offer to someone on the waiting list, who these places are kept for. */
+  forWaiting?: boolean;
 };
 
 /** Those that still take places: not over, not cancelled. */
@@ -50,6 +53,12 @@ export async function placesLeft(
   return Math.min(...open.map((p) => (p.capacity ?? Infinity) - (taken.get(p.id)?.held ?? 0) - (taken.get(p.id)?.sold ?? 0)));
 }
 
+/** Whether one of these dates keeps its free places for its waiting list. */
+export async function anyKept(tx: Tx, performanceIds: readonly string[], now: Date): Promise<boolean> {
+  for (const id of performanceIds) if (await keptForWaiting(tx, id, now)) return true;
+  return false;
+}
+
 /**
  * Sets the number of places of a ticket type in the buyer's basket: starts a basket (without a valid
  * `token`) or changes theirs. All or nothing: `places_not_available` when fewer are left.
@@ -61,7 +70,7 @@ export async function setPlaces(input: PlacesInput, now = new Date()): Promise<C
     const [type] = await atCurrentPrice(
       tx,
       (await ticketTypesForSale(tx, found.event.id, [input.ticketTypeId])).filter(
-        (t) => t.id === input.ticketTypeId && t.visibility === "public",
+        (t) => t.id === input.ticketTypeId && t.visibility === "public" && t.flexDates === null,
       ),
       now,
     );
@@ -116,7 +125,17 @@ export async function setPlaces(input: PlacesInput, now = new Date()): Promise<C
         throw new DomainError("cart_full");
 
       // What others hold or bought, and what this basket already has in its other lines.
-      const left = await placesLeft(tx, locked, now, line?.id);
+      const more = places > (line?.quantity ?? 0);
+      const kept =
+        more &&
+        !type.visits &&
+        !input.forWaiting &&
+        (await anyKept(
+          tx,
+          openDates(locked, now).map((p) => p.id),
+          now,
+        ));
+      const left = type.visits ? Infinity : kept ? (line?.quantity ?? 0) : await placesLeft(tx, locked, now, line?.id);
       if (places > left) throw new DomainError("places_not_available", [{ path: "places", message: String(Math.max(0, left)) }]);
 
       // The maximum of the ticket type, and of those it shares one with, over every basket and order.

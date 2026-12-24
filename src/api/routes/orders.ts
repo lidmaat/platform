@@ -1,6 +1,7 @@
 import { OpenAPIHono, z } from "@hono/zod-openapi";
 import { ROUTES } from "@/core/constants";
 import { DomainError } from "@/core/errors";
+import { MAX_FLEX_DATES } from "@/core/events";
 import { can } from "@/core/security/permissions";
 import { MAX_PRICE_CENTS } from "@/core/money";
 import {
@@ -211,6 +212,18 @@ const boxOfficeSeats = z
   .array(z.object({ seatKey: z.string().regex(KEY), ticketTypeId: z.uuid(), attendeeName: AttendeeNameSchema.optional() }))
   .max(MAX_BOX_OFFICE_TICKETS);
 
+const boxOfficeFlexPasses = z
+  .array(
+    z.object({
+      ticketTypeId: z.uuid(),
+      performanceIds: z.array(z.uuid()).max(MAX_FLEX_DATES),
+      attendeeName: AttendeeNameSchema.optional(),
+    }),
+  )
+  .max(20)
+  .default([])
+  .openapi({ description: "Flex passes, each with its chosen dates of the event (as many as the ticket type's `flexDates`)." });
+
 /** Who buys at the desk and how they pay. */
 const boxOfficeBuyer = {
   buyer: z.object({
@@ -243,6 +256,7 @@ const boxOfficePriceRoute = defineRoute({
         .array(z.object({ ticketTypeId: z.uuid(), quantity: z.number().int().min(0).max(MAX_BOX_OFFICE_TICKETS) }))
         .max(20)
         .default([]),
+      flexPasses: boxOfficeFlexPasses,
       extras: ExtraChoicesSchema,
       discountCode: TypedCodeSchema.default(null),
     })
@@ -253,6 +267,7 @@ const boxOfficePriceRoute = defineRoute({
     "performance_not_found",
     "subscription_not_on_sale",
     "ticket_type_not_available",
+    "flex_choice_invalid",
     "family_ticket_incomplete",
     "extra_not_available",
   ],
@@ -293,6 +308,7 @@ const sellRoute = defineRoute({
       )
       .max(20)
       .default([]),
+    flexPasses: boxOfficeFlexPasses,
     extras: ExtraChoicesSchema,
     ...boxOfficeBuyer,
     allowSingles: z.boolean().default(false),
@@ -309,6 +325,7 @@ const sellRoute = defineRoute({
     "places_not_for_sale",
     "places_not_available",
     "ticket_type_not_available",
+    "flex_choice_invalid",
     "ticket_type_limit",
     "family_ticket_incomplete",
     "extra_not_available",
@@ -510,7 +527,7 @@ export const ordersRoutes = new OpenAPIHono<StaffEnv>()
           startsAt: iso(l.startsAt),
           passDates: l.passDates && l.passDates.map((d) => ({ ...d, startsAt: iso(d.startsAt) })),
         })),
-        tickets: found.tickets.map((t) => ({ ...t, checkedInAt: t.checkedInAt ? iso(t.checkedInAt) : null })),
+        tickets: found.tickets.map((t) => ({ ...t, startsAt: iso(t.startsAt), checkedInAt: t.checkedInAt ? iso(t.checkedInAt) : null })),
         extras: found.extras.map((e) => ({ ...e, items: e.items.map((i) => ({ ...i, handedOutAt: iso(i.handedOutAt) })) })),
         payments: found.payments.map((p) => ({
           ...p,

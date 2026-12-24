@@ -45,24 +45,38 @@ export const liveAround = (now: Date) =>
     or(gte(performance.startsAt, new Date(now.getTime() - LIVE_WINDOW_MS)), gte(performance.endsAt, now)),
   );
 
-/** Which tickets are for this performance: its own, and the passes that are valid on it. */
-export async function ticketsFor(q: Reader, performanceId: string): Promise<SQL> {
-  const passes = (await passesOn(q, [performanceId])).map((p) => p.ticketTypeId);
-  const own = eq(ticket.performanceId, performanceId);
-  return passes.length ? or(own, inArray(ticket.ticketTypeId, passes))! : own;
+/**
+ * Which tickets are for these performances: their own, and the passes that are valid on them. Cards for visits only when they
+ * came in there, unless `allCards` (the search at the door): nobody knows on which dates they are used.
+ */
+export async function ticketsFor(q: Reader, performanceIds: readonly string[], allCards = false): Promise<SQL> {
+  const ids = [...performanceIds];
+  const passes = await passesOn(q, ids);
+  const cards = passes.filter((p) => p.passScan === "visits").map((p) => p.ticketTypeId);
+  const others = passes.filter((p) => p.passScan !== "visits").map((p) => p.ticketTypeId);
+  const own = and(inArray(ticket.performanceId, ids), cards.length ? notInArray(ticket.ticketTypeId, cards) : undefined);
+  const cameIn = sql`exists (select 1 from ${checkIn} c where c.ticket_id = ${ticket.id} and c.result = 'ok' and ${inArray(sql`c.performance_id`, ids)})`;
+  return or(
+    own,
+    others.length ? inArray(ticket.ticketTypeId, others) : undefined,
+    cards.length ? and(inArray(ticket.ticketTypeId, cards), allCards ? undefined : cameIn) : undefined,
+  )!;
 }
 
 /**
- * When a ticket (joined with its type) went in at this performance. A pass that is scanned once is in on all its dates
+ * When a ticket (joined with its type) went in at one of these performances. A pass that is scanned once is in on all its dates
  * from then on; the others start again on each.
  */
-export const checkedInAt = (performanceId: string) =>
+export const checkedInAt = (performanceIds: readonly string[]) =>
   sql<Date | null>`case when coalesce(${ticketType.passScan}, 'once') = 'once' then ${ticket.firstCheckedInAt}
-    else (select min(c.scanned_at) from ${checkIn} c where c.ticket_id = ${ticket.id} and c.performance_id = ${performanceId} and c.result = 'ok') end`.mapWith(
+    else (select min(c.scanned_at) from ${checkIn} c where c.ticket_id = ${ticket.id} and ${inArray(sql`c.performance_id`, [...performanceIds])} and c.result = 'ok') end`.mapWith(
     ticket.firstCheckedInAt,
   );
 
-/** The valid and checked-in tickets of each of these performances; a pass counts on each of its dates (see `checkedInAt`). */
+/** How many visits of a card (a ticket) were used. */
+export const visitsOf = sql<number>`(select count(*)::int from ${checkIn} c where c.ticket_id = ${ticket.id} and c.result = 'ok')`;
+
+/** The valid and checked-in tickets of each of these performances; a pass counts on each of its dates (see `checkedInAt`), a card for visits where it came in. */
 export async function ticketCounts(
   q: Reader,
   performanceIds: readonly string[],
@@ -104,7 +118,7 @@ export async function ticketCounts(
     const here = scanned.find((s) => s.id === p.ticketTypeId && s.performanceId === p.performanceId)?.n ?? 0;
     const before = result.get(p.performanceId) ?? { valid: 0, checkedIn: 0 };
     result.set(p.performanceId, {
-      valid: before.valid + n.valid,
+      valid: before.valid + (p.passScan === "visits" ? here : n.valid),
       checkedIn: before.checkedIn + (p.passScan === "once" ? n.checkedIn : here),
     });
   }

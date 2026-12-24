@@ -44,6 +44,8 @@ type PublicTicketType = {
   persons: number;
   /** The most of this type in one order, when it has its own limit. */
   maxPerOrder: number | null;
+  /** A card for so many visits: it takes no place on this date. */
+  visits: number | null;
   /** A pass: every date it gives entry to. Null for a ticket for this date only. */
   passDates: PassDate[] | null;
 } & EntryTimes;
@@ -67,6 +69,8 @@ export type PublicPerformancePage = {
   zones: PublicZone[];
   /** Places without a seat still to be had (free seating): null when unlimited, or with a seating plan (`performance.numbered`). */
   freePlaces: number | null;
+  /** A sold-out date has a waiting list. */
+  waitingList: boolean;
   /** The most tickets one order may hold. */
   ticketLimit: number;
   /** Free seating: what a ticket type costs, in the same order as `ticketTypes`. */
@@ -98,6 +102,8 @@ export async function findPublicPerformance(
     (t) =>
       t.visibility === "public" &&
       soldOn(t, found.id) &&
+      // Its dates are chosen on the event's page.
+      t.flexDates === null &&
       (t.passScan !== null || soldUntil(t, found, timezone) > now) &&
       passOnSale(
         t,
@@ -155,11 +161,13 @@ export async function findPublicPerformance(
       priceCents: t.priceCents,
       early: t.early,
       persons: t.persons,
+      visits: t.visits,
       maxPerOrder: t.maxPerOrder,
       passDates: passDatesOf(t, full.performances),
       ...entryTimesOf(t, found.id),
     })),
     ticketLimit: ticketLimit(row.maxTicketsPerOrder),
+    waitingList: row.settings.waitingList === true,
     plan,
     zones,
     freePlaces: found.numbered ? null : (await standingOfPerformance(db(), found.id, now)).freePlaces,

@@ -17,6 +17,8 @@ import {
   soldOn,
   ticketTypeProblem,
   type PublishInput,
+  saleEndOf,
+  timeSlots,
 } from "./events";
 
 describe("performanceSlug", () => {
@@ -365,7 +367,7 @@ describe("ticket types per date", () => {
     const sold = (entryUntil: string | null, endsAt: string | null) =>
       soldUntil(
         { dates: [{ performanceId: "p1", entryFrom: null, entryUntil }] },
-        { id: "p1", startsAt: at("2027-07-03T10:00:00Z"), endsAt: endsAt ? at(endsAt) : null },
+        { id: "p1", startsAt: at("2027-07-03T10:00:00Z"), endsAt: endsAt ? at(endsAt) : null, timeSlot: false },
         "Europe/Brussels",
       ).toISOString();
     expect(sold(null, null)).toBe("2027-07-03T10:00:00.000Z");
@@ -423,5 +425,67 @@ describe("passes", () => {
     expect(isOver(date(2), at(2, "18:00"))).toBe(false);
     expect(isOver(date(2), at(2, "18:01"))).toBe(true);
     expect(isOver({ ...date(2), endsAt: at(3, "01:00") }, at(3, "00:30"))).toBe(false);
+  });
+});
+
+describe("time slots", () => {
+  const slots = (day: string, from: string, until: string, minutes: number, lastDay = day) =>
+    timeSlots({ day, lastDay, from, until, minutes }, "Europe/Brussels")?.map((s) => [s.startsAt.toISOString(), s.endsAt.toISOString()]);
+
+  it("follow each other until the end, the same every day; a rest is left out", () => {
+    expect(slots("2027-07-01", "10:00", "11:45", 30, "2027-07-02")).toEqual([
+      ["2027-07-01T08:00:00.000Z", "2027-07-01T08:30:00.000Z"],
+      ["2027-07-01T08:30:00.000Z", "2027-07-01T09:00:00.000Z"],
+      ["2027-07-01T09:00:00.000Z", "2027-07-01T09:30:00.000Z"],
+      ["2027-07-02T08:00:00.000Z", "2027-07-02T08:30:00.000Z"],
+      ["2027-07-02T08:30:00.000Z", "2027-07-02T09:00:00.000Z"],
+      ["2027-07-02T09:00:00.000Z", "2027-07-02T09:30:00.000Z"],
+    ]);
+    expect(slots("2027-07-01", "23:00", "00:00", 60)).toEqual([["2027-07-01T21:00:00.000Z", "2027-07-01T22:00:00.000Z"]]);
+  });
+
+  it("stay whole when the clock changes", () => {
+    // 02:00 does not exist on 28 March; on 31 October it comes twice.
+    expect(slots("2027-03-28", "01:00", "04:00", 60)).toEqual([
+      ["2027-03-28T00:00:00.000Z", "2027-03-28T01:00:00.000Z"],
+      ["2027-03-28T01:00:00.000Z", "2027-03-28T02:00:00.000Z"],
+    ]);
+    const autumn = slots("2027-10-31", "01:00", "04:00", 60)!;
+    expect(autumn).toHaveLength(3);
+    for (const [i, slot] of autumn.slice(1).entries()) expect(slot[0]).toBe(autumn[i]![1]);
+  });
+
+  it("are refused when there are none or more than a hundred", () => {
+    expect(slots("2027-07-01", "10:00", "10:20", 30)).toBeUndefined();
+    expect(slots("2027-07-02", "10:00", "11:00", 30, "2027-07-01")).toBeUndefined();
+    expect(slots("2027-07-01", "00:00", "00:00", 15)).toHaveLength(96);
+    expect(slots("2027-07-01", "00:00", "00:00", 15, "2027-07-02")).toBeUndefined();
+  });
+
+  it("are sold until they end, any other date until it starts", () => {
+    const date = { startsAt: new Date("2027-07-01T10:00:00Z"), endsAt: new Date("2027-07-01T11:00:00Z") };
+    expect(saleEndOf({ ...date, timeSlot: true })).toEqual(date.endsAt);
+    expect(saleEndOf({ ...date, timeSlot: false })).toEqual(date.startsAt);
+  });
+});
+
+describe("cards and flex passes", () => {
+  const type = { pricing: "fixed" as const, priceCents: 1000, minPerOrder: null, maxPerOrder: null, maxPerPerformance: null };
+  const dates = ["a", "b", "c"].map((performanceId) => ({ performanceId, entryFrom: null, entryUntil: null }));
+
+  it("have a number of visits or dates that makes sense, for one person", () => {
+    const problem = (over: object) => ticketTypeProblem({ ...type, ...over });
+    expect(problem({ passScan: "visits", visits: 10, dates })).toBeNull();
+    for (const over of [
+      { passScan: "visits" },
+      { visits: 10 },
+      { passScan: "visits", visits: 1 },
+      { passScan: "visits", visits: 10, persons: 2 },
+    ])
+      expect(problem({ dates, ...over })).toMatch(/visits_invalid|persons_invalid/);
+    expect(problem({ flexDates: 3, dates })).toBeNull();
+    expect(problem({ flexDates: 3, dates: null })).toBeNull();
+    for (const over of [{ flexDates: 4 }, { flexDates: 1 }, { flexDates: 2, passScan: "once" }, { flexDates: 2, persons: 2 }])
+      expect(problem({ dates, ...over })).toMatch(/flex_dates_invalid|persons_invalid/);
   });
 });

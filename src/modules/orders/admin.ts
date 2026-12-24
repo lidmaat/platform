@@ -21,7 +21,7 @@ import { discountsOfOrder } from "./discounts";
 import { extrasOfOrder } from "./extras";
 import { unsealOrNull } from "@/server/seal";
 import { addRefund, listRefunds, type OrderRefundResult, refundOrderViaProvider, refundState, type RefundView } from "./refunds";
-import { announceOrder, fullName, ORDER_TOKEN_PURPOSE, seatColumns, type SeatLabel, seatOf } from "./shared";
+import { announceOrder, fullName, ORDER_TOKEN_PURPOSE, seatColumns, type SeatLabel, seatOf, visitsOf } from "./shared";
 
 // Orders as staff see and handle them (design doc 05 §5, page /dashboard/tickets/orders): finding one, reading it,
 // cancelling it, a note, and sending its tickets again. Buyers never come here (see ./view.ts).
@@ -175,6 +175,10 @@ export type OrderDetail = {
     priceCents: number;
     /** The tickets of one family ticket have the same one: they are only cancelled together. */
     familyId: string | null;
+    /** The date it is for (of a pass: the one it was sold on). */
+    startsAt: Date;
+    /** A card for a number of visits: how many, and how many were used. */
+    visits: { total: number; used: number } | null;
   }[];
   extras: {
     id: string;
@@ -247,6 +251,9 @@ export async function getOrderDetail(id: string, options: { withBuyerPage: boole
         ...seatColumns,
         checkedInAt: ticket.firstCheckedInAt,
         familyId: ticket.familyId,
+        startsAt: performance.startsAt,
+        visits: ticketType.visits,
+        visited: visitsOf,
         lineId: orderLine.id,
         lineTotalCents: orderLine.totalCents,
         lineQuantity: orderLine.quantity,
@@ -254,6 +261,7 @@ export async function getOrderDetail(id: string, options: { withBuyerPage: boole
       })
       .from(ticket)
       .innerJoin(orderLine, eq(orderLine.id, ticket.orderLineId))
+      .innerJoin(performance, eq(performance.id, ticket.performanceId))
       .innerJoin(ticketType, eq(ticketType.id, ticket.ticketTypeId))
       .leftJoin(seat, eq(seat.id, ticket.seatId))
       .where(eq(orderLine.orderId, id))
@@ -287,12 +295,17 @@ export async function getOrderDetail(id: string, options: { withBuyerPage: boole
     internalNote: row.internalNote,
     buyerPage: token ? ROUTES.order(token) : null,
     lines: lines.map(({ ticketTypeId, ...l }) => ({ ...l, seat: seatOf(l), passDates: shownPassDates(passes.get(ticketTypeId)) })),
-    tickets: tickets.map(({ lineId, lineTotalCents, lineQuantity, persons, ...t }) => {
+    tickets: tickets.map(({ lineId, lineTotalCents, lineQuantity, persons, visits, visited, ...t }) => {
       // To the cent: the line over its (family) tickets, and a family ticket over its people.
       const size = t.familyId && !t.label ? persons : 1;
       const index = tickets.filter((x) => x.lineId === lineId).findIndex((x) => x.id === t.id);
       const own = splitCents(lineTotalCents, lineQuantity / size)[Math.floor(index / size)]!;
-      return { ...t, seat: seatOf(t), priceCents: splitCents(own, size)[index % size]! };
+      return {
+        ...t,
+        seat: seatOf(t),
+        priceCents: splitCents(own, size)[index % size]!,
+        visits: visits === null ? null : { total: visits, used: visited },
+      };
     }),
     // Without the codes: those are the buyer's (`buyerPage`).
     extras: extras.map((e) => ({ ...e, items: e.items.map(({ id, status, handedOutAt }) => ({ id, status, handedOutAt })) })),
@@ -323,7 +336,7 @@ const live = ["open", "pending"] as const;
 export type CancelInput = {
   /**
    * Valid tickets and extras of a confirmed order to cancel; the others stay valid. Both left out (or all of them): the
-   * whole order. A family ticket goes as a whole.
+   * whole order. A family ticket or flex pass goes as a whole.
    */
   ticketIds?: string[];
   extraItemIds?: string[];
@@ -376,7 +389,9 @@ export async function cancelOrder(orderId: string, input: CancelInput, actor: Ac
     if (wanted && (wanted.size === 0 || chosen.length + chosenExtras.length !== wanted.size))
       throw new DomainError("ticket_not_cancellable");
     const families = new Set(chosen.flatMap((t) => t.familyId ?? []));
-    if (valid.some((t) => t.familyId && families.has(t.familyId) && !chosen.includes(t))) throw new DomainError("family_ticket_whole");
+    // Only a cancelled date takes one ticket out of a flex pass.
+    if (!input.because && valid.some((t) => t.familyId && families.has(t.familyId) && !chosen.includes(t)))
+      throw new DomainError("family_ticket_whole");
     const whole = chosen.length === valid.length && chosenExtras.length === validExtras.length;
 
     // The seats to give back: all of the order's, or those of the chosen tickets.

@@ -314,8 +314,13 @@ export const TicketTypeSchema = z
       .openapi({
         description:
           "Set = a pass: one ticket for all its `dates` (at least two, without numbered seats), which takes a place on each. How often it " +
-          "goes in: `once` for all dates together, once `per_day`, or once `per_date`. Null = a ticket for one date.",
+          "goes in: `once` for all dates together, once `per_day`, or once `per_date`. `visits` = a card for `visits` visits, one per " +
+          "date: it takes no places. Null = a ticket for one date.",
       }),
+    visits: z.number().int().nullable().openapi({ description: "With `passScan: visits`: how many visits the card is for." }),
+    flexDates: z.number().int().nullable().openapi({
+      description: "Set = a flex pass: for one price the buyer chooses this many of its dates, and gets a ticket for each.",
+    }),
     passSaleUntil: z.enum(PASS_SALES).openapi({ description: "A pass is sold online until this date of it starts." }),
     reentry: z.boolean().openapi({ description: "A ticket that is in already may leave and come back in (scan result `reentry`)." }),
     persons: z.number().int().openapi({

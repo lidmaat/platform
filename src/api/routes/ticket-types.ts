@@ -1,5 +1,5 @@
 import { OpenAPIHono, z } from "@hono/zod-openapi";
-import { MAX_PERSONS, PASS_SALES, PASS_SCANS, TICKET_PRICINGS, TICKET_VISIBILITIES } from "@/core/events";
+import { MAX_FLEX_DATES, MAX_PERSONS, MAX_VISITS, PASS_SALES, PASS_SCANS, TICKET_PRICINGS, TICKET_VISIBILITIES } from "@/core/events";
 import {
   EarlyZonePricesSchema,
   IdParams,
@@ -35,6 +35,8 @@ const fields = {
   dates: TicketTypeDatesSchema.min(1).max(1000).nullable(),
   passScan: z.enum(PASS_SCANS).nullable(),
   passSaleUntil: z.enum(PASS_SALES),
+  visits: z.number().int().min(2).max(MAX_VISITS).nullable(),
+  flexDates: z.number().int().min(2).max(MAX_FLEX_DATES).nullable(),
   reentry: z.boolean(),
   persons: z.number().int().min(1).max(MAX_PERSONS),
   earlyPriceCents: z.number().int().min(1).max(MAX_PRICE_CENTS).nullable(),
@@ -61,6 +63,8 @@ const CreateSchema = z
     dates: fields.dates.default(null),
     passScan: fields.passScan.default(null),
     passSaleUntil: fields.passSaleUntil.default("first_date"),
+    visits: fields.visits.default(null),
+    flexDates: fields.flexDates.default(null),
     reentry: fields.reentry.default(false),
     persons: fields.persons.default(1),
     earlyPriceCents: fields.earlyPriceCents.default(null),
@@ -81,6 +85,8 @@ const RULES = [
   "pass_dates_invalid",
   "early_price_invalid",
   "persons_invalid",
+  "visits_invalid",
+  "flex_dates_invalid",
 ] as const;
 
 const createRouteDef = defineRoute({

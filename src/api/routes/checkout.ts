@@ -75,6 +75,11 @@ const CheckoutBody = z
           "For places without a seat: a name per ticket (for a family ticket one per person). Needed (here, or `attendeeName` for a seat) for ticket types with " +
           "`requiresAttendeeName`, else `attendee_names_required`; names for other ticket types are not kept.",
       }),
+    flexNames: z
+      .array(z.object({ id: z.uuid(), name: AttendeeNameSchema }))
+      .max(MAX_CHOICES)
+      .default([])
+      .openapi({ description: "For flex passes that need a name: one name per pass (`flexPasses[].id` of the basket)." }),
     expectedTotalCents: z.number().int().min(0).optional().openapi({
       description: "The total the buyer saw. When today's prices add up to another total, the order is not placed: `price_changed`.",
     }),
@@ -226,6 +231,7 @@ export const checkoutRoutes = new OpenAPIHono()
       locale: body.locale,
       choices,
       placeNames,
+      flexNames: body.flexNames,
       subscriptionSeats: body.subscriptionSeats,
       extras: body.extras,
       discountCode: body.discountCode,

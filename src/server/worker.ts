@@ -10,6 +10,7 @@ import { logger } from "@/server/logger";
 import { heartbeat, watchWorker, WORKER_STALL_MS } from "@/server/worker-watch";
 import { EXPIRE_BATCH, expireCarts, pruneOldOrders, reconcileRefunds } from "@/modules/orders";
 import { releaseRenewals } from "@/modules/subscriptions";
+import { offerFreePlaces, pruneWaitingLists } from "@/modules/waiting-list";
 import { pruneWebhookEvents, reconcilePayments } from "@/modules/payments";
 import {
   AUDIT_CLEANUP_QUEUE,
@@ -55,7 +56,9 @@ export async function startWorker(): Promise<void> {
   await boss.work(RETENTION_QUEUE, async () => {
     const orders = await pruneOldOrders();
     const messages = await pruneWebhookEvents();
-    if (orders.removed + orders.anonymised + messages > 0) logger.info({ ...orders, messages }, "removed or cleared old order data");
+    const waiting = await pruneWaitingLists();
+    if (orders.removed + orders.anonymised + messages + waiting > 0)
+      logger.info({ ...orders, messages, waiting }, "removed or cleared old order data");
   });
 
   // Every minute: baskets whose time is over give their seats back. Buyers never wait for this
@@ -71,6 +74,8 @@ export async function startWorker(): Promise<void> {
     if (ended > 0) logger.info({ ended }, "ended baskets whose time was over");
     const released = await releaseRenewals();
     if (released > 0) logger.info({ released }, "freed seats of subscriptions that were not renewed in time");
+    const waiting = await offerFreePlaces();
+    if (waiting.offered + waiting.ended > 0) logger.info(waiting, "offered free places to the waiting lists");
     // A finished run is the worker's heartbeat (src/server/worker-watch.ts).
     await heartbeat();
   });

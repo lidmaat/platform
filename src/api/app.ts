@@ -44,6 +44,7 @@ import { meRoutes, staffRoutes } from "./routes/staff";
 import { publicRoutes } from "./routes/public";
 import { realtimeRoutes } from "./routes/realtime";
 import { usageRoutes } from "./routes/usage";
+import { waitingListRoutes, waitingListStaffRoutes } from "./routes/waiting-list";
 import { seasonsRoutes } from "./routes/seasons";
 import { discountsRoutes } from "./routes/discounts";
 import { subscriptionsRoutes } from "./routes/subscriptions";
@@ -221,6 +222,8 @@ export function createApi(options: { docs?: () => ApiDocsMode } = {}) {
   api.route("/", performanceSeatsRoutes);
   api.route("/", cartRoutes);
   api.route("/", checkoutRoutes);
+  api.route("/", waitingListRoutes);
+  api.route("/", waitingListStaffRoutes);
   api.route("/", paymentRoutes);
   api.route("/", paymentProviderRoutes);
   api.route("/", webhookRoutes);

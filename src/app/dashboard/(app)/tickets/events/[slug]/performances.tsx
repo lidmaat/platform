@@ -1,6 +1,16 @@
 "use client";
 
-import { ArmchairIcon, CircleXIcon, PencilIcon, PlusIcon, RotateCcwIcon, Trash2Icon } from "lucide-react";
+import {
+  ArmchairIcon,
+  ChevronDownIcon,
+  ChevronRightIcon,
+  CircleXIcon,
+  ClockIcon,
+  PencilIcon,
+  PlusIcon,
+  RotateCcwIcon,
+  Trash2Icon,
+} from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -15,7 +25,7 @@ import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/c
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { performanceTimesError } from "@/core/events";
+import { MAX_TIME_SLOTS, performanceTimesError, slotDays, timeSlots } from "@/core/events";
 import { MAX_TITLE_LENGTH, ROUTES } from "@/core/constants";
 import { resolveText } from "@/core/text";
 import { orderLocales, LOCALE_NAMES, type Locale } from "@/core/locale";
@@ -191,6 +201,7 @@ function PerformanceFields({
             name="endTime"
             type="time"
             defaultValue={performance?.endsAt ? zonedParts(performance.endsAt, timeZone).time : ""}
+            required={performance?.timeSlot}
             {...invalid("endTime")}
           />
         </Field>
@@ -278,6 +289,83 @@ function PerformanceFields({
   );
 }
 
+/** Reads the form and makes the slots of a day, or of several days alike. */
+async function saveSlots(context: Context, invalid: string, form: FormData, run: Run, fail: Fail) {
+  const value = (name: string) => String(form.get(name) ?? "").trim();
+  const times = {
+    day: value("day"),
+    lastDay: value("lastDay") || value("day"),
+    from: value("from"),
+    until: value("until"),
+    minutes: Number(value("minutes")),
+  };
+  if (!timeSlots(times, context.timeZone)) {
+    fail(invalid, "until");
+    return false;
+  }
+  const body = { ...times, venueId: value("venue") || null, capacity: value("capacity") ? Number(value("capacity")) : null };
+  return run(() => apiRequest("POST", "/events/{id}/time-slots", { params: { id: context.eventId }, body }));
+}
+
+function SlotFields({ context, errorFor }: { context: Context; errorFor: (field: string) => string | null }) {
+  const t = useTranslations("events.performance");
+  const { venues, timeZone } = context;
+  const [times, setTimes] = useState({ day: "", lastDay: "", from: "10:00", until: "17:00", minutes: "60" });
+  const id = (field: string) => `slots-${field}`;
+  const count = times.day
+    ? timeSlots({ ...times, lastDay: times.lastDay || times.day, minutes: Number(times.minutes) }, timeZone)?.length
+    : undefined;
+  const field = (name: keyof typeof times, props: React.ComponentProps<typeof Input>) => (
+    <Field>
+      <FieldLabel htmlFor={id(name)}>{t(`slots.${name}`)}</FieldLabel>
+      <Input
+        id={id(name)}
+        name={name}
+        value={times[name]}
+        onChange={(e) => setTimes({ ...times, [name]: e.target.value })}
+        {...props}
+        {...(name === "until" && invalidProps(id("until"), errorFor("until")))}
+      />
+    </Field>
+  );
+  return (
+    <FieldGroup>
+      <div className="grid gap-4 sm:grid-cols-2">
+        {field("day", { type: "date", ...DAY_RANGE, required: true, autoFocus: true })}
+        {field("lastDay", { type: "date", ...DAY_RANGE, min: times.day || DAY_RANGE.min })}
+      </div>
+      <div className="grid gap-4 sm:grid-cols-3">
+        {field("from", { type: "time", required: true })}
+        {field("until", { type: "time", required: true })}
+        {field("minutes", { type: "number", min: 5, max: 1440, required: true })}
+      </div>
+      <FieldError id={errorId(id("until"))}>{errorFor("until")}</FieldError>
+      <p role="status" className="text-sm font-medium">
+        {count ? t("slots.count", { count }) : t("slots.none", { max: MAX_TIME_SLOTS })}
+      </p>
+      <Field>
+        <FieldLabel htmlFor={id("capacity")}>{t("slots.capacity")}</FieldLabel>
+        <Input id={id("capacity")} name="capacity" type="number" min={1} max={100000} className="w-28" />
+        <FieldDescription>{t("slots.capacityHint")}</FieldDescription>
+      </Field>
+      <Field>
+        <FieldLabel htmlFor={id("venue")}>{t("venue")}</FieldLabel>
+        <NativeSelect id={id("venue")} name="venue" defaultValue={venues.length === 1 ? venues[0]!.id : ""}>
+          <option value="">{t("noVenue")}</option>
+          {venues.map((v) => (
+            <option key={v.id} value={v.id}>
+              {v.name}
+            </option>
+          ))}
+        </NativeSelect>
+      </Field>
+    </FieldGroup>
+  );
+}
+
+/** A row of the list: a date, or a day with time slots (`slots`) that opens to show them. */
+type DateRow = { p: Performance; slots: Performance[] | null };
+
 export function PerformanceList({
   eventSlug,
   performances,
@@ -296,7 +384,15 @@ export function PerformanceList({
   const setStatus = (p: Performance, status: "scheduled" | "cancelled") =>
     apiRequest("PATCH", "/performances/{id}", { params: { id: p.id }, body: { status } });
   const [cancelling, setCancelling] = useState<Performance | null>(null);
-  const remove = useConfirm((p: Performance) => apiRequest("DELETE", "/performances/{id}", { params: { id: p.id } }));
+  /** One date, or all the slots of a day. */
+  const remove = useConfirm(async (dates: Performance[]) => {
+    const drop = (p: Performance) => apiRequest("DELETE", "/performances/{id}", { params: { id: p.id } });
+    let result = await drop(dates[0]!);
+    for (const p of dates.slice(1)) if (result.ok) result = await drop(p);
+    return result;
+  });
+  // The days with time slots that are open, by their first slot.
+  const [openDays, setOpenDays] = useState<ReadonlySet<string>>(new Set());
   // The performance stays set while the dialog closes, so its fields do not empty out on the way.
   const [editing, setEditing] = useState<Performance>();
   const [editOpen, setEditOpen] = useState(false);
@@ -304,6 +400,12 @@ export function PerformanceList({
   const venueName = new Map(venues.map((v) => [v.id, v.name]));
   const when = (p: Performance) =>
     format.dateTime(p.startsAt, { weekday: "short", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  const dayOf = (p: Performance) => format.dateTime(p.startsAt, { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+  const rows = slotDays(performances, context.timeZone).flatMap((slots): DateRow[] => {
+    const [p] = slots as [Performance];
+    if (slots.length === 1) return [{ p, slots: null }];
+    return [{ p, slots }, ...(openDays.has(p.id) ? slots.map((slot) => ({ p: slot, slots: null })) : [])];
+  });
   // A new performance in a venue takes the plan the others there have (the first by date).
   const planByVenue = new Map<string, string>();
   for (const p of performances)
@@ -324,15 +426,30 @@ export function PerformanceList({
           </Alert>
         )}
         <DataTable
-          rows={performances}
-          rowKey={(p) => p.id}
+          rows={rows}
+          rowKey={({ p, slots }) => (slots ? `day-${p.id}` : p.id)}
           caption={t("title")}
           empty={<p className="text-muted-foreground">{t("empty")}</p>}
           columns={[
             {
               head: t("when"),
               className: "tabular-nums",
-              cell: (p) => {
+              cell: ({ p, slots }) => {
+                if (slots) {
+                  const open = openDays.has(p.id);
+                  return (
+                    <button
+                      type="button"
+                      aria-expanded={open}
+                      onClick={() => setOpenDays(new Set(open ? [...openDays].filter((d) => d !== p.id) : [...openDays, p.id]))}
+                      className="flex items-center gap-1 underline-offset-4 hover:underline"
+                    >
+                      {open ? <ChevronDownIcon aria-hidden className="size-4" /> : <ChevronRightIcon aria-hidden className="size-4" />}
+                      {dayOf(p)}
+                      <span className="font-normal text-muted-foreground"> · {t("slots.count", { count: slots.length })}</span>
+                    </button>
+                  );
+                }
                 const label = resolveText(p.label, defaultLocale, defaultLocale);
                 return (
                   <>
@@ -353,49 +470,59 @@ export function PerformanceList({
             },
             {
               head: t("venue"),
-              cell: (p) =>
+              cell: ({ p }) =>
                 p.venueId ? (venueName.get(p.venueId) ?? t("archivedVenue")) : <span className="text-muted-foreground">–</span>,
             },
-            { head: t("capacity"), className: "w-32 text-right tabular-nums", cell: places },
+            { head: t("capacity"), className: "w-32 text-right tabular-nums", cell: ({ p, slots }) => (slots ? null : places(p)) },
             {
               head: <span className="sr-only">{t("actions")}</span>,
               className: "w-36 text-right",
-              cell: (p) => (
-                <div className="flex justify-end gap-1">
-                  {p.seatingPlanId && (
-                    <Link
-                      href={ROUTES.eventDateSeats(eventSlug, p.slug)}
-                      className={buttonVariants({ variant: "ghost", size: "icon" })}
-                      aria-label={`${t("seats")}: ${when(p)}`}
-                      title={t("seats")}
-                    >
-                      <ArmchairIcon />
-                    </Link>
-                  )}
-                  <IconButton
-                    icon={<PencilIcon />}
-                    label={t("edit")}
-                    subject={when(p)}
-                    onClick={() => {
-                      setEditing(p);
-                      setEditOpen(true);
-                    }}
-                  />
-                  {!isDraft && p.status === "scheduled" && (
-                    <IconButton icon={<CircleXIcon />} label={t("cancelPerformance")} subject={when(p)} onClick={() => setCancelling(p)} />
-                  )}
-                  {!isDraft && p.status === "cancelled" && (
+              cell: ({ p, slots }) =>
+                slots ? (
+                  isDraft && (
+                    <IconButton icon={<Trash2Icon />} label={t("slots.deleteDay")} subject={dayOf(p)} onClick={() => remove.ask(slots)} />
+                  )
+                ) : (
+                  <div className="flex justify-end gap-1">
+                    {p.seatingPlanId && (
+                      <Link
+                        href={ROUTES.eventDateSeats(eventSlug, p.slug)}
+                        className={buttonVariants({ variant: "ghost", size: "icon" })}
+                        aria-label={`${t("seats")}: ${when(p)}`}
+                        title={t("seats")}
+                      >
+                        <ArmchairIcon />
+                      </Link>
+                    )}
                     <IconButton
-                      icon={<RotateCcwIcon />}
-                      label={t("restore")}
+                      icon={<PencilIcon />}
+                      label={t("edit")}
                       subject={when(p)}
-                      disabled={restore.pending}
-                      onClick={() => void restore.run(() => setStatus(p, "scheduled"))}
+                      onClick={() => {
+                        setEditing(p);
+                        setEditOpen(true);
+                      }}
                     />
-                  )}
-                  {isDraft && <IconButton icon={<Trash2Icon />} label={t("delete")} subject={when(p)} onClick={() => remove.ask(p)} />}
-                </div>
-              ),
+                    {!isDraft && p.status === "scheduled" && (
+                      <IconButton
+                        icon={<CircleXIcon />}
+                        label={t("cancelPerformance")}
+                        subject={when(p)}
+                        onClick={() => setCancelling(p)}
+                      />
+                    )}
+                    {!isDraft && p.status === "cancelled" && (
+                      <IconButton
+                        icon={<RotateCcwIcon />}
+                        label={t("restore")}
+                        subject={when(p)}
+                        disabled={restore.pending}
+                        onClick={() => void restore.run(() => setStatus(p, "scheduled"))}
+                      />
+                    )}
+                    {isDraft && <IconButton icon={<Trash2Icon />} label={t("delete")} subject={when(p)} onClick={() => remove.ask([p])} />}
+                  </div>
+                ),
             },
           ]}
         />
@@ -414,6 +541,22 @@ export function PerformanceList({
           onSubmit={(form, run, fail) => save(undefined, fullContext, t, form, run, fail)}
         >
           {({ errorFor }) => <PerformanceFields context={fullContext} errorFor={errorFor} />}
+        </FormDialog>{" "}
+        <FormDialog
+          trigger={
+            <Button variant="outline">
+              <ClockIcon />
+              {t("slots.add")}
+            </Button>
+          }
+          className="max-h-[90svh] overflow-y-auto"
+          title={t("slots.title")}
+          description={t("slots.description")}
+          submitLabel={t("slots.save")}
+          fields={{ time_slots_invalid: "until", performance_exists: "until" }}
+          onSubmit={(form, run, fail) => saveSlots(fullContext, t("slots.invalid", { max: MAX_TIME_SLOTS }), form, run, fail)}
+        >
+          {({ errorFor }) => <SlotFields context={fullContext} errorFor={errorFor} />}
         </FormDialog>
       </div>
 
@@ -439,7 +582,11 @@ export function PerformanceList({
       />
       <ConfirmDialog
         {...remove.props}
-        title={t("deleteTitle", { when: remove.target ? when(remove.target) : "" })}
+        title={
+          remove.target && remove.target.length > 1
+            ? t("slots.deleteTitle", { count: remove.target.length, day: dayOf(remove.target[0]!) })
+            : t("deleteTitle", { when: remove.target ? when(remove.target[0]!) : "" })
+        }
         description={t("deleteDescription")}
         confirmLabel={t("delete")}
         returnFocus={focusAfterAction}

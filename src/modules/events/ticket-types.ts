@@ -10,6 +10,7 @@ import {
   earlyPriceOn,
   type PassSale,
   type PassScan,
+  placesPerTicket,
   type TicketPricing,
   type TicketTypeDate,
   ticketTypeProblem,
@@ -45,9 +46,23 @@ export type TicketType = {
   reentry: boolean;
   /** A family ticket: the price is for this many people. */
   persons: number;
+  /** With passScan `visits`: a card for this many. */
+  visits: number | null;
+  /** A flex pass: the buyer chooses this many of its dates. */
+  flexDates: number | null;
 } & EarlyPrice;
 
-type Optional = keyof EarlyPrice | "persons" | "zonePrices" | "buyerCanRename" | "dates" | "passScan" | "passSaleUntil" | "reentry";
+type Optional =
+  | keyof EarlyPrice
+  | "persons"
+  | "visits"
+  | "flexDates"
+  | "zonePrices"
+  | "buyerCanRename"
+  | "dates"
+  | "passScan"
+  | "passSaleUntil"
+  | "reentry";
 
 export type TicketTypeInput = Omit<TicketType, "id" | Optional> & Partial<Pick<TicketType, Optional>>;
 
@@ -71,6 +86,8 @@ const toTicketType = (r: Row, dates: TicketTypeDate[]): TicketType => ({
   passSaleUntil: r.passSaleUntil,
   reentry: r.reentry,
   persons: r.persons,
+  visits: r.visits,
+  flexDates: r.flexDates,
   earlyPriceCents: r.earlyPriceCents,
   earlyZonePrices: r.earlyZonePrices,
   earlyUntil: r.earlyUntil,
@@ -108,7 +125,7 @@ async function saveDates(
   id: string,
   eventId: string,
   beforeType: Pick<TicketType, "dates" | "passScan"> | null,
-  { dates: after = null, passScan = null }: Partial<Pick<TicketType, "dates" | "passScan">>,
+  { dates: after = null, passScan = null, flexDates = null }: Partial<Pick<TicketType, "dates" | "passScan" | "flexDates">>,
 ) {
   const before = beforeType?.dates ?? null;
   const wanted = new Set(after?.map((d) => d.performanceId));
@@ -119,12 +136,15 @@ async function saveDates(
       .where(eq(performance.eventId, eventId));
     if (wanted.size !== after.length || !after.every((d) => own.some((p) => p.id === d.performanceId)))
       throw new DomainError("ticket_type_dates_invalid");
-    if (passScan && own.some((p) => p.planId !== null && wanted.has(p.id))) throw new DomainError("pass_dates_invalid");
+    if ((passScan || flexDates) && own.some((p) => p.planId !== null && wanted.has(p.id)))
+      throw new DomainError(passScan ? "pass_dates_invalid" : "flex_dates_invalid");
   }
   // A sold date stays: the tickets out there would lose their entry times.
   const removed = (before ?? []).map((d) => d.performanceId).filter((p) => !wanted.has(p));
+  // A card for visits takes no places: it may get more dates.
+  const grown = passScan === "visits" && beforeType?.passScan === "visits" && removed.length === 0;
   // Whoever bought a pass bought these dates, and each of them counted its place.
-  if (beforeType && (passScan || beforeType.passScan)) {
+  if (!grown && beforeType && (passScan || beforeType.passScan)) {
     const same = !!passScan === !!beforeType.passScan && removed.length === 0 && wanted.size === before?.length;
     if (!same && (await hasOrderLines(tx, eq(orderLine.ticketTypeId, id)))) throw new DomainError("pass_sold");
   } else if (removed.length && (await hasOrderLines(tx, and(eq(orderLine.ticketTypeId, id), inArray(orderLine.performanceId, removed))!)))
@@ -198,7 +218,7 @@ export async function atCurrentPrice(
       .orderBy(asc(ticketType.id))
       .for("no key update");
   const sold = await ticketsSold(q, counted);
-  return types.map((t) => atPriceNow(t, (sold.get(t.id) ?? 0) / t.persons, now));
+  return types.map((t) => atPriceNow(t, (sold.get(t.id) ?? 0) / placesPerTicket(t), now));
 }
 
 /** The ticket types of several events at once, by event id (each list in order). */
@@ -263,8 +283,8 @@ export async function updateTicketType(id: string, patch: Partial<TicketTypeInpu
     }
     check(next);
     // The people of a sold family ticket have their places, tickets and shares of the price.
-    if (next.persons !== before.persons && (await hasOrderLines(tx, eq(orderLine.ticketTypeId, id))))
-      throw new DomainError("ticket_type_persons_sold");
+    const same = next.persons === before.persons && next.visits === before.visits && next.flexDates === before.flexDates;
+    if (!same && (await hasOrderLines(tx, eq(orderLine.ticketTypeId, id)))) throw new DomainError("ticket_type_persons_sold");
     const row = one(
       await tx
         .update(ticketType)
@@ -272,7 +292,8 @@ export async function updateTicketType(id: string, patch: Partial<TicketTypeInpu
         .where(eq(ticketType.id, id))
         .returning(),
     );
-    if (patch.dates !== undefined || patch.passScan !== undefined) await saveDates(tx, id, current.eventId!, before, next);
+    if (patch.dates !== undefined || patch.passScan !== undefined || patch.flexDates != null)
+      await saveDates(tx, id, current.eventId!, before, next);
     const updated = one(await withDates(tx, [row]));
     await recordChange(tx, actor, {
       action: "event.ticket_type_update",
@@ -325,9 +346,9 @@ export async function reorderTicketTypes(eventId: string, ids: string[], actor: 
 /** Copies the ticket types of one event to another (duplicating an event). Not their chosen dates and early prices: those were for that time. */
 export async function copyTicketTypes(tx: Tx, fromEventId: string, toEventId: string): Promise<void> {
   await tx.execute(sql`
-    insert into ${ticketType} (event_id, name, description, pricing, price_cents, zone_prices, all_dates, pass_scan, pass_sale_until, reentry, persons, visibility, min_per_order,
+    insert into ${ticketType} (event_id, name, description, pricing, price_cents, zone_prices, all_dates, pass_scan, pass_sale_until, reentry, persons, visits, flex_dates, visibility, min_per_order,
       max_per_order, max_per_performance, requires_attendee_name, buyer_can_rename, sort_order)
-    select ${toEventId}, name, description, pricing, price_cents, zone_prices, all_dates, pass_scan, pass_sale_until, reentry, persons, visibility, min_per_order,
+    select ${toEventId}, name, description, pricing, price_cents, zone_prices, all_dates, pass_scan, pass_sale_until, reentry, persons, visits, flex_dates, visibility, min_per_order,
       max_per_order, max_per_performance, requires_attendee_name, buyer_can_rename, sort_order
     from ${ticketType} where event_id = ${fromEventId}`);
 }

@@ -24,6 +24,9 @@ const ScannedTicketSchema = z.object({
     .enum(PASS_SCANS)
     .nullable()
     .openapi({ description: "A pass, and how often it goes in; null for a ticket for one performance." }),
+  visits: orNull(z.object({ total: z.number().int(), left: z.number().int() })).openapi({
+    description: "A card for a number of visits: how many are left after this scan.",
+  }),
 });
 
 const ScannedExtraSchema = z.object({
@@ -69,6 +72,7 @@ const ScanResultSchema = z
         .openapi({ description: "When this ticket type gives entry on this date; null = no limit on that side." }),
     }),
     z.object({ result: z.literal("cancelled"), ticket: ScannedTicketSchema, counts: CountsSchema, ticketStatus: z.enum(TICKET_STATUSES) }),
+    z.object({ result: z.literal("no_visits_left"), ticket: ScannedTicketSchema, counts: CountsSchema }),
     z.object({ result: z.literal("extra_ok"), extra: ScannedExtraSchema, handedOutAt: z.iso.datetime() }),
     z.object({
       result: z.literal("extra_duplicate"),
@@ -111,6 +115,8 @@ const scanJson = (o: ScanOutcome) => {
       };
     case "cancelled":
       return { result: "cancelled" as const, ticket: o.ticket, counts: o.counts, ticketStatus: o.ticketStatus };
+    case "no_visits_left":
+      return { result: "no_visits_left" as const, ticket: o.ticket, counts: o.counts };
     case "extra_ok":
       return { result: "extra_ok" as const, extra: o.extra, handedOutAt: iso(o.handedOutAt) };
     case "extra_duplicate":
@@ -142,6 +148,10 @@ const performancesRoute = defineRoute({
           slug: z.string(),
           startsAt: z.iso.datetime(),
           venueName: orNull(z.string()),
+          slots: orNull(z.number().int()).openapi({
+            description:
+              "How many time slots this day has: they are scanned together, under the first one. Null for an ordinary performance.",
+          }),
           counts: CountsSchema,
         }),
       )
@@ -157,7 +167,7 @@ const scanRoute = defineRoute({
   summary: "Scan one ticket",
   description:
     "One scan: the signed QR text (`qr`) or a typed `code`, for the chosen performance, at the device's time (`scannedAt`). " +
-    "The answer is the result: `ok` (first scan), `duplicate`, `reentry` (in already, and its ticket type may come back in), `wrong_performance`, `outside_hours` (the ticket type gives no entry now), `cancelled`, or `invalid` (not a signed ticket; not stored). " +
+    "The answer is the result: `ok` (first scan), `duplicate`, `reentry` (in already, and its ticket type may come back in), `wrong_performance`, `outside_hours` (the ticket type gives no entry now, or its time slot has not begun), `no_visits_left` (a card whose visits are all used), `cancelled`, or `invalid` (not a signed ticket; not stored). " +
     "Every result except `invalid` is recorded in `check_in`. The code of an extra hands it out, once: `extra_ok`, `extra_duplicate`, " +
     "`extra_cancelled` or `extra_other_event`.",
   limit: limitPerStaff("scan"),

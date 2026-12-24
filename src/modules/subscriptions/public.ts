@@ -54,6 +54,7 @@ export async function findSubscriptionPage(slug: string, now = new Date()): Prom
         minPerOrder: null,
         maxPerOrder: null,
         requiresAttendeeName: r.requiresAttendeeName,
+        flexDates: null,
         dates: null,
       })),
     layout: ready ? await frozenLayout(db(), going[0]!.versionId!) : null,

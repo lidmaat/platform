@@ -37,6 +37,7 @@ export function resultToColor(result: string): "green" | "orange" | "red" {
     case "invalid":
     case "cancelled":
     case "outside_hours":
+    case "no_visits_left":
       return "red";
     default:
       return "red";

@@ -10,6 +10,7 @@ import {
   type CartSeat,
   CartTimer,
   checkoutOf,
+  flexText,
   seatsIn,
   ticketCount,
   useCountdown,
@@ -152,7 +153,8 @@ export function CheckoutForm({
   const over = useCallback(() => setExpired(true), []);
   const isMine = subscription
     ? cart?.subscription?.slug === slug
-    : !cart?.subscription && [...(cart?.seats ?? []), ...(cart?.places ?? [])].every((l) => l.eventSlug === slug);
+    : !cart?.subscription &&
+      [...(cart?.seats ?? []), ...(cart?.places ?? []), ...(cart?.flexPasses ?? [])].every((l) => l.eventSlug === slug);
   const mine = cart && isMine ? cart : null;
   const seats = seatsIn(mine);
   // A basket holds one event or subscription: the buyer chose seats for another one (in another tab, or earlier).
@@ -203,7 +205,8 @@ export function CheckoutForm({
     );
   const seatTotal = shares.reduce((sum, cents) => sum + cents, 0);
   const placeTotal = mine?.places.reduce((sum, p) => sum + p.unitPriceCents * p.quantity, 0) ?? 0;
-  const fullPrice = seatTotal + extrasCents(extras, chosenExtras) + placeTotal;
+  const flexTotal = mine?.flexPasses.reduce((sum, f) => sum + f.unitPriceCents, 0) ?? 0;
+  const fullPrice = seatTotal + extrasCents(extras, chosenExtras) + placeTotal + flexTotal;
   const choices = seats.map((s) => ({
     eventSlug: s.eventSlug,
     performanceSlug: s.performanceSlug,
@@ -254,6 +257,7 @@ export function CheckoutForm({
               ticketTypeId: p.ticketTypeId,
               names: form.getAll(`name-${placeKey(p)}`).map((n) => String(n).trim()),
             })),
+          flexNames: mine.flexPasses.filter((f) => asksName(f.ticketTypeId)).map((f) => ({ id: f.id, name: text(`name-${f.id}`) })),
           extras: bought,
           discountCode: discount.code,
           expectedTotalCents: total,
@@ -381,6 +385,13 @@ export function CheckoutForm({
             .join(" · "),
         })),
       ),
+    ...mine.flexPasses
+      .filter((f) => asksName(f.ticketTypeId))
+      .map((f) => ({
+        field: `name-${f.id}`,
+        id: `name-${f.id}`,
+        label: `${resolveText(f.ticketTypeName, locale, fallback)} · ${flexText(f, format, timeZone)}`,
+      })),
   ];
   const fillMyName = (id: string) => {
     const value = (field: string) => (document.getElementById(field) as HTMLInputElement).value.trim();
@@ -524,6 +535,15 @@ export function CheckoutForm({
                 </span>
               </span>
               <span>{p.unitPriceCents === 0 ? t("free") : euros(p.unitPriceCents * p.quantity)}</span>
+            </li>
+          ))}
+          {mine.flexPasses.map((f) => (
+            <li key={f.id} className="flex justify-between gap-2 py-2.5">
+              <span>
+                {resolveText(f.ticketTypeName, locale, fallback)}
+                <span className="block text-sm text-muted-foreground">{flexText(f, format, timeZone)}</span>
+              </span>
+              <span>{f.unitPriceCents === 0 ? t("free") : euros(f.unitPriceCents)}</span>
             </li>
           ))}
           {extras

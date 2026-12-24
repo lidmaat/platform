@@ -1,6 +1,6 @@
 "use client";
 
-import { ExternalLinkIcon, PlusIcon } from "lucide-react";
+import { ExternalLinkIcon, PlusIcon, XIcon } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -36,6 +36,13 @@ type SaleType = {
   zonePrices: Record<string, number | null>;
   /** A family ticket: for this many people. */
   persons: number;
+  /** A card for so many visits: it takes no place. */
+  visits?: number | null;
+};
+/** A flex pass: staff choose `flexDates` of its dates. */
+type FlexType = Pick<SaleType, "id" | "label" | "priceCents" | "requiresAttendeeName"> & {
+  flexDates: number;
+  dates: { id: string; label: string }[];
 };
 type Sold = { id: string; number: string; status: "pending_payment" | "confirmed"; totalCents: number; orderPage: string };
 
@@ -51,6 +58,7 @@ export function BoxOfficeSale({
   seats,
   placesLeft,
   types,
+  flexTypes = [],
   extras = [],
   locales,
   locale,
@@ -63,6 +71,7 @@ export function BoxOfficeSale({
   seats: { layout: Layout; planName: string; states: Record<string, SeatStatus> } | null;
   placesLeft: number | null;
   types: SaleType[];
+  flexTypes?: FlexType[];
   extras?: ExtraForSale[];
   locales: readonly Locale[];
   locale: Locale;
@@ -78,6 +87,8 @@ export function BoxOfficeSale({
   const seatInfo = useMemo(() => new Map(seats ? listSeats(seats.layout).map((s) => [s.key, s]) : []), [seats]);
   const [picked, setPicked] = useState<Map<string, string>>(new Map());
   const [places, setPlaces] = useState<Record<string, number>>({});
+  // Each flex pass with its dates; `key` keeps its name field when another one goes.
+  const [flexPasses, setFlexPasses] = useState<{ key: number; type: FlexType; performanceIds: string[] }[]>([]);
   const [chosenExtras, setChosenExtras] = useState<ChosenExtras>({});
   const [payment, setPayment] = useState<"cash" | "online">("cash");
   const [email, setEmail] = useState("");
@@ -129,12 +140,15 @@ export function BoxOfficeSale({
       })),
     ).units.reduce((sum, u) => sum + u.unit, 0) +
     extrasCents(extras, chosenExtras) +
+    flexPasses.reduce((sum, f) => sum + (f.type.priceCents ?? 0), 0) +
     Object.entries(places).reduce((sum, [typeId, n]) => sum + priceOf(typeId, null) * n, 0);
-  const count = picked.size + Object.entries(places).reduce((sum, [typeId, n]) => sum + n * personsOf(typeId), 0);
+  const count = picked.size + flexPasses.length + Object.entries(places).reduce((sum, [typeId, n]) => sum + n * personsOf(typeId), 0);
   const chosen = {
     seats: [...picked].map(([seatKey, ticketTypeId]) => ({ seatKey, ticketTypeId })),
     places: Object.entries(places).map(([ticketTypeId, quantity]) => ({ ticketTypeId, quantity })),
-    ...(subscriptionId ? {} : { extras: bought }),
+    ...(subscriptionId
+      ? {}
+      : { extras: bought, flexPasses: flexPasses.map((f) => ({ ticketTypeId: f.type.id, performanceIds: f.performanceIds })) }),
   };
   const discount = useOrderPrice(count > 0 ? { performanceId, subscriptionId, ...chosen } : null, null, (body) =>
     apiRequest("POST", "/box-office/price", { body }),
@@ -210,6 +224,11 @@ export function BoxOfficeSale({
           quantity,
           attendeeNames: form.getAll(`name-${ticketTypeId}`).map((n) => String(n).trim()),
         })),
+      flexPasses: flexPasses.map((f) => ({
+        ticketTypeId: f.type.id,
+        performanceIds: f.performanceIds,
+        attendeeName: text(`name-flex-${f.key}`),
+      })),
       extras: bought,
       allowSingles,
     });
@@ -241,6 +260,7 @@ export function BoxOfficeSale({
     setSold(null);
     setPicked(new Map());
     setPlaces({});
+    setFlexPasses([]);
     setChosenExtras({});
     setPayment("cash");
     setEmail("");
@@ -311,7 +331,7 @@ export function BoxOfficeSale({
                   type="number"
                   inputMode="numeric"
                   min={0}
-                  max={placesLeft ?? undefined}
+                  max={ty.visits ? undefined : (placesLeft ?? undefined)}
                   value={places[ty.id] ?? 0}
                   onChange={(e) => setPlaces((now) => ({ ...now, [ty.id]: Math.max(0, Math.floor(Number(e.target.value) || 0)) }))}
                   className="w-24 text-right"
@@ -320,6 +340,14 @@ export function BoxOfficeSale({
             ))}
           </fieldset>
         )}
+        {flexTypes.map((type) => (
+          <FlexField
+            key={type.id}
+            type={type}
+            price={euros(type.priceCents ?? 0)}
+            onAdd={(performanceIds) => setFlexPasses((now) => [...now, { key: (now.at(-1)?.key ?? 0) + 1, type, performanceIds }])}
+          />
+        ))}
       </div>
 
       <aside className="space-y-5" aria-label={t("panel")}>
@@ -351,6 +379,42 @@ export function BoxOfficeSale({
               })}
             </ul>
           </section>
+        )}
+
+        {flexPasses.length > 0 && (
+          <ul aria-label={t("flexPasses")} className="space-y-2 text-sm">
+            {flexPasses.map((f) => {
+              const dates = f.type.dates.filter((d) => f.performanceIds.includes(d.id)).map((d) => d.label);
+              return (
+                <li key={f.key} className="space-y-1">
+                  <div className="flex items-start justify-between gap-2">
+                    <span>
+                      {f.type.label}
+                      <span className="block text-muted-foreground">{format.list(dates)}</span>
+                    </span>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={t("flexRemove", { pass: `${f.type.label} (${format.list(dates)})` })}
+                      onClick={() => setFlexPasses((now) => now.filter((x) => x.key !== f.key))}
+                    >
+                      <XIcon />
+                    </Button>
+                  </div>
+                  {f.type.requiresAttendeeName && (
+                    <Input
+                      name={`name-flex-${f.key}`}
+                      aria-label={t("ticketNameOf", { ticket: f.type.label })}
+                      placeholder={t("ticketNameOf", { ticket: f.type.label })}
+                      maxLength={MAX_ATTENDEE_NAME_LENGTH}
+                      autoComplete="off"
+                    />
+                  )}
+                </li>
+              );
+            })}
+          </ul>
         )}
 
         {extras.length > 0 && (
@@ -493,5 +557,46 @@ export function BoxOfficeSale({
         )}
       </aside>
     </form>
+  );
+}
+
+/** Choosing the dates of one flex pass; adding it starts the next one afresh. */
+function FlexField({ type, price, onAdd }: { type: FlexType; price: string; onAdd: (performanceIds: string[]) => void }) {
+  const t = useTranslations("boxOffice");
+  const [dates, setDates] = useState<string[]>([]);
+  const enough = dates.length === type.flexDates;
+  return (
+    <fieldset className="space-y-3 rounded-xl border p-4">
+      <legend className="px-1 text-sm font-medium">
+        {type.label} <span className="text-muted-foreground">· {price}</span>
+      </legend>
+      <p className="text-sm">{t("flexChoose", { count: type.flexDates })}</p>
+      <div className="grid gap-2 sm:grid-cols-2">
+        {type.dates.map((d) => (
+          <label key={d.id} className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="size-4"
+              checked={dates.includes(d.id)}
+              disabled={enough && !dates.includes(d.id)}
+              onChange={(e) => setDates(e.target.checked ? [...dates, d.id] : dates.filter((x) => x !== d.id))}
+            />
+            {d.label}
+          </label>
+        ))}
+      </div>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        disabled={!enough}
+        onClick={() => {
+          onAdd(dates);
+          setDates([]);
+        }}
+      >
+        {t("flexAdd")}
+      </Button>
+    </fieldset>
   );
 }

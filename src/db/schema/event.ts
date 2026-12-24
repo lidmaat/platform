@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  boolean,
   check,
   foreignKey,
   index,
@@ -97,6 +98,8 @@ export const performance = pgTable(
     // A copy of that same plan: a foreign key over both columns (below).
     seatingPlanVersionId: uuid("seating_plan_version_id"),
     label: jsonb("label").$type<LocalizedText>().notNull().default({}),
+    /** One of the time slots of a day: sold until it ends, and the door takes the slots of a day together. */
+    timeSlot: boolean("time_slot").notNull().default(false),
     status: performanceStatus("status").notNull().default("scheduled"),
     salesStartAt: timestamp("sales_start_at", { withTimezone: true }),
     salesEndAt: timestamp("sales_end_at", { withTimezone: true }),
@@ -113,6 +116,7 @@ export const performance = pgTable(
     }),
     check("performance_version_needs_plan", sql`${t.seatingPlanVersionId} is null or ${t.seatingPlanId} is not null`),
     check("performance_ends_after_start", sql`${t.endsAt} is null or ${t.endsAt} > ${t.startsAt}`),
+    check("performance_slot_ends", sql`not ${t.timeSlot} or ${t.endsAt} is not null`),
     check("performance_doors_before_start", sql`${t.doorsOpenAt} is null or ${t.doorsOpenAt} <= ${t.startsAt}`),
     check("performance_capacity_positive", sql`${t.capacity} is null or ${t.capacity} > 0`),
   ],

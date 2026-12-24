@@ -64,14 +64,14 @@ export async function listGuests(performanceId: string): Promise<GuestList | nul
       ...seatColumns,
       lineCents: orderLine.totalCents,
       quantity: orderLine.quantity,
-      checkedInAt: checkedInAt(performanceId),
+      checkedInAt: checkedInAt([performanceId]),
     })
     .from(ticket)
     .innerJoin(orderLine, eq(orderLine.id, ticket.orderLineId))
     .innerJoin(order, eq(order.id, orderLine.orderId))
     .innerJoin(ticketType, eq(ticketType.id, ticket.ticketTypeId))
     .leftJoin(seat, eq(seat.id, ticket.seatId))
-    .where(and(await ticketsFor(db(), performanceId), eq(ticket.status, "valid"), eq(order.status, "confirmed")))
+    .where(and(await ticketsFor(db(), [performanceId]), eq(ticket.status, "valid"), eq(order.status, "confirmed")))
     .orderBy(asc(order.buyerLastName), asc(order.buyerFirstName), asc(order.number), asc(seat.sortOrder), asc(ticket.id));
   return {
     ...found,

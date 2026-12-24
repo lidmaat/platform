@@ -54,7 +54,7 @@ export async function getHall(performanceId: string, now = new Date()): Promise<
   if (!found) return null;
   const { performance: p, event: e } = found;
 
-  const forThis = await ticketsFor(db(), performanceId);
+  const forThis = await ticketsFor(db(), [performanceId]);
   const [plan, tickets, held] = await Promise.all([
     p.seatingPlanId ? getPerformanceSeats(performanceId) : null,
     db()
@@ -67,7 +67,7 @@ export async function getHall(performanceId: string, now = new Date()): Promise<
         ticketTypeName: ticketType.name,
         seatKey: seat.seatKey,
         ...seatColumns,
-        checkedInAt: checkedInAt(performanceId),
+        checkedInAt: checkedInAt([performanceId]),
       })
       .from(ticket)
       .innerJoin(orderLine, eq(orderLine.id, ticket.orderLineId))

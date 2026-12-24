@@ -14,7 +14,9 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import {
   entryText,
+  MAX_FLEX_DATES,
   MAX_PERSONS,
+  MAX_VISITS,
   PASS_SALES,
   PASS_SCANS,
   soldOn,
@@ -31,9 +33,9 @@ import { errorId, invalidProps, localizedFields, oneOf, useApiAction } from "@/l
 import { zonedInput, zonedInputTime } from "@/lib/zoned-input";
 import type { EventZone, Performance, TicketType } from "@/modules/events";
 
-/** Sold on all dates, on the chosen ones, or as one ticket for the chosen ones together. */
-type DatesMode = "all" | "chosen" | "pass";
-const DATES_MODES: readonly DatesMode[] = ["all", "chosen", "pass"];
+/** Sold on all dates, on the chosen ones, as one ticket for the chosen ones together, or for so many of them as the buyer chooses. */
+type DatesMode = "all" | "chosen" | "pass" | "flex";
+const DATES_MODES: readonly DatesMode[] = ["all", "chosen", "pass", "flex"];
 
 type Context = {
   eventId: string;
@@ -50,7 +52,7 @@ type Context = {
 async function save(
   ticketType: TicketType | undefined,
   context: Context,
-  t: ReturnType<typeof useTranslations>,
+  t: ReturnType<typeof useTranslations<"events.ticketTypes">>,
   form: FormData,
   run: Run,
   fail: Fail,
@@ -91,6 +93,11 @@ async function save(
     entryFrom: text(`from-${String(d)}`) || null,
     entryUntil: text(`until-${String(d)}`) || null,
   }));
+  const flexDates = datesMode === "flex" ? (count("flexDates") ?? 2) : null;
+  if (flexDates !== null && dates.length < flexDates) {
+    fail(t("flexDatesRequired", { count: flexDates }), "dates");
+    return false;
+  }
   if (datesMode !== "all" && dates.length < (passScan ? 2 : 1)) {
     fail(t(passScan ? "passDatesRequired" : "datesRequired"), "dates");
     return false;
@@ -110,6 +117,8 @@ async function save(
     buyerCanRename: form.get("buyerCanRename") === "on",
     dates: datesMode === "all" ? null : dates,
     passScan,
+    visits: passScan === "visits" ? count("visits") : null,
+    flexDates,
     passSaleUntil: oneOf(PASS_SALES, form.get("passSaleUntil")) ?? ticketType?.passSaleUntil,
     reentry: form.get("reentry") === "on",
     persons: count("persons") ?? 1,
@@ -124,6 +133,9 @@ async function save(
       : apiRequest("POST", "/events/{id}/ticket-types", { params: { id: context.eventId }, body }),
   );
 }
+
+/** With more dates than this (a day of time slots) the list says how many. */
+const MAX_LISTED_DATES = 10;
 
 const DATE = { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" } as const;
 
@@ -143,10 +155,14 @@ function TicketTypeFields({
   const ordered = orderLocales(context);
   const [pricing, setPricing] = useState<TicketPricing>(ticketType?.pricing ?? "fixed");
   const [early, setEarly] = useState(ticketType?.earlyPriceCents != null);
-  const [datesMode, setDatesMode] = useState<DatesMode>(ticketType?.passScan ? "pass" : ticketType?.dates ? "chosen" : "all");
+  const [datesMode, setDatesMode] = useState<DatesMode>(
+    ticketType?.passScan ? "pass" : ticketType?.flexDates ? "flex" : ticketType?.dates ? "chosen" : "all",
+  );
   const [asksName, setAsksName] = useState(ticketType?.requiresAttendeeName ?? false);
   const [passScan, setPassScan] = useState(ticketType?.passScan ?? "per_day");
-  const [dates, setDates] = useState(() => new Set(ticketType?.dates?.map((d) => d.performanceId)));
+  const [dates, setDates] = useState(
+    () => new Set(ticketType?.dates?.map((d) => d.performanceId) ?? (ticketType?.flexDates ? performances.map((p) => p.id) : [])),
+  );
   const id = (field: string) => `tt-${ticketType?.id ?? "new"}-${field}`;
 
   return (
@@ -280,7 +296,7 @@ function TicketTypeFields({
           )}
         </FieldSet>
       )}
-      {datesMode !== "pass" && (
+      {datesMode !== "pass" && datesMode !== "flex" && (
         <Field data-invalid={!!errorFor("persons") || undefined}>
           <FieldLabel htmlFor={id("persons")}>{t("persons")}</FieldLabel>
           <Input
@@ -311,12 +327,33 @@ function TicketTypeFields({
               <option value="all">{t("datesAll")}</option>
               <option value="chosen">{t("datesChosen")}</option>
               <option value="pass">{t("datesPass")}</option>
+              <option value="flex">{t("datesFlex")}</option>
             </NativeSelect>
             {errorFor("dates") && <FieldError id={errorId(id("dates"))}>{errorFor("dates")}</FieldError>}
           </Field>
+          {datesMode === "flex" && (
+            <>
+              <FieldDescription>{t("flexHint")}</FieldDescription>
+              <Field data-invalid={!!errorFor("persons") || undefined}>
+                <FieldLabel htmlFor={id("flexDates")}>{t("flexDates")}</FieldLabel>
+                <Input
+                  id={id("flexDates")}
+                  name="flexDates"
+                  type="number"
+                  min={2}
+                  max={MAX_FLEX_DATES}
+                  defaultValue={ticketType?.flexDates ?? 3}
+                  required
+                  className="w-28"
+                  {...invalidProps(id("flexDates"), errorFor("persons"))}
+                />
+                {errorFor("persons") && <FieldError id={errorId(id("flexDates"))}>{errorFor("persons")}</FieldError>}
+              </Field>
+            </>
+          )}
           {datesMode === "pass" && (
             <>
-              <FieldDescription>{t("passHint")}</FieldDescription>
+              <FieldDescription>{t(passScan === "visits" ? "visitsHint" : "passHint")}</FieldDescription>
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field>
                   <FieldLabel htmlFor={id("passScan")}>{t("passScan")}</FieldLabel>
@@ -343,8 +380,35 @@ function TicketTypeFields({
                     ))}
                   </NativeSelect>
                 </Field>
+                {passScan === "visits" && (
+                  <Field data-invalid={!!errorFor("persons") || undefined}>
+                    <FieldLabel htmlFor={id("visits")}>{t("visits")}</FieldLabel>
+                    <Input
+                      id={id("visits")}
+                      name="visits"
+                      type="number"
+                      min={2}
+                      max={MAX_VISITS}
+                      defaultValue={ticketType?.visits ?? 10}
+                      required
+                      className="w-28"
+                      {...invalidProps(id("visits"), errorFor("persons"))}
+                    />
+                    {errorFor("persons") && <FieldError id={errorId(id("visits"))}>{errorFor("persons")}</FieldError>}
+                  </Field>
+                )}
               </div>
             </>
+          )}
+          {datesMode !== "all" && performances.length > 3 && (
+            <span className="flex gap-2">
+              <Button type="button" variant="outline" size="sm" onClick={() => setDates(new Set(performances.map((p) => p.id)))}>
+                {t("datesSelectAll")}
+              </Button>
+              <Button type="button" variant="outline" size="sm" onClick={() => setDates(new Set())}>
+                {t("datesSelectNone")}
+              </Button>
+            </span>
           )}
           {datesMode !== "all" && (
             <>
@@ -354,8 +418,8 @@ function TicketTypeFields({
                 .map((p) => {
                   const day = format.dateTime(p.startsAt, DATE);
                   const current = ticketType?.dates?.find((d) => d.performanceId === p.id);
-                  // A pass has no numbered seats.
-                  const numbered = datesMode === "pass" && p.seatingPlanId !== null;
+                  // A pass has no numbered seats, nor a flex pass.
+                  const numbered = datesMode !== "chosen" && p.seatingPlanId !== null;
                   const chosen = dates.has(p.id) && !numbered;
                   return (
                     <div key={p.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
@@ -529,17 +593,18 @@ export function TicketTypeList({
   /** "za 23 jan. 12:00 (toegang van 18:00 tot 02:00)" per chosen date; null when sold on all. */
   const dateText = (tt: TicketType) =>
     tt.dates &&
-    (performances
-      .filter((p) => soldOn(tt, p.id))
-      .map((p) => {
-        const entry = entryText(
-          tt.dates!.find((d) => d.performanceId === p.id)!,
-          tEntry,
-        );
-        return `${format.dateTime(p.startsAt, DATE)}${entry ? ` (${entry})` : ""}`;
-      })
-      .join(", ") ||
-      t("datesNone"));
+    (tt.dates.length > MAX_LISTED_DATES
+      ? t("datesCount", { count: tt.dates.length })
+      : performances
+          .filter((p) => soldOn(tt, p.id))
+          .map((p) => {
+            const entry = entryText(
+              tt.dates!.find((d) => d.performanceId === p.id)!,
+              tEntry,
+            );
+            return `${format.dateTime(p.startsAt, DATE)}${entry ? ` (${entry})` : ""}`;
+          })
+          .join(", ") || t("datesNone"));
 
   function move(index: number, by: -1 | 1) {
     const ids = ticketTypes.map((tt) => tt.id);
@@ -574,7 +639,13 @@ export function TicketTypeList({
     className: "max-h-[90svh] overflow-y-auto",
     description: t("dialogDescription"),
     submitLabel: t("save"),
-    fields: { early_price_invalid: "earlyPrice", persons_invalid: "persons", ticket_type_persons_sold: "persons" },
+    fields: {
+      early_price_invalid: "earlyPrice",
+      persons_invalid: "persons",
+      visits_invalid: "persons",
+      flex_dates_invalid: "persons",
+      ticket_type_persons_sold: "persons",
+    },
   };
 
   return (
@@ -606,9 +677,13 @@ export function TicketTypeList({
                       {t("personsBadge", { count: tt.persons })}
                     </Badge>
                   )}
-                  {tt.passScan && (
+                  {(tt.passScan || tt.flexDates) && (
                     <Badge variant="outline" className="ml-2">
-                      {t("passBadge")}
+                      {tt.visits
+                        ? t("visitsBadge", { count: tt.visits })
+                        : tt.flexDates
+                          ? t("flexBadge", { count: tt.flexDates })
+                          : t("passBadge")}
                     </Badge>
                   )}
                 </>

@@ -11,6 +11,7 @@ const performance = (over: Partial<ScanPerformance> = {}): ScanPerformance => ({
   slug: "2026-03-14-2000",
   startsAt: new Date("2026-03-14T20:00:00Z"),
   venueName: "Venue A",
+  slots: null,
   counts: { valid: 100, checkedIn: 0 },
   ...over,
 });

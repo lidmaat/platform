@@ -3,6 +3,7 @@ export { EXPIRE_BATCH, expireCarts, holdSeats, releaseSeats } from "./holds";
 export { getCart, hasOpenCart, type Cart } from "./cart";
 export { holdSubscription } from "./subscriptions";
 export { setPlaces } from "./places";
+export { addFlexPass, removeFlexPass } from "./flex";
 export { TOKEN_PATTERN } from "@/core/orders";
 export { checkout, type CheckoutInput, quoteCheckout } from "./checkout";
 export { type OrderPrice } from "./discounts";

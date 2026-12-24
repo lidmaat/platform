@@ -22,7 +22,7 @@ import { type PaymentStatus } from "@/core/payments";
 import { discountsOfOrder } from "./discounts";
 import { extrasOfOrder } from "./extras";
 import { ticketQr } from "./ticket-code";
-import { fullName, seatColumns, type SeatLabel, seatOf } from "./shared";
+import { fullName, seatColumns, type SeatLabel, seatOf, visitsOf } from "./shared";
 import { getRegional } from "@/modules/organization";
 import { hashToken } from "@/server/seal";
 
@@ -62,6 +62,8 @@ export type OrderTicketView = {
   /** A pass: all the dates it is for; `startsAt` is then only the one it was chosen on. */
   passDates: PassDate[] | null;
   ticketTypeName: LocalizedText;
+  /** A card for a number of visits: how many, and how many were used. */
+  visits: { total: number; used: number } | null;
   seat: SeatLabel;
 } & EntryTimes;
 
@@ -108,6 +110,8 @@ export async function findOrder(token: string, now = new Date()): Promise<OrderV
       ticketTypeName: ticketType.name,
       quantity: sql<number>`case when ${orderLine.seatId} is null then ${orderLine.quantity} / ${ticketType.persons} else 1 end`,
       persons: ticketType.persons,
+      flexDates: ticketType.flexDates,
+      familyId: orderLine.familyId,
       seatKey: seat.seatKey,
       ...seatColumns,
       priceCents: sql<number>`${orderLine.totalCents} + ${orderLine.discountCents}`,
@@ -139,6 +143,8 @@ export async function findOrder(token: string, now = new Date()): Promise<OrderV
             ticketTypeName: ticketType.name,
             entryFrom: ticketTypePerformance.entryFrom,
             entryUntil: ticketTypePerformance.entryUntil,
+            visits: ticketType.visits,
+            visited: visitsOf,
             ...seatColumns,
           })
           .from(ticket)
@@ -170,22 +176,25 @@ export async function findOrder(token: string, now = new Date()): Promise<OrderV
     discounts: await discountsOfOrder(db(), row.id),
     totalCents: row.totalCents,
     expiresAt: row.expiresAt,
-    // A seat of a subscription is one line on all its dates.
-    lines: [...Map.groupBy(lines, (l) => (l.subscriptionSlug ? l.seatKey : l.id)).values()].map(([l, ...others]) => ({
-      eventTitle: l!.subscriptionName ?? l!.eventTitle,
-      eventSlug: l!.eventSlug,
-      performanceSlug: l!.performanceSlug,
-      startsAt: l!.startsAt,
-      passDates: l!.subscriptionSlug
-        ? [l!, ...others].map(({ startsAt }) => ({ startsAt, entryFrom: null, entryUntil: null }))
-        : shownPassDates(passes.get(l!.ticketTypeId!)),
-      subscriptionSlug: l!.subscriptionSlug,
-      ticketTypeName: l!.ticketTypeName,
-      quantity: l!.quantity,
-      persons: l!.persons,
-      seat: seatOf(l!),
-      priceCents: others.reduce((sum, o) => sum + o.priceCents, l!.priceCents),
-    })),
+    // A seat of a subscription is one line on all its dates, and so is a flex pass.
+    lines: [...Map.groupBy(lines, (l) => (l.subscriptionSlug ? l.seatKey : l.flexDates ? l.familyId : l.id)).values()].map(
+      ([l, ...others]) => ({
+        eventTitle: l!.subscriptionName ?? l!.eventTitle,
+        eventSlug: l!.eventSlug,
+        performanceSlug: l!.performanceSlug,
+        startsAt: l!.startsAt,
+        passDates:
+          l!.subscriptionSlug || l!.flexDates
+            ? [l!, ...others].map(({ startsAt }) => ({ startsAt, entryFrom: null, entryUntil: null }))
+            : shownPassDates(passes.get(l!.ticketTypeId!)),
+        subscriptionSlug: l!.subscriptionSlug,
+        ticketTypeName: l!.ticketTypeName,
+        quantity: l!.quantity,
+        persons: l!.persons,
+        seat: seatOf(l!),
+        priceCents: others.reduce((sum, o) => sum + o.priceCents, l!.priceCents),
+      }),
+    ),
     payment: paid ? { status: paid.status, checkoutUrl: paid.checkoutUrl, qrPayload: paid.qrPayload, expiresAt: paid.expiresAt } : null,
     tickets: tickets.map((t) => ({
       code: t.code,
@@ -203,6 +212,7 @@ export async function findOrder(token: string, now = new Date()): Promise<OrderV
       startsAt: t.startsAt,
       passDates: shownPassDates(passes.get(t.ticketTypeId)),
       ticketTypeName: t.ticketTypeName,
+      visits: t.visits === null ? null : { total: t.visits, used: t.visited },
       entryFrom: t.entryFrom,
       entryUntil: t.entryUntil,
       seat: seatOf(t),

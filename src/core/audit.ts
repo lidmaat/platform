@@ -48,6 +48,8 @@ export const AUDIT_ACTIONS = [
   "event.ticket_type_delete",
   "event.ticket_type_reorder",
   "event.ticket_limits_update",
+  "event.time_slots_create",
+  "waiting_list.remove",
   "event.extra_create",
   "event.extra_update",
   "event.extra_delete",

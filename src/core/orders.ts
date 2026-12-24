@@ -41,7 +41,16 @@ export type TicketStatus = (typeof TICKET_STATUSES)[number];
 
 // What scanning a ticket at the door came to (design doc 03 §7, design doc 12 M5.1). Every result is stored in
 // `check_in`, except `invalid`: an unresolvable scan has no ticket to reference.
-export const CHECK_IN_RESULTS = ["ok", "duplicate", "invalid", "wrong_performance", "cancelled", "outside_hours", "reentry"] as const;
+export const CHECK_IN_RESULTS = [
+  "ok",
+  "duplicate",
+  "invalid",
+  "wrong_performance",
+  "cancelled",
+  "outside_hours",
+  "reentry",
+  "no_visits_left",
+] as const;
 export type CheckInResult = (typeof CHECK_IN_RESULTS)[number];
 
 // `out` is for leaving in the break and coming back (later, design doc 03 §7); v1 only scans `in`.

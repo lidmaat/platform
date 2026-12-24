@@ -1,13 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { containsPattern, type LocalizedText } from "@/core/text";
-import { and, asc, eq, ilike, or, sql } from "drizzle-orm";
+import { and, asc, eq, gte, ilike, inArray, lt, or, sql } from "drizzle-orm";
 import { DomainError } from "@/core/errors";
 import { entryWindow, type PassScan } from "@/core/events";
-import { zonedParts } from "@/core/time";
+import { nextDay, startOfDay, zonedParts } from "@/core/time";
 import { type CheckInResult, type TicketStatus } from "@/core/orders";
 import { type CheckInMessage } from "@/core/live-seats";
 import { performanceRoom } from "@/core/security/realtime-rooms";
-import { db, type Tx } from "@/db";
+import { db, type Reader, type Tx } from "@/db";
 import {
   checkIn,
   event,
@@ -60,6 +60,8 @@ type ScannedTicket = {
   seat: SeatLabel;
   /** A pass, and how often it goes in; null for a ticket for one performance. */
   passScan: PassScan | null;
+  /** A card for a number of visits: how many, and how many are left after this scan. */
+  visits: { total: number; left: number } | null;
 };
 
 /** "Binnen: X / Y" for the chosen performance: valid tickets, and how many of them are in. */
@@ -81,6 +83,8 @@ export type ScanOutcome =
       performance: { id: string; startsAt: Date; eventTitle: LocalizedText };
     }
   | { result: "cancelled"; ticket: ScannedTicket; counts: ScanCounts; ticketStatus: TicketStatus }
+  /** A card whose visits are all used. */
+  | { result: "no_visits_left"; ticket: ScannedTicket; counts: ScanCounts }
   /** Too early or too late for this ticket type (null = no limit on that side). */
   | { result: "outside_hours"; ticket: ScannedTicket; counts: ScanCounts; entry: { from: Date | null; until: Date | null } };
 
@@ -100,6 +104,8 @@ export function decideScan(args: {
   outsideHours?: boolean;
   /** The ticket type lets a ticket that went in come back. */
   reentry?: boolean;
+  /** A card for a number of visits: all of them are used. */
+  usedUp?: boolean;
 }): ScanResult {
   if (!args.code || !args.ticket) return "invalid";
   if (args.ticket.status !== "valid") return "cancelled";
@@ -108,6 +114,7 @@ export function decideScan(args: {
   const wasIn = args.ticket.firstCheckedInAt !== null;
   if (wasIn && !args.reentry) return "duplicate";
   if (args.outsideHours) return "outside_hours";
+  if (!wasIn && args.usedUp) return "no_visits_left";
   return wasIn ? "reentry" : "ok";
 }
 
@@ -134,6 +141,7 @@ type TicketRow = {
   ticketTypeId: string;
   passScan: PassScan | null;
   reentry: boolean;
+  visits: number | null;
   /** Set when the ticket type has chosen dates and the scanned performance is one of them. */
   onChosenDate: string | null;
   seatId: string | null;
@@ -161,6 +169,7 @@ async function loadTicket(tx: Tx, code: string, performanceId: string): Promise<
       ticketTypeId: ticket.ticketTypeId,
       passScan: ticketType.passScan,
       reentry: ticketType.reentry,
+      visits: ticketType.visits,
       onChosenDate: ticketTypePerformance.performanceId,
       seatId: ticket.seatId,
       firstCheckedInAt: ticket.firstCheckedInAt,
@@ -192,18 +201,44 @@ async function loadTicket(tx: Tx, code: string, performanceId: string): Promise<
   return found ?? null;
 }
 
-async function scanCounts(tx: Tx, performanceId: string): Promise<ScanCounts> {
-  return (await ticketCounts(tx, [performanceId])).get(performanceId) ?? { valid: 0, checkedIn: 0 };
+/** The counts of these performances together: the slots of a day are one at the door. */
+const sumCounts = (counts: ReadonlyMap<string, ScanCounts>, performanceIds: readonly string[]): ScanCounts =>
+  performanceIds.reduce(
+    (sum, id) => ({ valid: sum.valid + (counts.get(id)?.valid ?? 0), checkedIn: sum.checkedIn + (counts.get(id)?.checkedIn ?? 0) }),
+    { valid: 0, checkedIn: 0 },
+  );
+
+/** What the scanner takes together with `chosen`: with a time slot the others of its event and day, soonest first. */
+async function scanScope(
+  q: Reader,
+  chosen: Pick<typeof performance.$inferSelect, "id" | "eventId" | "startsAt" | "timeSlot" | "status">,
+  timeZone: string,
+) {
+  if (!chosen.timeSlot) return [chosen];
+  const { day } = zonedParts(chosen.startsAt, timeZone);
+  return q
+    .select()
+    .from(performance)
+    .where(
+      and(
+        eq(performance.eventId, chosen.eventId),
+        eq(performance.timeSlot, true),
+        gte(performance.startsAt, startOfDay(day, timeZone)),
+        lt(performance.startsAt, startOfDay(nextDay(day), timeZone)),
+      ),
+    )
+    .orderBy(asc(performance.startsAt), asc(performance.id));
 }
 
 /**
  * When and by whom the ticket first went in, as far as it counts for this performance: null when it may still go in. A
- * pass goes in again every day or date (`passScan`); any other ticket once.
+ * pass goes in again every day or date (`passScan`); any other ticket once. The slots of a day (`scope`) are one date.
  */
 async function firstCheckIn(
   tx: Tx,
   found: Pick<TicketRow, "ticketId" | "firstCheckedInAt" | "passScan">,
   chosen: { id: string; startsAt: Date },
+  scope: readonly { id: string }[],
   timeZone: string,
 ): Promise<{ at: Date; by: string | null } | null> {
   if (found.firstCheckedInAt === null) return null;
@@ -217,14 +252,14 @@ async function firstCheckIn(
   // The day of the date, not of the clock: a scan after midnight still belongs to the evening before.
   const dayOf = (d: Date) => zonedParts(d, timeZone).day;
   const counts = (r: (typeof rows)[number]) =>
-    found.passScan === "per_date"
-      ? r.performanceId === chosen.id
+    found.passScan === "per_date" || found.passScan === "visits"
+      ? scope.some((p) => p.id === r.performanceId)
       : found.passScan === "per_day"
         ? dayOf(r.startsAt) === dayOf(chosen.startsAt)
         : true;
   const row = rows.find(counts);
   if (row) return { at: row.at, by: row.by };
-  if (found.passScan === "per_date" || found.passScan === "per_day") return null;
+  if (found.passScan !== null && found.passScan !== "once") return null;
   // `first_checked_in_at` is only ever set together with an `ok` row, so that row is here; the
   // fallback is for a ticket checked in before this table existed.
   return { at: found.firstCheckedInAt, by: null };
@@ -253,12 +288,25 @@ export async function scanQr(input: ScanInput, now = new Date()): Promise<ScanOu
   return db().transaction(async (tx) => {
     // The performance before the ticket, both locked: cancelling either waits for this scan, or this scan
     // sees the cancel. Shared, so scanners at the same performance do not wait on each other.
-    const [chosen] = await tx
-      .select({ id: performance.id, status: performance.status, startsAt: performance.startsAt })
-      .from(performance)
-      .where(eq(performance.id, input.performanceId))
-      .for("share");
-    const found = await loadTicket(tx, code, input.performanceId);
+    const { timezone } = await getRegional(tx);
+    const [wanted] = await tx.select().from(performance).where(eq(performance.id, input.performanceId));
+    const scopeIds = wanted ? (await scanScope(tx, wanted, timezone)).map((p) => p.id) : [];
+    const scope = (
+      await tx.select().from(performance).where(inArray(performance.id, scopeIds)).orderBy(asc(performance.id)).for("share")
+    ).sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime());
+    let chosen = scope.find((p) => p.id === input.performanceId);
+    let found = await loadTicket(tx, code, input.performanceId);
+    if (found && chosen?.timeSlot) {
+      // Any slot of the day: the ticket's own, or for a pass the one that is on now.
+      const { ticketTypeId, ticketPerformanceId, passScan } = found;
+      const passDates = passScan ? (await passDatesOfTypes(tx, [ticketTypeId])).get(ticketTypeId) : undefined;
+      const own = scope.filter((p) => (passDates ? passDates.some((d) => d.performanceId === p.id) : p.id === ticketPerformanceId));
+      const slot = own.findLast((p) => p.startsAt <= scannedAt) ?? own[0];
+      if (slot && slot.id !== chosen.id) {
+        chosen = slot;
+        found = await loadTicket(tx, code, slot.id);
+      }
+    }
     if (!found) {
       const handedOut = await handOutExtra(tx, code, input.performanceId, input.userId, scannedAt);
       if (handedOut) return handedOut;
@@ -274,9 +322,15 @@ export async function scanQr(input: ScanInput, now = new Date()): Promise<ScanOu
       ticketTypeName: found.ticketTypeName,
       seat: seatOf(found),
       passScan: found.passScan,
+      visits: null,
     };
+    const at = chosen;
+    if (found.visits !== null) {
+      const used = await tx.$count(checkIn, and(eq(checkIn.ticketId, found.ticketId), eq(checkIn.result, "ok")));
+      display.visits = { total: found.visits, left: Math.max(0, found.visits - used) };
+    }
     // Read per answer, after the change: an `ok` scan counts itself ("binnen: X / Y").
-    const countsNow = () => scanCounts(tx, input.performanceId);
+    const countsNow = async () => sumCounts(await ticketCounts(tx, scopeIds), scopeIds);
     const store = (result: Exclude<ScanResult, "invalid">, performanceId: string) =>
       tx.insert(checkIn).values({
         // The id comes from the device (design doc 03 §7), so also in this online v1.
@@ -288,17 +342,19 @@ export async function scanQr(input: ScanInput, now = new Date()): Promise<ScanOu
         result,
       });
 
-    const { timezone } = await getRegional(tx);
-    const entry = entryWindow(chosen.startsAt, found, timezone);
-    const first = await firstCheckIn(tx, found, chosen, timezone);
-    const ticketFor = found.passScan && found.onChosenDate ? chosen.id : found.ticketPerformanceId;
+    const entry = entryWindow(at.startsAt, found, timezone);
+    // Nobody comes in before their slot; later that day is fine.
+    if (at.timeSlot && (entry.from === null || entry.from < at.startsAt)) entry.from = at.startsAt;
+    const first = await firstCheckIn(tx, found, at, scope, timezone);
+    const ticketFor = found.passScan && found.onChosenDate ? at.id : found.ticketPerformanceId;
     const result = decideScan({
       code,
       ticket: { status: found.status, performanceId: ticketFor, firstCheckedInAt: first?.at ?? null },
-      performanceId: input.performanceId,
-      performanceCancelled: chosen.status === "cancelled",
+      performanceId: at.id,
+      performanceCancelled: at.status === "cancelled",
       outsideHours: (entry.from !== null && scannedAt < entry.from) || (entry.until !== null && scannedAt >= entry.until),
       reentry: found.reentry,
+      usedUp: display.visits?.left === 0,
     });
     if (result === "cancelled") {
       await store("cancelled", ticketFor);
@@ -321,21 +377,28 @@ export async function scanQr(input: ScanInput, now = new Date()): Promise<ScanOu
       };
     }
     if (first && (result === "duplicate" || result === "reentry")) {
-      await store(result, input.performanceId);
+      await store(result, at.id);
       return { result, ticket: display, counts: await countsNow(), firstCheckedIn: first };
     }
 
+    if (result === "no_visits_left") {
+      await store(result, at.id);
+      return { result, ticket: display, counts: await countsNow() };
+    }
+
     if (result === "outside_hours") {
-      await store("outside_hours", input.performanceId);
+      await store("outside_hours", at.id);
       return { result, ticket: display, counts: await countsNow(), entry };
     }
 
     // `ok`: the row is locked since loadTicket, so no other scan came in between.
     if (found.firstCheckedInAt === null) await tx.update(ticket).set({ firstCheckedInAt: scannedAt }).where(eq(ticket.id, found.ticketId));
-    await store("ok", input.performanceId);
+    await store("ok", at.id);
+    if (display.visits) display.visits.left -= 1;
     // The performance room is followed by buyers too: ids and a time only, never personal data (design doc 12 M5.4).
     const message: CheckInMessage = { seatId: found.seatId, ticketId: found.ticketId, checkedInAt: scannedAt.toISOString() };
-    await publish(performanceRoom(input.performanceId), message, tx);
+    // The scanners of a day with slots all listen to its first one.
+    for (const id of new Set([at.id, scope[0]!.id])) await publish(performanceRoom(id), message, tx);
     return { result: "ok", ticket: display, counts: await countsNow(), checkedInAt: scannedAt };
   });
 }
@@ -348,22 +411,24 @@ export type ScanPerformance = {
   slug: string;
   startsAt: Date;
   venueName: string | null;
+  /** The time slots of a day, scanned together; `startsAt` is the first one's. */
+  slots: number | null;
   counts: ScanCounts;
 };
 
 /**
  * The performances to scan for (design doc 12 M5.2): events that are live around now — the box office
- * window, until six hours after the start or their later end — soonest first, each with its counts.
+ * window, until six hours after the start or their later end — soonest first, each with its counts. The time slots of a day
+ * are one, by its first slot.
  */
 export async function listScannablePerformances(now = new Date()): Promise<ScanPerformance[]> {
-  const rows = await db()
+  const { timezone } = await getRegional();
+  const live = await db()
     .select({
-      id: performance.id,
+      performance,
       eventId: event.id,
       eventTitle: event.title,
       eventSlug: event.slug,
-      slug: performance.slug,
-      startsAt: performance.startsAt,
       venueName: venue.name,
     })
     .from(performance)
@@ -371,11 +436,25 @@ export async function listScannablePerformances(now = new Date()): Promise<ScanP
     .leftJoin(venue, eq(venue.id, performance.venueId))
     .where(liveAround(now))
     .orderBy(asc(performance.startsAt), asc(performance.id));
-  const counts = await ticketCounts(
-    db(),
-    rows.map((r) => r.id),
-  );
-  return rows.map((r) => ({ ...r, counts: counts.get(r.id) ?? { valid: 0, checkedIn: 0 } }));
+  const dayOf = (p: { eventId: string; startsAt: Date }) => `${p.eventId}/${zonedParts(p.startsAt, timezone).day}`;
+  const slotEvents = [...new Set(live.filter((r) => r.performance.timeSlot).map((r) => r.eventId))];
+  // All of them, also those of today that are long over: every scanner of a day has the same first one.
+  const slots = slotEvents.length
+    ? await db()
+        .select({ id: performance.id, eventId: performance.eventId, slug: performance.slug, startsAt: performance.startsAt })
+        .from(performance)
+        .where(and(inArray(performance.eventId, slotEvents), eq(performance.timeSlot, true)))
+        .orderBy(asc(performance.startsAt), asc(performance.id))
+    : [];
+  const days = Map.groupBy(slots, dayOf);
+  const counts = await ticketCounts(db(), [...live.map((r) => r.performance.id), ...slots.map((s) => s.id)]);
+  const byDay = Map.groupBy(live, ({ performance: p }) => (p.timeSlot ? dayOf(p) : p.id));
+  return [...byDay].map(([key, [r]]) => {
+    const { performance: p, ...rest } = r!;
+    const day = days.get(key);
+    const { id, slug, startsAt } = day?.[0] ?? p;
+    return { ...rest, id, slug, startsAt, slots: day?.length ?? null, counts: sumCounts(counts, day?.map((s) => s.id) ?? [id]) };
+  });
 }
 
 export type ScanSearchHit = {
@@ -401,18 +480,16 @@ const SEARCH_LIMIT = 20;
  * those buyers, to hand out.
  */
 export async function searchScanTickets(performanceId: string, q: string): Promise<ScanSearchHit[]> {
-  const [p] = await db()
-    .select({ id: performance.id, eventId: performance.eventId })
-    .from(performance)
-    .where(eq(performance.id, performanceId));
+  const [p] = await db().select().from(performance).where(eq(performance.id, performanceId));
   if (!p) throw new DomainError("performance_not_found");
+  const scope = (await scanScope(db(), p, (await getRegional()).timezone)).map((s) => s.id);
   const pattern = containsPattern(q);
   const rows = await db()
     .select({
       ticketId: ticket.id,
       code: ticket.code,
       status: ticket.status,
-      checkedInAt: checkedInAt(performanceId),
+      checkedInAt: checkedInAt(scope),
       orderNumber: order.number,
       attendeeName: ticket.attendeeName,
       buyerFirstName: order.buyerFirstName,
@@ -427,7 +504,7 @@ export async function searchScanTickets(performanceId: string, q: string): Promi
     .leftJoin(seat, eq(seat.id, ticket.seatId))
     .where(
       and(
-        await ticketsFor(db(), performanceId),
+        await ticketsFor(db(), scope, true),
         or(
           ilike(order.number, pattern),
           ilike(ticket.code, pattern),

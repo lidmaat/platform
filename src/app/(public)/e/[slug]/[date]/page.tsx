@@ -5,11 +5,13 @@ import { connection } from "next/server";
 import { getFormatter, getLocale, getTranslations } from "next-intl/server";
 import { PlacePicker } from "@/components/public/place-picker";
 import { SeatPicker } from "@/components/public/seat-picker";
+import { WaitingForm } from "@/components/public/waiting-form";
 import { PriceTable } from "@/components/public/price-table";
 import { SaleBadge } from "@/components/public/availability";
 import { ROUTES } from "@/core/constants";
 import { earlyText, entryText, passText } from "@/core/events";
 import { resolveText } from "@/core/text";
+import { zonedParts } from "@/core/time";
 import { findPublicPerformance, type PublicPerformancePage, type ZonePrice } from "@/modules/events";
 import { getLocaleSettings } from "@/modules/organization/request";
 
@@ -42,7 +44,9 @@ export default async function PerformancePage({ params }: PageProps<"/e/[slug]/[
   const { performance: p, plan, zones, ticketTypes } = page;
   const name = (text: Parameters<typeof resolveText>[0]) => resolveText(text, locale, fallback);
   const entryOf = (tt: (typeof ticketTypes)[number]) =>
-    tt.passDates ? passText(tt.passDates, format, tEntry, timeZone) : entryText(tt, tEntry);
+    tt.passDates
+      ? [tt.visits && t("visitsHint", { count: tt.visits }), passText(tt.passDates, format, tEntry, timeZone)].filter(Boolean).join(" ")
+      : entryText(tt, tEntry);
   const euros = (cents: number) => format.number(cents / 100, { style: "currency", currency: "EUR" });
   const price = (value: number | null | "unavailable") =>
     value === "unavailable" ? t("notForSale") : value === null ? t("free") : euros(value);
@@ -50,6 +54,7 @@ export default async function PerformancePage({ params }: PageProps<"/e/[slug]/[
   const single = ticketTypes.some((tt) => tt.persons === 1) ? ticketTypes.map((tt) => tt.persons === 1) : ticketTypes.map(() => true);
   const showPrices = ticketTypes.length > 0;
   const canOrder = p.sale === "open" && showPrices;
+  const canWait = canOrder && page.waitingList && (p.availability === "sold_out" || p.availability === "all_held");
   // Per zone, what the cheapest ticket costs: for the "choose seats for me" dialog on the plan.
   const zonePrices = Object.fromEntries(
     zones.flatMap((z) => {
@@ -71,8 +76,13 @@ export default async function PerformancePage({ params }: PageProps<"/e/[slug]/[
   return (
     <div className="space-y-8">
       <header className="space-y-2">
-        <Link href={ROUTES.publicEvent(page.event.slug)} className="text-sm underline">
-          {t("backToEvent")}
+        <Link
+          href={
+            p.timeSlot ? ROUTES.publicCalendar(page.event.slug, zonedParts(p.startsAt, timeZone).day) : ROUTES.publicEvent(page.event.slug)
+          }
+          className="text-sm underline"
+        >
+          {t(p.timeSlot ? "otherTime" : "backToEvent")}
         </Link>
         {/* Title and date on one line; on a narrow screen the date goes below, without the dash. */}
         <div className="flex flex-wrap items-baseline gap-x-3">
@@ -84,6 +94,7 @@ export default async function PerformancePage({ params }: PageProps<"/e/[slug]/[
             {format.dateTime(p.startsAt, { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone })}
             {" · "}
             {format.dateTime(p.startsAt, { timeStyle: "short", timeZone })}
+            {p.timeSlot && p.endsAt && ` – ${format.dateTime(p.endsAt, { timeStyle: "short", timeZone })}`}
           </p>
         </div>
         {/* "Available" is the normal case: only say something when it is not. */}
@@ -91,6 +102,16 @@ export default async function PerformancePage({ params }: PageProps<"/e/[slug]/[
       </header>
 
       {p.sale === "open" && !showPrices && <p>{t("noTicketTypes")}</p>}
+
+      {canWait && (
+        <WaitingForm
+          eventSlug={page.event.slug}
+          performanceSlug={p.slug}
+          ticketTypes={p.numbered ? null : ticketTypes.filter((tt) => tt.passDates === null)}
+          ticketLimit={page.ticketLimit}
+          fallback={fallback}
+        />
+      )}
 
       {plan && (
         <section aria-label={t("seatingPlan")}>

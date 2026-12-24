@@ -35,6 +35,8 @@ export type PublicPerformance = {
   endsAt: Date | null;
   label: LocalizedText;
   venue: { name: string; address: Address | null } | null;
+  /** One of the time slots of its day. */
+  timeSlot: boolean;
   /** Numbered seats (a seating plan) as opposed to free places only. */
   numbered: boolean;
   sale: PerformanceSale;
@@ -55,6 +57,8 @@ export type PublicEvent = {
   /** The cheapest price of a public ticket type, in cents; null when all are free (or there are none). */
   fromPriceCents: number | null;
   hasFreeTickets: boolean;
+  /** The flex passes buyers can choose dates for now. Not filled in for one performance's page. */
+  flexPasses: PublicFlexPass[];
   /** The passes buyers can choose now. Not filled in for one performance's page. */
   passes: PublicPass[];
 };
@@ -67,9 +71,17 @@ type PublicPass = {
   priceCents: number | null;
   early: EarlyInfo | null;
   persons: number;
+  /** Set: a card for so many visits, on dates that need not be chosen. */
+  visits: number | null;
   dates: PassDate[];
   /** A date on whose page it can be ordered; null when it cannot, e.g. one of its dates is sold out. */
   performanceSlug: string | null;
+};
+
+export type PublicFlexPass = Pick<PublicPass, "id" | "name" | "description" | "priceCents" | "early"> & {
+  /** How many dates the buyer chooses, and which there are; `free` false: nothing left there. */
+  flexDates: number;
+  dates: { performanceSlug: string; startsAt: Date; free: boolean }[];
 };
 
 export type PublicEventSummary = Pick<PublicEvent, "slug" | "title" | "subtitle" | "image" | "fromPriceCents" | "hasFreeTickets"> & {
@@ -99,7 +111,9 @@ function publicPasses(full: EventDetail, types: CurrentType[], performances: Pub
     const covered = full.performances.filter((p) => soldOn(t, p.id));
     if (!passOnSale(t, covered, now)) return [];
     const open = performances.filter((p) => soldOn(t, p.id) && p.sale === "open");
-    const soldOut = open.some((p) => !canOrder(p.availability!));
+    // A card takes no place, so a full date does not matter: only its page must have something to order.
+    const free = open.filter((p) => canOrder(p.availability!));
+    const soldOut = t.visits ? free.length === 0 : free.length < open.length;
     return [
       {
         id: t.id,
@@ -108,8 +122,28 @@ function publicPasses(full: EventDetail, types: CurrentType[], performances: Pub
         priceCents: t.priceCents,
         early: t.early,
         persons: t.persons,
+        visits: t.visits,
         dates,
-        performanceSlug: soldOut ? null : (open[0]?.slug ?? null),
+        performanceSlug: soldOut ? null : (free[0]?.slug ?? null),
+      },
+    ];
+  });
+}
+
+function publicFlexPasses(full: EventDetail, types: CurrentType[], performances: PublicPerformance[], timeZone: string, now: Date) {
+  return types.flatMap((t): PublicFlexPass[] => {
+    if (t.flexDates === null || t.visibility !== "public") return [];
+    const dates = performances.filter((p) => soldOn(t, p.id) && p.sale === "open" && !p.numbered && soldUntil(t, p, timeZone) > now);
+    if (dates.length < t.flexDates) return [];
+    return [
+      {
+        id: t.id,
+        name: t.name,
+        description: t.description,
+        priceCents: t.priceCents,
+        early: t.early,
+        flexDates: t.flexDates,
+        dates: dates.map((p) => ({ performanceSlug: p.slug, startsAt: p.startsAt, free: canOrder(p.availability!) })),
       },
     ];
   });
@@ -152,6 +186,7 @@ export async function toPublic(row: EventRow, now: Date, q: Reader, full?: Event
       endsAt: p.endsAt,
       label: p.label,
       venue: v ? { name: v.name, address: v.address } : null,
+      timeSlot: p.timeSlot,
       numbered: p.seatingPlanId !== null,
       sale,
       availability: sale === "open" ? availabilityOf(places.get(p.id)!) : null,
@@ -168,6 +203,7 @@ export async function toPublic(row: EventRow, now: Date, q: Reader, full?: Event
     performances,
     ...cheapestPublic(types),
     passes: onlySlug === undefined ? publicPasses(full, types, performances, now) : [],
+    flexPasses: onlySlug === undefined ? publicFlexPasses(full, types, performances, (await getRegional(q)).timezone, now) : [],
   };
 }
 
@@ -290,6 +326,8 @@ export type CheckoutTicketType = {
   persons: number;
   minPerOrder: number | null;
   maxPerOrder: number | null;
+  /** A flex pass: a name is for the pass, not per date. */
+  flexDates: number | null;
   /** Every ticket needs a name. */
   requiresAttendeeName: boolean;
   /** The dates it is sold on now; null = all. */
@@ -322,6 +360,7 @@ export async function findCheckoutPage(slug: string, now = new Date()): Promise<
         persons: t.persons,
         minPerOrder: t.minPerOrder,
         maxPerOrder: t.maxPerOrder,
+        flexDates: t.flexDates,
         requiresAttendeeName: t.requiresAttendeeName,
         dates:
           !t.dates && openDates(t).length === full.performances.length

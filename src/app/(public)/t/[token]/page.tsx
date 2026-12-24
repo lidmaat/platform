@@ -51,10 +51,17 @@ export default async function OrderPage({ params }: PageProps<"/t/[token]">) {
     seat.groupKind === "table" ? tMap("tableSeat", { seat: seat.label }) : tMap("rowSeat", { row: seat.groupLabel, seat: seat.label });
   // The deadline the buyer sees is the payment's own end, not the (longer) hold of the seats behind it.
   const payDeadline = order.payment?.expiresAt ?? order.expiresAt;
+  const now = new Date();
   const status = {
-    // The deadline is a time of day: an order waits for its payment only minutes.
+    // A time of day will do for the usual minutes; places from a waiting list are kept for longer.
     pending_payment: payDeadline
-      ? t("pendingPaymentUntil", { time: format.dateTime(payDeadline, { timeStyle: "short", timeZone }) })
+      ? t("pendingPaymentUntil", {
+          time: format.dateTime(payDeadline, {
+            ...(payDeadline.getTime() - now.getTime() > 12 * 3600_000 && { dateStyle: "long" }),
+            timeStyle: "short",
+            timeZone,
+          }),
+        })
       : t("pendingPayment"),
     confirmed: t("confirmed"),
     expired: t("expired"),
@@ -68,7 +75,6 @@ export default async function OrderPage({ params }: PageProps<"/t/[token]">) {
     { failed: t("paymentFailed"), cancelled: t("paymentCancelled"), expired: t("paymentExpired") } as Partial<Record<string, string>>
   )[order.payment?.status ?? ""];
   // Only a payment that is still running counts as active: one whose time is over is not offered again.
-  const now = new Date();
   const livePayment =
     order.payment && order.payment.status === "pending" && order.payment.expiresAt && order.payment.expiresAt > now
       ? { checkoutUrl: order.payment.checkoutUrl, qrPayload: order.payment.qrPayload }
@@ -183,6 +189,11 @@ export default async function OrderPage({ params }: PageProps<"/t/[token]">) {
                     {ticket.seat ? `${seatName(ticket.seat)} · ` : ""}
                     {name(ticket.ticketTypeName)}
                   </p>
+                  {ticket.visits && (
+                    <p className="font-semibold">
+                      {tPublic("visitsLeft", { left: ticket.visits.total - ticket.visits.used, count: ticket.visits.total })}
+                    </p>
+                  )}
                   {!ticket.passDates && entryText(ticket, tEntry) && <p>{entryText(ticket, tEntry)}</p>}
                   <p className="font-mono text-xs text-muted-foreground">{t("code", { code: ticket.code })}</p>
                 </li>

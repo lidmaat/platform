@@ -5,9 +5,21 @@ import { SLUG } from "@/core/text";
 import { DomainError } from "@/core/errors";
 import { env } from "@/env";
 import { findPublicPerformanceId } from "@/modules/events";
-import { type Cart, getCart, hasOpenCart, holdSeats, holdSubscription, releaseSeats, setPlaces, TOKEN_PATTERN } from "@/modules/orders";
+import { MAX_FLEX_DATES } from "@/core/events";
+import {
+  addFlexPass,
+  removeFlexPass,
+  type Cart,
+  getCart,
+  hasOpenCart,
+  holdSeats,
+  holdSubscription,
+  releaseSeats,
+  setPlaces,
+  TOKEN_PATTERN,
+} from "@/modules/orders";
 import { KEY } from "@/seating/layout";
-import { defineRoute, GivenDiscountsSchema, iso, LocalizedTextSchema, orNull, PassDatesSchema } from "../kit";
+import { defineRoute, IdParams, GivenDiscountsSchema, iso, LocalizedTextSchema, orNull, PassDatesSchema } from "../kit";
 import { PUBLIC_LIMITS, countPerIp, limitPerIp, networkHolds } from "../middleware";
 import type { Context } from "hono";
 
@@ -55,6 +67,20 @@ const CartSchema = z
     places: z
       .array(CartPlaceSchema)
       .openapi({ description: "Places without a seat (free seating), one entry per ticket type and performance." }),
+    flexPasses: z
+      .array(
+        z
+          .object({
+            id: z.uuid().openapi({ description: "To take it out of the basket, and for its name in `flexNames` at the checkout." }),
+            eventSlug: z.string(),
+            ticketTypeId: z.uuid(),
+            ticketTypeName: LocalizedTextSchema,
+            dates: z.array(z.iso.datetime()).openapi({ description: "The start of each chosen date." }),
+            unitPriceCents: z.number().int(),
+          })
+          .openapi("CartFlexPass"),
+      )
+      .openapi({ description: "Flex passes, each with a place on the dates chosen for it." }),
     subscription: orNull(
       z
         .object({
@@ -99,6 +125,7 @@ const view = (cart: Cart) => ({
     unitPriceCents: p.unitPriceCents,
   })),
   seats: cart.seats.map(seatView),
+  flexPasses: cart.flexPasses.map(({ dates, ...f }) => ({ ...f, dates: dates.map((d) => iso(d.startsAt)) })),
   subscription: cart.subscription && {
     slug: cart.subscription.slug,
     name: cart.subscription.name,
@@ -133,6 +160,14 @@ const PlacesBody = z
     }),
   })
   .openapi("CartPlaces");
+
+const FlexPassBody = z
+  .object({
+    eventSlug: performanceAddress.eventSlug,
+    ticketTypeId: z.uuid(),
+    performanceSlugs: z.array(performanceAddress.performanceSlug).min(2).max(MAX_FLEX_DATES),
+  })
+  .openapi("CartFlexPassChoice");
 
 const SubscriptionBody = z
   .object({
@@ -234,6 +269,43 @@ const placesRoute = defineRoute({
   ],
 });
 
+const flexPassRoute = defineRoute({
+  auth: "public",
+  limit: limitPerIp("cart-write", PUBLIC_LIMITS.cartWrite),
+  tag: "Cart",
+  method: "post",
+  path: "/cart/flex-passes",
+  summary: "Add a flex pass",
+  description:
+    "Puts one flex pass in the basket, with a place on each of the chosen dates. All or nothing: `places_not_available` has the " +
+    "full dates (`errors[].path` = the performance's slug) and nothing changes.",
+  body: FlexPassBody,
+  ok: [200, "The basket as it is now", CartSchema],
+  errors: [
+    "performance_not_found",
+    "performance_not_on_sale",
+    "places_not_for_sale",
+    "places_not_available",
+    "ticket_type_not_found",
+    "flex_choice_invalid",
+    "cart_full",
+    "cart_other_event",
+    "too_many_held",
+  ],
+});
+
+const removeFlexPassRoute = defineRoute({
+  auth: "public",
+  limit: limitPerIp("cart-write", PUBLIC_LIMITS.cartWrite),
+  tag: "Cart",
+  method: "delete",
+  path: "/cart/flex-passes/{id}",
+  summary: "Take a flex pass out of the basket",
+  params: IdParams,
+  ok: [200, "The basket without it", CartSchema],
+  errors: ["cart_not_found"],
+});
+
 const releaseRoute = defineRoute({
   auth: "public",
   limit: limitPerIp("cart-write", PUBLIC_LIMITS.cartWrite),
@@ -263,7 +335,7 @@ async function openTokenOf(c: Context): Promise<string | null> {
 }
 
 /** The basket token, over when the basket is: a cookie that outlives its basket is only a leftover. */
-function setCartCookie(c: Context, token: string, expires: Date) {
+export function setCartCookie(c: Context, token: string, expires: Date) {
   setCookie(c, CART_COOKIE, token, {
     httpOnly: true,
     sameSite: "Lax",
@@ -306,6 +378,32 @@ export const cartRoutes = new OpenAPIHono()
     const performanceId = await findPublicPerformanceId(eventSlug, performanceSlug);
     if (!performanceId) throw new DomainError("performance_not_found");
     return c.json(await fillCart(c, quantity, (token) => setPlaces({ token, performanceId, ticketTypeId, quantity })), 200);
+  })
+  .openapi(flexPassRoute, async (c) => {
+    const { eventSlug, performanceSlugs, ticketTypeId } = c.req.valid("json");
+    const slugs = new Map<string, string>();
+    for (const slug of performanceSlugs) {
+      const id = await findPublicPerformanceId(eventSlug, slug);
+      if (!id) throw new DomainError("performance_not_found");
+      slugs.set(id, slug);
+    }
+    if (slugs.size !== performanceSlugs.length) throw new DomainError("flex_choice_invalid");
+    try {
+      return c.json(await fillCart(c, 1, (token) => addFlexPass({ token, ticketTypeId, performanceIds: [...slugs.keys()] })), 200);
+    } catch (err) {
+      if (!(err instanceof DomainError) || err.code !== "places_not_available") throw err;
+      throw new DomainError(
+        err.code,
+        err.problems.map((p) => ({ ...p, path: slugs.get(p.path) ?? p.path })),
+      );
+    }
+  })
+  .openapi(removeFlexPassRoute, async (c) => {
+    const token = tokenOf(c);
+    if (!token) throw new DomainError("cart_not_found");
+    const cart = await removeFlexPass(token, c.req.valid("param").id);
+    networkHolds.record(c.req.raw.headers, token, cart);
+    return c.json(view(cart), 200);
   })
   .openapi(subscriptionRoute, async (c) => {
     const { slug, seatKeys, renewalToken } = c.req.valid("json");

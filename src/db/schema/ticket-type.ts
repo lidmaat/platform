@@ -35,6 +35,10 @@ export const ticketType = pgTable(
     earlyQuantity: integer("early_quantity"),
     /** A family ticket: the price is for this many people, and each gets a ticket. */
     persons: integer("persons").notNull().default(1),
+    /** A pass that is a card for this many visits (`pass_scan` = visits). */
+    visits: integer("visits"),
+    /** A flex pass: the buyer chooses this many of its dates; an order line and a ticket for each. */
+    flexDates: integer("flex_dates"),
     /** Sold on every date, also those added later; false = only on those in `ticket_type_performance`. */
     allDates: boolean("all_dates").notNull().default(true),
     /** Set = a pass: one ticket for all its (chosen) dates, and how often the door lets it in. */
@@ -66,6 +70,15 @@ export const ticketType = pgTable(
       sql`coalesce(${t.minPerOrder}, 1) > 0 and coalesce(${t.maxPerOrder}, 1) > 0 and coalesce(${t.maxPerPerformance}, 1) > 0`,
     ),
     check("ticket_type_persons", sql`${t.persons} > 0`),
+    // As text: Postgres cannot use a new enum value in the migration that adds it.
+    check(
+      "ticket_type_visits",
+      sql`(coalesce(${t.passScan}::text, '') = 'visits') = (${t.visits} is not null) and coalesce(${t.visits}, 2) > 1 and (${t.visits} is null or ${t.persons} = 1)`,
+    ),
+    check(
+      "ticket_type_flex",
+      sql`${t.flexDates} is null or (${t.flexDates} > 1 and ${t.passScan} is null and ${t.persons} = 1 and ${t.subscriptionId} is null)`,
+    ),
     check(
       "ticket_type_early",
       sql`case when ${t.earlyPriceCents} is null then ${t.earlyUntil} is null and ${t.earlyQuantity} is null

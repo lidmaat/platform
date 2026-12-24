@@ -67,6 +67,13 @@ describe("decideScan", () => {
   it("is ok for a valid ticket of this performance that has not gone in yet", () => {
     expect(decideScan({ code: "abc", ticket: ticket(), performanceId: PERF_A })).toBe("ok");
   });
+
+  it("refuses a card whose visits are used, but not one that is in already", () => {
+    const args = { code: "abc", performanceId: PERF_A, usedUp: true };
+    expect(decideScan({ ...args, ticket: ticket() })).toBe("no_visits_left");
+    expect(decideScan({ ...args, ticket: ticket({ firstCheckedInAt: new Date() }) })).toBe("duplicate");
+    expect(decideScan({ ...args, ticket: ticket({ firstCheckedInAt: new Date() }), reentry: true })).toBe("reentry");
+  });
 });
 
 describe("scanTime", () => {

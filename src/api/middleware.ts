@@ -99,6 +99,8 @@ export const PUBLIC_LIMITS = {
   cartRead: { limit: 120, windowMs: MINUTE },
   cartWrite: { limit: 60, windowMs: MINUTE },
   checkout: { limit: 10, windowMs: MINUTE },
+  // Each one mails an address somebody typed.
+  waitingListJoin: { limit: 10, windowMs: 10 * MINUTE },
   // Discount codes that do not exist, so nobody finds one by trying.
   wrongDiscountCode: { limit: 20, windowMs: 10 * MINUTE },
   paymentStart: { limit: 20, windowMs: MINUTE },
@@ -278,10 +280,19 @@ export const networkHolds = {
   record(
     headers: Headers,
     token: string,
-    cart: { seats: unknown[]; places: { quantity: number; persons: number }[]; subscription: { seats: unknown[] } | null; expiresAt: Date },
+    cart: {
+      seats: unknown[];
+      places: { quantity: number; persons: number }[];
+      flexPasses: unknown[];
+      subscription: { seats: unknown[] } | null;
+      expiresAt: Date;
+    },
   ) {
     const tickets =
-      cart.seats.length + (cart.subscription?.seats.length ?? 0) + cart.places.reduce((sum, p) => sum + p.quantity * p.persons, 0);
+      cart.seats.length +
+      cart.flexPasses.length +
+      (cart.subscription?.seats.length ?? 0) +
+      cart.places.reduce((sum, p) => sum + p.quantity * p.persons, 0);
     holdTracker.record(ipOf(headers), token, tickets, cart.expiresAt);
   },
   /** The basket became an order whose payment holds its seats until `until`. */

@@ -1754,7 +1754,7 @@ export interface paths {
                     /** @description Only what this account did. */
                     actor?: string;
                     /** @description Only actions of this kind. */
-                    group?: "organization" | "settings" | "staff" | "role" | "account" | "venue" | "season" | "event" | "subscription" | "discount" | "payment_provider" | "order";
+                    group?: "organization" | "settings" | "staff" | "role" | "account" | "venue" | "season" | "event" | "waiting_list" | "subscription" | "discount" | "payment_provider" | "order";
                     /** @description From this day, in the organization's time zone. */
                     from?: string;
                     /** @description Up to and including this day. */
@@ -3079,6 +3079,17 @@ export interface paths {
                             quantity: number;
                         }[];
                         /**
+                         * @description Flex passes, each with its chosen dates of the event (as many as the ticket type's `flexDates`).
+                         * @default []
+                         */
+                        flexPasses?: {
+                            /** Format: uuid */
+                            ticketTypeId: string;
+                            performanceIds: string[];
+                            /** @example An Peeters */
+                            attendeeName?: string;
+                        }[];
+                        /**
                          * @description Extras of the event, next to the tickets. Not with a subscription.
                          * @default []
                          */
@@ -3105,7 +3116,10 @@ export interface paths {
                         "application/json": components["schemas"]["OrderPrice"];
                     };
                 };
-                /** @description `invalid_request`: The request is not valid; see errors. */
+                /**
+                 * @description `invalid_request`: The request is not valid; see errors.
+                 *     `flex_choice_invalid`: Choose as many different dates as the flex pass is for, all of them dates it is sold on.
+                 */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -3210,6 +3224,17 @@ export interface paths {
                             attendeeNames?: string[];
                         }[];
                         /**
+                         * @description Flex passes, each with its chosen dates of the event (as many as the ticket type's `flexDates`).
+                         * @default []
+                         */
+                        flexPasses?: {
+                            /** Format: uuid */
+                            ticketTypeId: string;
+                            performanceIds: string[];
+                            /** @example An Peeters */
+                            attendeeName?: string;
+                        }[];
+                        /**
                          * @description Extras of the event, next to the tickets. Not with a subscription.
                          * @default []
                          */
@@ -3270,6 +3295,7 @@ export interface paths {
                  * @description `invalid_request`: The request is not valid; see errors.
                  *     `no_seats_chosen`: Choose at least one seat.
                  *     `seat_not_found`: A chosen seat does not exist at this performance.
+                 *     `flex_choice_invalid`: Choose as many different dates as the flex pass is for, all of them dates it is sold on.
                  */
                 400: {
                     headers: {
@@ -6314,6 +6340,107 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/events/{id}/time-slots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add time slots
+         * @description Makes performances that follow each other from `from` to `until`, the same on every day; at most 100 at a time. All or none.
+         *
+         *     Needs the permission `events.manage`.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreateTimeSlots"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            performances: components["schemas"]["Performance"][];
+                        };
+                    };
+                };
+                /**
+                 * @description `invalid_request`: The request is not valid; see errors.
+                 *     `time_slots_invalid`: Choose times that give 1 to 100 slots.
+                 *     `venue_invalid`: This venue no longer exists or is archived, choose another.
+                 */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description `not_signed_in`: Sign in first. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /**
+                 * @description `not_staff`: This account has no access to the admin.
+                 *     `missing_permission`: You do not have the permission for this.
+                 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description `event_not_found`: No such event. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description `performance_exists`: The event already has a performance at this time. */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/performances/{id}": {
         parameters: {
             query?: never;
@@ -6850,6 +6977,8 @@ export interface paths {
                  *     `pass_dates_invalid`: A pass needs at least two chosen dates, all without numbered seats.
                  *     `early_price_invalid`: An early price is lower than the price, and lasts until a date, for a number of tickets, or both.
                  *     `persons_invalid`: A ticket is for 1 to 20 persons.
+                 *     `visits_invalid`: A card is for 2 to 100 visits, by one person.
+                 *     `flex_dates_invalid`: A flex pass is for 2 to 20 dates, for one person, and is sold on at least that many. It has no numbered seats.
                  */
                 400: {
                     headers: {
@@ -7016,6 +7145,8 @@ export interface paths {
                  *     `pass_dates_invalid`: A pass needs at least two chosen dates, all without numbered seats.
                  *     `early_price_invalid`: An early price is lower than the price, and lasts until a date, for a number of tickets, or both.
                  *     `persons_invalid`: A ticket is for 1 to 20 persons.
+                 *     `visits_invalid`: A card is for 2 to 100 visits, by one person.
+                 *     `flex_dates_invalid`: A flex pass is for 2 to 20 dates, for one person, and is sold on at least that many. It has no numbered seats.
                  */
                 400: {
                     headers: {
@@ -7058,7 +7189,7 @@ export interface paths {
                 /**
                  * @description `ticket_type_date_sold`: Tickets of this type are sold or in a basket for a date that would be removed.
                  *     `pass_sold`: Tickets of this type are sold or in a basket: whether it is a pass, and a pass's dates, can no longer change.
-                 *     `ticket_type_persons_sold`: Tickets of this type are sold or in a basket: for how many persons one is can no longer change.
+                 *     `ticket_type_persons_sold`: Tickets of this type are sold or in a basket: for how many persons, visits or dates one is can no longer change.
                  */
                 409: {
                     headers: {
@@ -8075,6 +8206,153 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/cart/flex-passes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add a flex pass
+         * @description Puts one flex pass in the basket, with a place on each of the chosen dates. All or nothing: `places_not_available` has the full dates (`errors[].path` = the performance's slug) and nothing changes.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CartFlexPassChoice"];
+                };
+            };
+            responses: {
+                /** @description The basket as it is now */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Cart"];
+                    };
+                };
+                /** @description `flex_choice_invalid`: Choose as many different dates as the flex pass is for, all of them dates it is sold on. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /**
+                 * @description `performance_not_found`: No such performance.
+                 *     `ticket_type_not_found`: No such ticket type.
+                 */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /**
+                 * @description `performance_not_on_sale`: Tickets for this performance cannot be ordered now.
+                 *     `places_not_for_sale`: This performance has no free places, or no ticket type sells them.
+                 *     `places_not_available`: Not that many places are left; nothing changed. `errors[0].message` says how many are.
+                 *     `cart_full`: The basket would hold more tickets than one order may have.
+                 *     `cart_other_event`: A basket holds tickets of one event: finish or empty it first.
+                 */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /**
+                 * @description `too_many_requests`: Too many requests. Wait a moment and try again.
+                 *     `too_many_held`: Too many tickets are held from this network right now. Finish or let go of a basket first.
+                 */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cart/flex-passes/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Take a flex pass out of the basket */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The basket without it */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Cart"];
+                    };
+                };
+                /** @description `cart_not_found`: The basket does not exist (anymore): its time may be over. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description `too_many_requests`: Too many requests. Wait a moment and try again. */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/cart/subscription": {
         parameters: {
             query?: never;
@@ -8420,6 +8698,317 @@ export interface paths {
             };
         };
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/waiting-list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Join the waiting list of a date
+         * @description For a sold-out date of an event with a waiting list. With numbered seats `quantity` says how many, otherwise `tickets` which ticket types. The mail has the link to the place on the list. An address that is on it already gets that mail again and stays where it was; the answer is the same.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["JoinWaitingList"];
+                };
+            };
+            responses: {
+                /** @description On the list; a mail is on its way */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /**
+                 * @description `invalid_request`: The request is not valid; see errors.
+                 *     `no_seats_chosen`: Choose at least one seat.
+                 */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /**
+                 * @description `performance_not_found`: No such performance.
+                 *     `ticket_type_not_found`: No such ticket type.
+                 */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /**
+                 * @description `performance_not_on_sale`: Tickets for this performance cannot be ordered now.
+                 *     `waiting_list_closed`: This date has no waiting list now: there are places left, or it is not for sale.
+                 *     `ticket_type_limit`: A ticket type has a minimum or maximum per order or performance; `errors[0].path` is the type, `message` is `min:N` or `max:N`.
+                 *     `cart_full`: The basket would hold more tickets than one order may have.
+                 */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /**
+                 * @description `too_many_requests`: Too many requests. Wait a moment and try again.
+                 *     `too_many_requests`: Too many requests. Wait a moment and try again.
+                 */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/waiting-list/open": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Continue with offered places
+         * @description Makes the offered places the basket of this browser (cookie), to check out with. Any other basket is let go.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["WaitingListToken"];
+                };
+            };
+            responses: {
+                /** @description The event to check out for */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            eventSlug: string;
+                        };
+                    };
+                };
+                /** @description `waiting_list_not_found`: No such place on a waiting list. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description `waiting_list_no_offer`: There is no offer (any more) for this place on the waiting list. */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description `too_many_requests`: Too many requests. Wait a moment and try again. */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/waiting-list/leave": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Leave the waiting list
+         * @description Places that were offered go to the next one.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["WaitingListToken"];
+                };
+            };
+            responses: {
+                /** @description Off the list */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description `waiting_list_not_found`: No such place on a waiting list. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description `waiting_list_no_offer`: There is no offer (any more) for this place on the waiting list. */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description `too_many_requests`: Too many requests. Wait a moment and try again. */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/waiting-list-entries/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Take someone off a waiting list
+         * @description They get no mail. Places that were offered to them go to the next one.
+         *
+         *     Needs the permission `orders.create`.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Off the list */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description `not_signed_in`: Sign in first. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /**
+                 * @description `not_staff`: This account has no access to the admin.
+                 *     `missing_permission`: You do not have the permission for this.
+                 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description `waiting_list_not_found`: No such place on a waiting list. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description `waiting_list_no_offer`: There is no offer (any more) for this place on the waiting list. */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
         options?: never;
         head?: never;
         patch?: never;
@@ -8898,7 +9487,7 @@ export interface paths {
         put?: never;
         /**
          * Scan one ticket
-         * @description One scan: the signed QR text (`qr`) or a typed `code`, for the chosen performance, at the device's time (`scannedAt`). The answer is the result: `ok` (first scan), `duplicate`, `reentry` (in already, and its ticket type may come back in), `wrong_performance`, `outside_hours` (the ticket type gives no entry now), `cancelled`, or `invalid` (not a signed ticket; not stored). Every result except `invalid` is recorded in `check_in`. The code of an extra hands it out, once: `extra_ok`, `extra_duplicate`, `extra_cancelled` or `extra_other_event`.
+         * @description One scan: the signed QR text (`qr`) or a typed `code`, for the chosen performance, at the device's time (`scannedAt`). The answer is the result: `ok` (first scan), `duplicate`, `reentry` (in already, and its ticket type may come back in), `wrong_performance`, `outside_hours` (the ticket type gives no entry now, or its time slot has not begun), `no_visits_left` (a card whose visits are all used), `cancelled`, or `invalid` (not a signed ticket; not stored). Every result except `invalid` is recorded in `check_in`. The code of an extra hands it out, once: `extra_ok`, `extra_duplicate`, `extra_cancelled` or `extra_other_event`.
          *
          *     Needs the permission `tickets.scan`.
          */
@@ -9607,7 +10196,7 @@ export interface components {
              * @example invalid_request
              * @enum {string}
              */
-            code: "invalid_request" | "invalid_crop" | "unsupported_file_type" | "not_signed_in" | "forbidden" | "not_staff" | "missing_permission" | "origin_not_allowed" | "not_found" | "method_not_allowed" | "payload_too_large" | "unsupported_media_type" | "http_error" | "too_many_requests" | "too_many_streams" | "too_many_held" | "internal_error" | "database_unavailable" | "shutting_down" | "worker_late" | "pdf_busy" | "mail_late" | "already_set_up" | "not_set_up" | "setup_code_unavailable" | "too_many_attempts" | "invalid_setup_code" | "staff_not_found" | "invite_not_found" | "invite_invalid" | "cannot_change_self" | "last_admin" | "owner_protected" | "not_owner" | "owner_must_be_admin" | "not_allowed" | "already_staff" | "email_taken" | "wrong_account" | "role_not_found" | "role_fixed" | "role_own" | "role_in_use" | "permission_not_yours" | "venue_not_found" | "venue_name_taken" | "venue_in_use" | "seating_plan_not_found" | "revision_conflict" | "seating_plan_in_use" | "import_failed" | "discount_not_found" | "discount_code_taken" | "discount_target_not_found" | "discount_code_rejected" | "season_not_found" | "season_overlap" | "season_dates" | "season_in_use" | "event_not_found" | "performance_not_found" | "ticket_type_not_found" | "slug_taken" | "event_not_draft" | "season_invalid" | "venue_invalid" | "seating_plan_invalid" | "seating_plan_other_venue" | "seating_plan_frozen" | "performance_places_sold" | "capacity_below_taken" | "event_has_orders" | "seating_plan_not_ready" | "seating_not_frozen" | "seats_taken" | "performance_exists" | "performance_times" | "capacity_with_plan" | "ticket_type_dates_invalid" | "ticket_type_date_sold" | "pass_dates_invalid" | "pass_sold" | "performance_in_pass" | "capacity_required" | "description_invalid" | "image_invalid" | "status_transition_invalid" | "publish_blocked" | "ticket_types_mismatch" | "price_required" | "price_not_allowed" | "price_too_high" | "early_price_invalid" | "persons_invalid" | "ticket_type_persons_sold" | "ticket_limit_types_invalid" | "extra_not_found" | "extra_has_orders" | "min_above_max" | "zone_price_invalid" | "subscription_not_found" | "subscription_dates_invalid" | "subscription_period" | "subscription_has_orders" | "subscription_not_ready" | "subscription_not_on_sale" | "performance_in_subscription" | "renewal_invalid" | "renewal_not_found" | "renewal_closed" | "no_seats_chosen" | "seat_not_found" | "seat_taken" | "single_seat" | "places_not_for_sale" | "places_not_available" | "seat_not_for_sale" | "performance_not_on_sale" | "cart_full" | "cart_other_event" | "cart_not_found" | "cart_empty" | "order_not_found" | "order_not_payable" | "payments_unavailable" | "payment_provider_error" | "webhook_invalid" | "order_not_cancellable" | "attendee_names_required" | "ticket_not_renameable" | "ticket_not_cancellable" | "family_ticket_whole" | "payment_not_found" | "refund_too_high" | "refund_not_found" | "refund_not_stuck" | "order_not_confirmed" | "mail_unavailable" | "mail_not_found" | "name_card_missing" | "payment_provider_not_found" | "payment_provider_incomplete" | "payment_provider_in_use" | "payment_being_checked" | "price_changed" | "ticket_type_not_available" | "family_ticket_incomplete" | "extra_not_available" | "ticket_type_limit";
+            code: "invalid_request" | "invalid_crop" | "unsupported_file_type" | "not_signed_in" | "forbidden" | "not_staff" | "missing_permission" | "origin_not_allowed" | "not_found" | "method_not_allowed" | "payload_too_large" | "unsupported_media_type" | "http_error" | "too_many_requests" | "too_many_streams" | "too_many_held" | "internal_error" | "database_unavailable" | "shutting_down" | "worker_late" | "pdf_busy" | "mail_late" | "already_set_up" | "not_set_up" | "setup_code_unavailable" | "too_many_attempts" | "invalid_setup_code" | "staff_not_found" | "invite_not_found" | "invite_invalid" | "cannot_change_self" | "last_admin" | "owner_protected" | "not_owner" | "owner_must_be_admin" | "not_allowed" | "already_staff" | "email_taken" | "wrong_account" | "role_not_found" | "role_fixed" | "role_own" | "role_in_use" | "permission_not_yours" | "venue_not_found" | "venue_name_taken" | "venue_in_use" | "seating_plan_not_found" | "revision_conflict" | "seating_plan_in_use" | "import_failed" | "discount_not_found" | "discount_code_taken" | "discount_target_not_found" | "discount_code_rejected" | "season_not_found" | "season_overlap" | "season_dates" | "season_in_use" | "event_not_found" | "performance_not_found" | "ticket_type_not_found" | "slug_taken" | "event_not_draft" | "season_invalid" | "venue_invalid" | "seating_plan_invalid" | "seating_plan_other_venue" | "seating_plan_frozen" | "performance_places_sold" | "capacity_below_taken" | "event_has_orders" | "seating_plan_not_ready" | "seating_not_frozen" | "seats_taken" | "performance_exists" | "performance_times" | "capacity_with_plan" | "ticket_type_dates_invalid" | "ticket_type_date_sold" | "pass_dates_invalid" | "pass_sold" | "performance_in_pass" | "capacity_required" | "description_invalid" | "image_invalid" | "status_transition_invalid" | "publish_blocked" | "ticket_types_mismatch" | "price_required" | "price_not_allowed" | "price_too_high" | "early_price_invalid" | "persons_invalid" | "visits_invalid" | "flex_dates_invalid" | "flex_choice_invalid" | "time_slots_invalid" | "waiting_list_closed" | "waiting_list_not_found" | "waiting_list_no_offer" | "ticket_type_persons_sold" | "ticket_limit_types_invalid" | "extra_not_found" | "extra_has_orders" | "min_above_max" | "zone_price_invalid" | "subscription_not_found" | "subscription_dates_invalid" | "subscription_period" | "subscription_has_orders" | "subscription_not_ready" | "subscription_not_on_sale" | "performance_in_subscription" | "renewal_invalid" | "renewal_not_found" | "renewal_closed" | "no_seats_chosen" | "seat_not_found" | "seat_taken" | "single_seat" | "places_not_for_sale" | "places_not_available" | "seat_not_for_sale" | "performance_not_on_sale" | "cart_full" | "cart_other_event" | "cart_not_found" | "cart_empty" | "order_not_found" | "order_not_payable" | "payments_unavailable" | "payment_provider_error" | "webhook_invalid" | "order_not_cancellable" | "attendee_names_required" | "ticket_not_renameable" | "ticket_not_cancellable" | "family_ticket_whole" | "payment_not_found" | "refund_too_high" | "refund_not_found" | "refund_not_stuck" | "order_not_confirmed" | "mail_unavailable" | "mail_not_found" | "name_card_missing" | "payment_provider_not_found" | "payment_provider_incomplete" | "payment_provider_in_use" | "payment_being_checked" | "price_changed" | "ticket_type_not_available" | "family_ticket_incomplete" | "extra_not_available" | "ticket_type_limit";
             /** @example email: Invalid email address */
             detail?: string;
             /** @description Per-field validation errors (only for invalid_request). */
@@ -9969,7 +10558,7 @@ export interface components {
             /** @description Name at the time. */
             actorName: string | null;
             /** @enum {string} */
-            action: "organization.setup" | "settings.update" | "staff.role_change" | "staff.access_remove" | "staff.owner_transfer" | "staff.invite_create" | "staff.invite_resend" | "staff.invite_revoke" | "staff.invite_accept" | "role.create" | "role.update" | "role.delete" | "account.profile_update" | "account.password_change" | "account.password_reset" | "account.2fa_enable" | "account.2fa_disable" | "account.2fa_backup_codes" | "venue.create" | "venue.update" | "venue.archive" | "venue.restore" | "venue.delete" | "venue.seating_plan_create" | "venue.seating_plan_rename" | "venue.seating_plan_delete" | "venue.seating_plan_freeze" | "season.create" | "season.update" | "season.delete" | "event.create" | "event.update" | "event.delete" | "event.duplicate" | "event.performance_create" | "event.performance_update" | "event.performance_seating_renew" | "event.seats_block" | "event.seats_unblock" | "event.performance_delete" | "event.ticket_type_create" | "event.ticket_type_update" | "event.ticket_type_delete" | "event.ticket_type_reorder" | "event.ticket_limits_update" | "event.extra_create" | "event.extra_update" | "event.extra_delete" | "event.status_change" | "event.name_card_update" | "subscription.create" | "subscription.update" | "subscription.delete" | "subscription.renewal_start" | "subscription.renewal_remind" | "discount.create" | "discount.update" | "discount.delete" | "payment_provider.update" | "order.cancel" | "order.note_update" | "order.ticket_rename" | "order.attention_resolve" | "order.mail_resend" | "order.refund" | "order.refund_settle" | "order.tickets_cancel" | "order.create";
+            action: "organization.setup" | "settings.update" | "staff.role_change" | "staff.access_remove" | "staff.owner_transfer" | "staff.invite_create" | "staff.invite_resend" | "staff.invite_revoke" | "staff.invite_accept" | "role.create" | "role.update" | "role.delete" | "account.profile_update" | "account.password_change" | "account.password_reset" | "account.2fa_enable" | "account.2fa_disable" | "account.2fa_backup_codes" | "venue.create" | "venue.update" | "venue.archive" | "venue.restore" | "venue.delete" | "venue.seating_plan_create" | "venue.seating_plan_rename" | "venue.seating_plan_delete" | "venue.seating_plan_freeze" | "season.create" | "season.update" | "season.delete" | "event.create" | "event.update" | "event.delete" | "event.duplicate" | "event.performance_create" | "event.performance_update" | "event.performance_seating_renew" | "event.seats_block" | "event.seats_unblock" | "event.performance_delete" | "event.ticket_type_create" | "event.ticket_type_update" | "event.ticket_type_delete" | "event.ticket_type_reorder" | "event.ticket_limits_update" | "event.time_slots_create" | "waiting_list.remove" | "event.extra_create" | "event.extra_update" | "event.extra_delete" | "event.status_change" | "event.name_card_update" | "subscription.create" | "subscription.update" | "subscription.delete" | "subscription.renewal_start" | "subscription.renewal_remind" | "discount.create" | "discount.update" | "discount.delete" | "payment_provider.update" | "order.cancel" | "order.note_update" | "order.ticket_rename" | "order.attention_resolve" | "order.mail_resend" | "order.refund" | "order.refund_settle" | "order.tickets_cancel" | "order.create";
             /** @example user */
             entityType: string;
             entityId: string | null;
@@ -10149,8 +10738,17 @@ export interface components {
                 checkedInAt: string | null;
                 /** @description What the ticket cost: its share of its order line. */
                 priceCents: number;
-                /** @description The tickets of one family ticket share it: they are only cancelled together. */
+                /** @description The tickets of one family ticket, or of one flex pass (one per date), share it: they are only cancelled together. */
                 familyId: string | null;
+                /**
+                 * Format: date-time
+                 * @description The date it is for.
+                 */
+                startsAt: string;
+                visits: {
+                    total: number;
+                    used: number;
+                } | null;
             }[];
             payments: {
                 /** Format: uuid */
@@ -10997,6 +11595,10 @@ export interface components {
             visibility: "public" | "unlisted" | "private";
             /** @description Buyers cannot leave a single seat free when a better choice exists. */
             preventSingleSeats: boolean;
+            /** @description Buyers can put themselves on a waiting list for a sold-out date. */
+            waitingList: boolean;
+            /** @description How long someone on that list has to take places that came free. */
+            offerHours: number;
             /** Format: uuid */
             seasonId: string | null;
             /** Format: uuid */
@@ -11056,6 +11658,8 @@ export interface components {
             };
             /** @enum {string} */
             status: "scheduled" | "cancelled";
+            /** @description A time slot: sold until it ends, shown to buyers under its day, and scanned together with the others of its day. */
+            timeSlot: boolean;
         };
         TicketType: {
             /** Format: uuid */
@@ -11127,10 +11731,14 @@ export interface components {
                 entryUntil: string | null;
             }[] | null;
             /**
-             * @description Set = a pass: one ticket for all its `dates` (at least two, without numbered seats), which takes a place on each. How often it goes in: `once` for all dates together, once `per_day`, or once `per_date`. Null = a ticket for one date.
+             * @description Set = a pass: one ticket for all its `dates` (at least two, without numbered seats), which takes a place on each. How often it goes in: `once` for all dates together, once `per_day`, or once `per_date`. `visits` = a card for `visits` visits, one per date: it takes no places. Null = a ticket for one date.
              * @enum {string|null}
              */
-            passScan: "once" | "per_day" | "per_date" | null;
+            passScan: "once" | "per_day" | "per_date" | "visits" | null;
+            /** @description With `passScan: visits`: how many visits the card is for. */
+            visits: number | null;
+            /** @description Set = a flex pass: for one price the buyer chooses this many of its dates, and gets a ticket for each. */
+            flexDates: number | null;
             /**
              * @description A pass is sold online until this date of it starts.
              * @enum {string}
@@ -11211,6 +11819,8 @@ export interface components {
             /** @enum {string} */
             visibility?: "public" | "unlisted" | "private";
             preventSingleSeats?: boolean;
+            waitingList?: boolean;
+            offerHours?: number;
             /**
              * Format: uuid
              * @description Main image: an upload with purpose `image` (crop it to 16:9 while uploading). `null` removes it.
@@ -11257,6 +11867,39 @@ export interface components {
                 nl?: string;
                 en?: string;
             };
+        };
+        CreateTimeSlots: {
+            /**
+             * Format: date
+             * @example 2027-07-01
+             */
+            day: string;
+            /**
+             * Format: date
+             * @example 2027-07-04
+             */
+            lastDay: string;
+            /**
+             * @description On the organization's clocks.
+             * @example 10:00
+             */
+            from: string;
+            /**
+             * @description When the last slot ends; `00:00` = midnight.
+             * @example 17:00
+             */
+            until: string;
+            minutes: number;
+            /**
+             * @description `null` = unlimited places. Omit to take the venue's default capacity (unlimited when it has none; no free places with a seating plan).
+             * @default null
+             */
+            capacity?: number | null;
+            /**
+             * Format: uuid
+             * @default null
+             */
+            venueId?: string | null;
         };
         PerformancePatch: {
             /**
@@ -11436,12 +12079,16 @@ export interface components {
              * @default null
              * @enum {string|null}
              */
-            passScan?: "once" | "per_day" | "per_date" | null;
+            passScan?: "once" | "per_day" | "per_date" | "visits" | null;
             /**
              * @default first_date
              * @enum {string}
              */
             passSaleUntil?: "first_date" | "last_date";
+            /** @default null */
+            visits?: number | null;
+            /** @default null */
+            flexDates?: number | null;
             /** @default false */
             reentry?: boolean;
             /** @default 1 */
@@ -11522,9 +12169,11 @@ export interface components {
                 entryUntil: string | null;
             }[] | null;
             /** @enum {string|null} */
-            passScan?: "once" | "per_day" | "per_date" | null;
+            passScan?: "once" | "per_day" | "per_date" | "visits" | null;
             /** @enum {string} */
             passSaleUntil?: "first_date" | "last_date";
+            visits?: number | null;
+            flexDates?: number | null;
             reentry?: boolean;
             persons?: number;
             earlyPriceCents?: number | null;
@@ -11704,6 +12353,8 @@ export interface components {
             seats: components["schemas"]["CartSeat"][];
             /** @description Places without a seat (free seating), one entry per ticket type and performance. */
             places: components["schemas"]["CartPlace"][];
+            /** @description Flex passes, each with a place on the dates chosen for it. */
+            flexPasses: components["schemas"]["CartFlexPass"][];
             /** @description Set: the basket holds seats on all dates of this subscription, and nothing else. */
             subscription: components["schemas"]["CartSubscription"] | null;
         };
@@ -11762,6 +12413,29 @@ export interface components {
             persons: number;
             unitPriceCents: number;
         };
+        CartFlexPass: {
+            /**
+             * Format: uuid
+             * @description To take it out of the basket, and for its name in `flexNames` at the checkout.
+             */
+            id: string;
+            eventSlug: string;
+            /** Format: uuid */
+            ticketTypeId: string;
+            /**
+             * @example {
+             *       "nl": "De Planken",
+             *       "en": "De Planken"
+             *     }
+             */
+            ticketTypeName: {
+                nl?: string;
+                en?: string;
+            };
+            /** @description The start of each chosen date. */
+            dates: string[];
+            unitPriceCents: number;
+        };
         CartSubscription: {
             slug: string;
             /**
@@ -11809,6 +12483,13 @@ export interface components {
             ticketTypeId: string;
             /** @description How many tickets of this type the basket should hold; 0 removes them. A family ticket is one, and holds a place for each of its people. */
             quantity: number;
+        };
+        CartFlexPassChoice: {
+            /** @example peter-pan */
+            eventSlug: string;
+            /** Format: uuid */
+            ticketTypeId: string;
+            performanceSlugs: string[];
         };
         CartSubscriptionSeats: {
             /** @example seizoen-2027-2028 */
@@ -11932,6 +12613,16 @@ export interface components {
                 ticketTypeId: string;
                 names: string[];
             }[];
+            /**
+             * @description For flex passes that need a name: one name per pass (`flexPasses[].id` of the basket).
+             * @default []
+             */
+            flexNames?: {
+                /** Format: uuid */
+                id: string;
+                /** @example An Peeters */
+                name: string;
+            }[];
             /** @description The total the buyer saw. When today's prices add up to another total, the order is not placed: `price_changed`. */
             expectedTotalCents?: number;
         };
@@ -11944,6 +12635,27 @@ export interface components {
             email: string;
             /** @example 0470 12 34 56 */
             phone?: string | null;
+        };
+        JoinWaitingList: {
+            eventSlug: string;
+            performanceSlug: string;
+            firstName: string;
+            lastName: string;
+            email: string;
+            /**
+             * @example nl
+             * @enum {string}
+             */
+            locale: "nl" | "en";
+            quantity?: number;
+            tickets?: {
+                /** Format: uuid */
+                ticketTypeId: string;
+                quantity: number;
+            }[];
+        };
+        WaitingListToken: {
+            token: string;
         };
         Payment: {
             /** @enum {string} */
@@ -12023,6 +12735,8 @@ export interface components {
             /** Format: date-time */
             startsAt: string;
             venueName: string | null;
+            /** @description How many time slots this day has: they are scanned together, under the first one. Null for an ordinary performance. */
+            slots: number | null;
             counts: {
                 /** @description Valid tickets of the performance. */
                 valid: number;
@@ -12063,7 +12777,12 @@ export interface components {
                  * @description A pass, and how often it goes in; null for a ticket for one performance.
                  * @enum {string|null}
                  */
-                passScan: "once" | "per_day" | "per_date" | null;
+                passScan: "once" | "per_day" | "per_date" | "visits" | null;
+                /** @description A card for a number of visits: how many are left after this scan. */
+                visits: {
+                    total: number;
+                    left: number;
+                } | null;
             };
             counts: {
                 /** @description Valid tickets of the performance. */
@@ -12100,7 +12819,12 @@ export interface components {
                  * @description A pass, and how often it goes in; null for a ticket for one performance.
                  * @enum {string|null}
                  */
-                passScan: "once" | "per_day" | "per_date" | null;
+                passScan: "once" | "per_day" | "per_date" | "visits" | null;
+                /** @description A card for a number of visits: how many are left after this scan. */
+                visits: {
+                    total: number;
+                    left: number;
+                } | null;
             };
             counts: {
                 /** @description Valid tickets of the performance. */
@@ -12141,7 +12865,12 @@ export interface components {
                  * @description A pass, and how often it goes in; null for a ticket for one performance.
                  * @enum {string|null}
                  */
-                passScan: "once" | "per_day" | "per_date" | null;
+                passScan: "once" | "per_day" | "per_date" | "visits" | null;
+                /** @description A card for a number of visits: how many are left after this scan. */
+                visits: {
+                    total: number;
+                    left: number;
+                } | null;
             };
             counts: {
                 /** @description Valid tickets of the performance. */
@@ -12181,7 +12910,12 @@ export interface components {
                  * @description A pass, and how often it goes in; null for a ticket for one performance.
                  * @enum {string|null}
                  */
-                passScan: "once" | "per_day" | "per_date" | null;
+                passScan: "once" | "per_day" | "per_date" | "visits" | null;
+                /** @description A card for a number of visits: how many are left after this scan. */
+                visits: {
+                    total: number;
+                    left: number;
+                } | null;
             };
             counts: {
                 /** @description Valid tickets of the performance. */
@@ -12233,7 +12967,12 @@ export interface components {
                  * @description A pass, and how often it goes in; null for a ticket for one performance.
                  * @enum {string|null}
                  */
-                passScan: "once" | "per_day" | "per_date" | null;
+                passScan: "once" | "per_day" | "per_date" | "visits" | null;
+                /** @description A card for a number of visits: how many are left after this scan. */
+                visits: {
+                    total: number;
+                    left: number;
+                } | null;
             };
             counts: {
                 /** @description Valid tickets of the performance. */
@@ -12275,7 +13014,12 @@ export interface components {
                  * @description A pass, and how often it goes in; null for a ticket for one performance.
                  * @enum {string|null}
                  */
-                passScan: "once" | "per_day" | "per_date" | null;
+                passScan: "once" | "per_day" | "per_date" | "visits" | null;
+                /** @description A card for a number of visits: how many are left after this scan. */
+                visits: {
+                    total: number;
+                    left: number;
+                } | null;
             };
             counts: {
                 /** @description Valid tickets of the performance. */
@@ -12285,6 +13029,46 @@ export interface components {
             };
             /** @enum {string} */
             ticketStatus: "valid" | "cancelled";
+        } | {
+            /** @enum {string} */
+            result: "no_visits_left";
+            ticket: {
+                /** Format: uuid */
+                ticketId: string;
+                orderNumber: string;
+                attendeeName: string;
+                /**
+                 * @example {
+                 *       "nl": "De Planken",
+                 *       "en": "De Planken"
+                 *     }
+                 */
+                ticketTypeName: {
+                    nl?: string;
+                    en?: string;
+                };
+                seat: {
+                    groupKind: string;
+                    groupLabel: string;
+                    label: string;
+                } | null;
+                /**
+                 * @description A pass, and how often it goes in; null for a ticket for one performance.
+                 * @enum {string|null}
+                 */
+                passScan: "once" | "per_day" | "per_date" | "visits" | null;
+                /** @description A card for a number of visits: how many are left after this scan. */
+                visits: {
+                    total: number;
+                    left: number;
+                } | null;
+            };
+            counts: {
+                /** @description Valid tickets of the performance. */
+                valid: number;
+                /** @description How many of them are in already. */
+                checkedIn: number;
+            };
         } | {
             /** @enum {string} */
             result: "extra_ok";

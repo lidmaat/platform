@@ -93,6 +93,7 @@ export function ScanMode({
   onExit: () => void;
 }) {
   const t = useTranslations("scanMode");
+  const tScan = useTranslations("scan");
   const locale = useLocale();
   const dates = useScanDates();
   const problemText = useProblemText();
@@ -111,6 +112,8 @@ export function ScanMode({
   }, [exitHint]);
   const overlay = useOverlayFocus();
 
+  // A day with time slots has no one time to name.
+  const startsAt = performance?.slots ? null : (performance?.startsAt ?? null);
   /** Whose ticket and which seat, or which extra and whose; null for a code that is neither. */
   const whoOf = (outcome: ApiScanResult) => {
     if ("extra" in outcome) return `${resolveText(outcome.extra.name, locale, locale)} · ${outcome.extra.buyerName}`;
@@ -139,7 +142,7 @@ export function ScanMode({
         {
           sequence: scanResult.sequence,
           color: resultToColor(outcome.result),
-          text: who ? `${who} – ${verdictOf(outcome, performance?.startsAt ?? null).title}` : t("historyInvalid"),
+          text: who ? `${who} – ${verdictOf(outcome, startsAt).title}` : t("historyInvalid"),
           time: time ? dates.time(time) : null,
         },
         ...history,
@@ -148,7 +151,7 @@ export function ScanMode({
   }
 
   const who = scanResult && whoOf(scanResult.outcome);
-  const verdict = scanResult ? verdictOf(scanResult.outcome, performance?.startsAt ?? null) : null;
+  const verdict = scanResult ? verdictOf(scanResult.outcome, startsAt) : null;
   const whatNow = scanResult ? whatNowOf(scanResult.outcome) : null;
   const ticket = scanResult && hasTicket(scanResult.outcome) ? scanResult.outcome.ticket : null;
   const counts = group.counts ?? session.counts;
@@ -174,7 +177,8 @@ export function ScanMode({
         <div className="min-w-0 flex-1">
           <p className="truncate font-semibold">{performance ? resolveText(performance.eventTitle, locale, locale) : ""}</p>
           <p className="truncate text-sm text-white">
-            {performance ? `${dates.day(performance.startsAt)} · ${dates.time(performance.startsAt)}` : ""}
+            {performance &&
+              `${dates.day(performance.startsAt)} · ${performance.slots ? tScan("slots", { count: performance.slots }) : dates.time(performance.startsAt)}`}
           </p>
         </div>
         {counts && (
