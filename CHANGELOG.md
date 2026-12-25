@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.4](https://github.com/lidmaat/platform/compare/v0.1.3...v0.1.4) (2026-12-25)
+
+
+### Bug Fixes
+
+* safer backups and a dashboard that fits a phone ([ae62bc6](https://github.com/lidmaat/platform/commit/ae62bc643d7ff23a9f5ee7c6e489943c563ea19f))
+* safer backups and a dashboard that fits a phone ([529a8e5](https://github.com/lidmaat/platform/commit/529a8e54f9ef1f7e27f022b5afad8323b057f074))
+
 ## [0.1.3](https://github.com/lidmaat/platform/compare/v0.1.2...v0.1.3) (2026-12-24)
 
 
