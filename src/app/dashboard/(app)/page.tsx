@@ -107,27 +107,26 @@ async function TicketsOverview({ data, showMoney }: { data: TicketsDashboard; sh
           <ul className="divide-y rounded-xl border bg-card">
             {data.upcoming.map((d) => (
               <li key={`${d.eventSlug}/${d.date}`}>
-                <Link
-                  href={ROUTES.eventDate(d.eventSlug, d.date)}
-                  className="flex flex-wrap items-center gap-x-6 gap-y-1 p-4 hover:bg-muted/50"
-                >
-                  <span className="min-w-56 flex-1">
-                    <span className="font-medium">{resolveText(d.eventTitle, locale, fallback)}</span>
-                    <span className="block text-sm text-muted-foreground">
-                      {format.dateTime(d.startsAt, {
-                        weekday: "short",
-                        day: "numeric",
-                        month: "long",
-                        hour: "2-digit",
-                        minute: "2-digit",
-                        timeZone,
-                      })}
+                <Link href={ROUTES.eventDate(d.eventSlug, d.date)} className="flex items-center gap-4 p-4 hover:bg-muted/50">
+                  <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-6 gap-y-1">
+                    <span className="min-w-48 flex-1">
+                      <span className="font-medium">{resolveText(d.eventTitle, locale, fallback)}</span>
+                      <span className="block text-sm text-muted-foreground">
+                        {format.dateTime(d.startsAt, {
+                          weekday: "short",
+                          day: "numeric",
+                          month: "long",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                          timeZone,
+                        })}
+                      </span>
+                    </span>
+                    <span className="text-sm text-muted-foreground tabular-nums">
+                      {t("dateCounts", { tickets: d.tickets, free: d.free })}
                     </span>
                   </span>
-                  <span className="text-sm text-muted-foreground tabular-nums">
-                    {t("dateCounts", { tickets: d.tickets, free: d.free })}
-                  </span>
-                  <ChevronRightIcon className="size-4 text-muted-foreground" aria-hidden />
+                  <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                 </Link>
               </li>
             ))}

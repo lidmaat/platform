@@ -48,7 +48,7 @@
       "ended": "Voorbij",
       "not_started": "Verkoop nog niet gestart"
     },
-    "backToEvent": "← Terug naar het evenement",
+    "backToEvent": "Terug naar het evenement",
     "seatingPlan": "Zaalplan",
     "seatingPlanOf": "Zaalplan van {title}",
     "prices": "Prijzen",
@@ -949,7 +949,23 @@
       "seatCount": "Aantal plaatsen",
       "permissions": "Rechten",
       "design": "Naamkaartje",
-      "background": "Achtergrond"
+      "background": "Achtergrond",
+      "startsAt": "Begin",
+      "channel": "Verkoopkanaal",
+      "payment": "Betaling",
+      "totalCents": "Totaal",
+      "zonePrices": "Prijs per zone",
+      "seatingPlanId": "Zaalplan",
+      "seatingPlanVersionId": "Versie van het zaalplan",
+      "version": "Versie",
+      "validTickets": "Geldige tickets",
+      "droppedBlocks": "Vervallen blokkeringen",
+      "seats": "Plaatsen",
+      "count": "Aantal",
+      "reason": "Reden",
+      "changedSecrets": "Gewijzigde sleutels",
+      "attention": "Vraagt aandacht",
+      "recipient": "Ontvanger"
     },
     "values": {
       "empty": "leeg",
@@ -973,7 +989,13 @@
         "cancelled": "geannuleerd",
         "empty": "leeg",
         "import": "import",
-        "set": "ingesteld"
+        "set": "ingesteld",
+        "cash": "cash",
+        "box_office": "kassa",
+        "online": "online",
+        "confirmed": "bevestigd",
+        "pending_payment": "wacht op betaling",
+        "expired": "vervallen"
       }
     }
   },
@@ -2100,6 +2122,7 @@
     "singlesTitle": "Er blijft een losse stoel over",
     "singlesBody": "Met deze keuze blijft er een stoel alleen over. Kies liever een stoel ernaast, of verkoop toch.",
     "sellAnyway": "Toch verkopen",
+    "sellNone": "Kies eerst tickets",
     "sellFree": "Gratis tickets maken",
     "sellCash": "{total} cash ontvangen",
     "sellApp": "Laten betalen: {total}",

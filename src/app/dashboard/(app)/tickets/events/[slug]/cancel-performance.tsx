@@ -116,7 +116,7 @@ function CancelBody({
             <p>{t("money", { amount: euros(impact!.paidCents) })}</p>
             {impact!.canRefundViaProvider && canRefund ? (
               <label className="flex items-start gap-2">
-                <input type="checkbox" checked={refund} onChange={(e) => setRefund(e.target.checked)} className="mt-0.5 size-4" />
+                <input type="checkbox" checked={refund} onChange={(e) => setRefund(e.target.checked)} className="mt-0.5" />
                 <span>
                   {t("refundNow")}
                   <span className="block text-muted-foreground">{t("refundNowHint")}</span>

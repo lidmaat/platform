@@ -296,14 +296,7 @@ export function CheckoutForm({
 
         <div className="space-y-2 text-sm">
           <label className="flex items-start gap-2">
-            <input
-              type="checkbox"
-              id="terms"
-              name="terms"
-              required
-              className="mt-0.5 size-4"
-              {...invalidProps("terms", errorFor("terms"))}
-            />
+            <input type="checkbox" id="terms" name="terms" required className="mt-0.5" {...invalidProps("terms", errorFor("terms"))} />
             <span>{links.termsUrl ? t.rich("termsLinked", { link: (chunks) => outside(links.termsUrl!, chunks) }) : t("terms")}</span>
           </label>
           <FieldError id={errorId("terms")}>{errorFor("terms")}</FieldError>

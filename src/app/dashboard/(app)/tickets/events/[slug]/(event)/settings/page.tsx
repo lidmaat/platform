@@ -37,7 +37,7 @@ export default async function EventSettingsPage({ params }: PageProps<"/dashboar
 
   return (
     <div className="space-y-10">
-      <div className="flex flex-wrap items-start justify-end gap-2">
+      <div className="flex flex-wrap items-start gap-2 sm:justify-end">
         <StatusActions
           eventId={found.id}
           status={found.status}

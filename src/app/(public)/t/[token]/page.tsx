@@ -106,9 +106,7 @@ export default async function OrderPage({ params }: PageProps<"/t/[token]">) {
                   {name(l.eventTitle)}
                   <span className="block text-muted-foreground">{when(l.startsAt)}</span>
                   <span className="block text-muted-foreground">
-                    {l.seat ? seatName(l.seat) : `${l.quantity} ×`}
-                    {" · "}
-                    {name(l.ticketTypeName)}
+                    {l.seat ? `${seatName(l.seat)} ·` : `${l.quantity} ×`} {name(l.ticketTypeName)}
                   </span>
                 </span>
                 <span>{euros(l.totalCents)}</span>

@@ -54,35 +54,34 @@ export default async function EventOverviewPage({ params }: PageProps<"/dashboar
           const s = sales.performances.get(p.id) ?? { tickets: 0, checkedIn: 0, free: 0 };
           return (
             <li key={p.id}>
-              <Link
-                href={ROUTES.eventDate(found.slug, p.slug)}
-                className="flex flex-wrap items-center gap-x-6 gap-y-1 p-4 hover:bg-muted/50"
-              >
-                <span className="min-w-56 flex-1">
-                  <span className="font-medium">
-                    {format.dateTime(p.startsAt, {
-                      weekday: "short",
-                      day: "numeric",
-                      month: "long",
-                      hour: "2-digit",
-                      minute: "2-digit",
-                      timeZone,
-                    })}
+              <Link href={ROUTES.eventDate(found.slug, p.slug)} className="flex items-center gap-4 p-4 hover:bg-muted/50">
+                <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-6 gap-y-1">
+                  <span className="min-w-48 flex-1">
+                    <span className="font-medium">
+                      {format.dateTime(p.startsAt, {
+                        weekday: "short",
+                        day: "numeric",
+                        month: "long",
+                        hour: "2-digit",
+                        minute: "2-digit",
+                        timeZone,
+                      })}
+                    </span>
+                    <span className="block text-sm text-muted-foreground">
+                      {[p.venueId ? venueName.get(p.venueId) : null, resolveText(p.label, locale, fallback) || null]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
                   </span>
-                  <span className="block text-sm text-muted-foreground">
-                    {[p.venueId ? venueName.get(p.venueId) : null, resolveText(p.label, locale, fallback) || null]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </span>
+                  {p.status === "cancelled" ? (
+                    <Badge variant="outline">{t("overview.cancelled")}</Badge>
+                  ) : (
+                    <span className="text-sm text-muted-foreground tabular-nums">
+                      {t("overview.counts", { tickets: s.tickets, checkedIn: s.checkedIn, free: s.free })}
+                    </span>
+                  )}
                 </span>
-                {p.status === "cancelled" ? (
-                  <Badge variant="outline">{t("overview.cancelled")}</Badge>
-                ) : (
-                  <span className="text-sm text-muted-foreground tabular-nums">
-                    {t("overview.counts", { tickets: s.tickets, checkedIn: s.checkedIn, free: s.free })}
-                  </span>
-                )}
-                <ChevronRightIcon className="size-4 text-muted-foreground" aria-hidden />
+                <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
               </Link>
             </li>
           );

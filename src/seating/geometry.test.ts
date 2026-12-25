@@ -32,6 +32,16 @@ describe("viewport and navigation", () => {
       expect(clampView({ x: -50, y: 0, width: 2000, height: 1000 }, size)).toMatchObject({ x: -500, y: -250 });
     });
 
+    it("works the same in a frame that does not start at the plan's corner", () => {
+      const frame = { x: 300, y: 100, width: 400, height: 200 };
+      expect(fullView(frame)).toEqual(frame);
+      expect(zoomAt(fullView(frame), 0.5, { x: 500, y: 200 }, frame)).toEqual(frame);
+      const zoomed = zoomAt(fullView(frame), 2, { x: 300, y: 100 }, frame);
+      expect(zoomed).toEqual({ x: 300, y: 100, width: 200, height: 100 });
+      expect(panBy(zoomed, 5000, 5000, frame)).toMatchObject({ x: 500, y: 200 });
+      expect(panBy(zoomed, -5000, -5000, frame)).toMatchObject({ x: 300, y: 100 });
+    });
+
     it("moves just enough to show a focused seat", () => {
       const view = { x: 0, y: 0, width: 250, height: 125 };
       expect(revealPoint(view, { x: 100, y: 50 }, 20, size)).toEqual(view);

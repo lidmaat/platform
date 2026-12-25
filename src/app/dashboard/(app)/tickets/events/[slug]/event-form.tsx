@@ -149,7 +149,7 @@ export function EventForm({
               name="preventSingleSeats"
               type="checkbox"
               defaultChecked={event.preventSingleSeats}
-              className="mt-1 size-4"
+              className="mt-0.5"
             />
             <div>
               <FieldLabel htmlFor="preventSingleSeats">{t("preventSingleSeats")}</FieldLabel>

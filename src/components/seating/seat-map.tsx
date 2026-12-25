@@ -5,8 +5,9 @@ import { type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject, 
 import { resolveText } from "@/core/text";
 import { type Locale } from "@/core/locale";
 import { type Layout, listSeats, type SeatInfo } from "@/seating/layout";
-import { type Direction, fullView, nearestSeat, panBy, revealPoint, type View, zoomAt, zoomLevel } from "@/seating/geometry";
+import { type Direction, type Frame, fullView, nearestSeat, panBy, revealPoint, type View, zoomAt, zoomLevel } from "@/seating/geometry";
 import { type SeatStatus } from "@/core/events";
+import { contentFrame } from "@/seating/items";
 import { PlanBase, RowLetters, SEAT_RADIUS, SeatGlyph, seatFill, seatLook } from "./plan-drawing";
 import { ZoomControls, SeatTooltip, Legend } from "./seat-map-parts";
 
@@ -21,19 +22,20 @@ import { ZoomControls, SeatTooltip, Legend } from "./seat-map-parts";
  * point on screen, and zooming with the scroll wheel. In the viewer only Ctrl/⌘ + scroll zooms
  * ("modifier", a plain scroll keeps scrolling the page); in the editor every scroll does ("always").
  */
-export function usePlanView(layout: Layout, svg: RefObject<SVGSVGElement | null>, wheel: "modifier" | "always") {
-  const [view, setView] = useState<View>(() => fullView(layout));
+export function usePlanView(frame: Frame, svg: RefObject<SVGSVGElement | null>, wheel: "modifier" | "always") {
+  const [view, setView] = useState<View>(() => fullView(frame));
 
   /** Plan units of a point on screen. */
   function toPlan(clientX: number, clientY: number) {
     return clientToPlan(svg.current, clientX, clientY) ?? { x: view.x + view.width / 2, y: view.y + view.height / 2 };
   }
 
+  const { x, y, width, height } = frame;
   // Not passive, to stop the browser from zooming the whole page (or scrolling it).
   useEffect(() => {
     const el = svg.current;
     if (!el) return;
-    const size = { width: layout.width, height: layout.height };
+    const size = { x, y, width, height };
     const onWheel = (e: WheelEvent) => {
       const modifier = e.ctrlKey || e.metaKey;
       if (wheel === "modifier" && !modifier) return;
@@ -43,7 +45,7 @@ export function usePlanView(layout: Layout, svg: RefObject<SVGSVGElement | null>
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
-  }, [svg, wheel, layout.width, layout.height]);
+  }, [svg, wheel, x, y, width, height]);
 
   return { view, setView, toPlan };
 }
@@ -116,7 +118,8 @@ export function SeatMap({
   const seats = useMemo(() => listSeats(layout), [layout]);
   const zones = useMemo(() => new Map(layout.zones.map((z) => [z.key, z])), [layout]);
   const look = useMemo(() => seatLook(layout), [layout]);
-  const { view, setView, toPlan } = usePlanView(layout, svg, "modifier");
+  const size = useMemo(() => contentFrame(layout), [layout]);
+  const { view, setView, toPlan } = usePlanView(size, svg, "modifier");
   const [focusedKey, setFocusedKey] = useState<string | null>(() => topLeft(seats));
   const [hasFocus, setHasFocus] = useState(false);
   // The seat under the pointer (not on touch: there a tap is a click), for the price label above it.
@@ -128,14 +131,13 @@ export function SeatMap({
   // While dragging, the view only goes to the svg (not through state): a pan would otherwise
   // render the whole plan on every pointer move. It is put into state when the drag ends.
   const panning = useRef<View | null>(null);
-  const size = { width: layout.width, height: layout.height };
   const text = (value: Parameters<typeof resolveText>[0]) => resolveText(value, locale, fallback);
 
-  // A new plan (e.g. after an import) starts again from the whole plan.
+  // A new plan (e.g. after an import) starts again zoomed out.
   const [shown, setShown] = useState(layout);
   if (shown !== layout) {
     setShown(layout);
-    setView(fullView(layout));
+    setView(fullView(size));
     setFocusedKey(topLeft(listSeats(layout)));
   }
 
@@ -268,7 +270,7 @@ export function SeatMap({
       {/* Above the canvas, not over it: on a plan whose stage sits at the top edge, controls on top of the canvas hid it. */}
       <div className="mb-2 flex flex-wrap items-center justify-end gap-1">
         {actions}
-        <ZoomControls zoomed={zoomed} onZoom={zoom} onReset={() => setView(fullView(layout))} />
+        <ZoomControls zoomed={zoomed} onZoom={zoom} onReset={() => setView(fullView(size))} />
       </div>
       <div className="relative overflow-hidden rounded-md border bg-card">
         <svg
@@ -279,7 +281,7 @@ export function SeatMap({
           aria-label={title}
           aria-describedby={helpId}
           className="block max-h-[70vh] w-full cursor-grab touch-pan-y select-none active:cursor-grabbing"
-          style={{ aspectRatio: `${layout.width} / ${layout.height}` }}
+          style={{ aspectRatio: `${size.width} / ${size.height}` }}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}

@@ -58,6 +58,8 @@ export default async function DashboardLayout({ children }: LayoutProps<"/dashbo
       <SidebarInset>
         <header className="sticky top-0 z-10 flex h-12 shrink-0 items-center gap-2 border-b bg-background/95 px-4 backdrop-blur">
           <SidebarTrigger className="-ml-1" aria-label={t("toggle")} title={t("toggle")} />
+          {/* The sidebar, which has the name, is closed on a phone. */}
+          <span className="truncate text-sm font-semibold md:hidden">{displayName(org, locale)}</span>
         </header>
         {/* A page with data-wide (the seating plan editor) gets the full width. */}
         <div

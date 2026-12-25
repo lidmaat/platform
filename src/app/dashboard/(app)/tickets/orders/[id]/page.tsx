@@ -1,7 +1,7 @@
+import { BackLink } from "@/components/common/back-link";
 import { PageHeader, Section } from "@/components/dashboard/page-parts";
 import type { Metadata } from "next";
 import { getFormatter, getLocale, getTranslations } from "next-intl/server";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { ExternalLinkIcon } from "lucide-react";
@@ -63,20 +63,20 @@ export default async function OrderPage({ params }: PageProps<"/dashboard/ticket
 
   return (
     <div className="space-y-8">
-      <Link href={ROUTES.orders} className="text-sm text-muted-foreground underline-offset-4 hover:underline">
-        {t("back")}
-      </Link>
-      <PageHeader title={t("title", { number: order.number })} description={`${order.buyer.firstName} ${order.buyer.lastName}`.trim()}>
-        <div className="flex flex-wrap items-center gap-3">
-          <StatusBadge status={order.status} />
-          {order.buyerPage && (
-            <a href={order.buyerPage} target="_blank" rel="noopener" className={buttonVariants({ variant: "outline", size: "sm" })}>
-              <ExternalLinkIcon />
-              {t("buyerPage")}
-            </a>
-          )}
-        </div>
-      </PageHeader>
+      <div className="space-y-2">
+        <BackLink href={ROUTES.orders}>{t("back")}</BackLink>
+        <PageHeader title={t("title", { number: order.number })} description={`${order.buyer.firstName} ${order.buyer.lastName}`.trim()}>
+          <div className="flex flex-wrap items-center gap-3">
+            <StatusBadge status={order.status} />
+            {order.buyerPage && (
+              <a href={order.buyerPage} target="_blank" rel="noopener" className={buttonVariants({ variant: "outline", size: "sm" })}>
+                <ExternalLinkIcon />
+                {t("buyerPage")}
+              </a>
+            )}
+          </div>
+        </PageHeader>
+      </div>
 
       {attention && (
         <Alert variant="destructive">
@@ -100,7 +100,7 @@ export default async function OrderPage({ params }: PageProps<"/dashboard/ticket
       )}
 
       <Section title={t("buyer")}>
-        <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[max-content_1fr]">
+        <dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2 text-sm">
           <dt className="text-muted-foreground">{t("buyer")}</dt>
           <dd>
             {order.buyer.firstName} {order.buyer.lastName}
@@ -154,7 +154,7 @@ export default async function OrderPage({ params }: PageProps<"/dashboard/ticket
                   {name(l.eventTitle)}
                   <span className="block text-muted-foreground">{when(l.startsAt)}</span>
                   <span className="block text-muted-foreground">
-                    {l.seat ? seatName(l.seat) : `${l.quantity} ×`} · {name(l.ticketTypeName)}
+                    {l.seat ? `${seatName(l.seat)} ·` : `${l.quantity} ×`} {name(l.ticketTypeName)}
                   </span>
                 </span>
                 <span className="tabular-nums">{euros(l.totalCents)}</span>
