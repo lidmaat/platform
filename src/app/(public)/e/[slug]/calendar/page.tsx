@@ -1,3 +1,4 @@
+import { BackLink } from "@/components/common/back-link";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, permanentRedirect, redirect } from "next/navigation";
@@ -105,9 +106,7 @@ export default async function CalendarPage({ params, searchParams }: PageProps<"
   return (
     <div className="mx-auto max-w-3xl space-y-8">
       <header className="space-y-2">
-        <Link href={ROUTES.publicEvent(event.slug)} className="text-sm underline">
-          {t("backToEvent")}
-        </Link>
+        <BackLink href={ROUTES.publicEvent(event.slug)}>{t("backToEvent")}</BackLink>
         <h1 className="text-3xl font-bold text-brand-dark">{t("chooseDate")}</h1>
         <p className="text-muted-foreground">
           {title} · {t("chooseDateIntro")}

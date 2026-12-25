@@ -548,11 +548,13 @@ export function BoxOfficeSale({
           </Alert>
         ) : (
           <Button type="submit" className="w-full" disabled={pending || count === 0 || discount.pending} aria-busy={pending}>
-            {total === 0
-              ? t("sellFree")
-              : payment === "cash"
-                ? t("sellCash", { total: euros(total) })
-                : t("sellApp", { total: euros(total) })}
+            {count === 0
+              ? t("sellNone")
+              : total === 0
+                ? t("sellFree")
+                : payment === "cash"
+                  ? t("sellCash", { total: euros(total) })
+                  : t("sellApp", { total: euros(total) })}
           </Button>
         )}
       </aside>

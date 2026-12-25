@@ -471,12 +471,7 @@ export function SeatingEditor({
                         tool === "select" && selection.has(item.key) && "bg-brand-tint",
                       )}
                     >
-                      <input
-                        type="checkbox"
-                        className="size-4"
-                        checked={tool === "select" && selection.has(item.key)}
-                        onChange={() => toggle(item.key)}
-                      />
+                      <input type="checkbox" checked={tool === "select" && selection.has(item.key)} onChange={() => toggle(item.key)} />
                       {item.label}
                     </label>
                   </li>

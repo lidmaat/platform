@@ -7,6 +7,7 @@ import { type Locale } from "@/core/locale";
 import { contrastRatio, oppositeColor } from "@/core/organization";
 import { resolveText } from "@/core/text";
 import { cn } from "@/lib/utils";
+import { contentFrame } from "@/seating/items";
 import { allSeats, type Layout, SEAT_RADIUS, type SeatStyle, seatsPerZone, type SeatTag } from "@/seating/layout";
 import { facingAngle, stageBounds, stagePath } from "@/seating/geometry";
 
@@ -317,10 +318,15 @@ export function PlanPreview({
   const zones = useMemo(() => new Map(layout.zones.map((z) => [z.key, z])), [layout.zones]);
   const counts = useMemo(() => seatsPerZone(layout), [layout]);
   const seats = allSeats(layout);
+  const frame = contentFrame(layout);
 
   return (
     <div className={cn("space-y-2", className)}>
-      <svg viewBox={`0 0 ${layout.width} ${layout.height}`} className="block max-h-56 w-full rounded-md border bg-card" aria-hidden>
+      <svg
+        viewBox={`${frame.x} ${frame.y} ${frame.width} ${frame.height}`}
+        className="block max-h-56 w-full rounded-md border bg-card"
+        aria-hidden
+      >
         <PlanBase layout={layout} text={text} stageLabel={t("stage")} />
         {seats.map((seat) => (
           <circle

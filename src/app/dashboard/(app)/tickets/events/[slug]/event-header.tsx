@@ -81,7 +81,7 @@ export function EventActions({ eventId, canDelete, title }: { eventId: string; c
   }
 
   return (
-    <div className="flex flex-col items-end gap-2">
+    <div className="flex flex-col gap-2 sm:items-end">
       <div className="flex gap-2">
         <Button variant="outline" disabled={pending} onClick={duplicate}>
           <CopyIcon />
@@ -188,8 +188,8 @@ export function StatusActions({
   }
 
   return (
-    <div className="flex flex-col items-end gap-2">
-      <div className="flex flex-wrap items-center justify-end gap-2">
+    <div className="flex flex-col gap-2 sm:items-end">
+      <div className="flex flex-wrap items-center gap-2 sm:justify-end">
         <p role="status" className="sr-only">
           {announced}
         </p>

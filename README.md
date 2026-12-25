@@ -46,7 +46,8 @@ Security problems: see [SECURITY.md](SECURITY.md).
 
 The `backup` service writes the database and the uploaded files to `./backups` once a day (and
 when it starts): `lidmaat-DATE.dump` and `storage-DATE.tar.gz`, kept for `BACKUP_KEEP_DAYS` days
-(default 14). They belong together. **Copy `./backups` off the server** (rsync, restic, a cloud
+(default 14). `DATE` is the day and the time (UTC), such as `2026-12-25-0330`; the two with the same `DATE`
+belong together. **Copy `./backups` off the server** (rsync, restic, a cloud
 drive, or the optional `backup-offsite` service below): a backup on the same disk does not survive that disk.
 
 #### Off-site backups (any S3-compatible bucket, e.g. Backblaze B2)
@@ -99,7 +100,8 @@ that scan as genuine tickets. So:
    in the scanner's manual search.
 4. **Queued mails** with a one-time link (an invitation, a password reset) are not sent: ask for them again.
 
-Restoring a day's backup (replace `DATE`; this overwrites what is there now):
+Restoring a backup (replace `DATE`; this overwrites what is there now). After losing the database, the newest dump is
+a nearly empty one, made when the new stack started: take the last one from before the loss.
 
 ```bash
 C="docker compose -f compose.prod.yaml"

@@ -4,7 +4,6 @@ import { z } from "zod";
 import { FilterForm } from "@/components/dashboard/filter-form";
 import { firstParams, Pager } from "@/components/dashboard/pager";
 import { Badge } from "@/components/ui/badge";
-import { buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -46,7 +45,12 @@ export async function OrderList({ filters, basePath, eventId }: { filters: Order
 
   return (
     <div className="space-y-6">
-      <FilterForm action={basePath} submitLabel={t("filters.apply")} className="flex flex-wrap items-end gap-3">
+      <FilterForm
+        action={basePath}
+        submitLabel={t("filters.apply")}
+        clearLabel={filters.q || filters.status || filters.attention ? t("filters.clear") : undefined}
+        className="flex flex-wrap items-end gap-3"
+      >
         <div className="space-y-1">
           <Label htmlFor="q">{t("filters.search")}</Label>
           <Input id="q" name="q" type="search" defaultValue={filters.q} placeholder={t("filters.placeholder")} className="w-64" />
@@ -66,9 +70,6 @@ export async function OrderList({ filters, basePath, eventId }: { filters: Order
           <input type="checkbox" name="attention" value="true" defaultChecked={filters.attention === "true"} />
           {t("filters.attention")}
         </label>
-        <Link href={basePath} className={buttonVariants({ variant: "ghost" })}>
-          {t("filters.clear")}
-        </Link>
       </FilterForm>
 
       {orders.length === 0 ? (
@@ -79,31 +80,42 @@ export async function OrderList({ filters, basePath, eventId }: { filters: Order
             <TableRow>
               <TableHead>{t("columns.number")}</TableHead>
               <TableHead>{t("columns.buyer")}</TableHead>
-              {!eventId && <TableHead>{t("columns.event")}</TableHead>}
+              {!eventId && <TableHead className="max-md:hidden">{t("columns.event")}</TableHead>}
               <TableHead className="text-right">{t("columns.total")}</TableHead>
-              <TableHead>{t("columns.status")}</TableHead>
-              <TableHead>{t("columns.placed")}</TableHead>
+              <TableHead className="max-md:hidden">{t("columns.status")}</TableHead>
+              <TableHead className="max-md:hidden">{t("columns.placed")}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {orders.map((o) => (
               <TableRow key={o.id}>
-                <TableCell>
+                <TableCell className="whitespace-nowrap max-md:align-top">
                   <Link href={ROUTES.adminOrder(o.id)} className="font-medium underline-offset-4 hover:underline">
                     {o.number}
                   </Link>
                 </TableCell>
-                <TableCell>
+                <TableCell className="max-md:align-top">
                   {o.buyerName}
-                  <span className="block text-xs text-muted-foreground">{o.buyerEmail}</span>
+                  <span className="block text-xs text-muted-foreground max-md:break-all">{o.buyerEmail}</span>
+                  {!eventId && o.eventTitle && (
+                    <span className="block text-xs text-muted-foreground md:hidden">{resolveText(o.eventTitle, locale, fallback)}</span>
+                  )}
                 </TableCell>
-                {!eventId && <TableCell>{o.eventTitle ? resolveText(o.eventTitle, locale, fallback) : "–"}</TableCell>}
-                <TableCell className="text-right tabular-nums">{euros(o.totalCents)}</TableCell>
-                <TableCell className="space-x-1 whitespace-nowrap">
-                  <StatusBadge status={o.status} />
-                  {o.needsAttention && <Badge variant="destructive">{t("attentionBadge")}</Badge>}
+                {!eventId && (
+                  <TableCell className="max-md:hidden">{o.eventTitle ? resolveText(o.eventTitle, locale, fallback) : "–"}</TableCell>
+                )}
+                <TableCell className="text-right tabular-nums max-md:align-top">
+                  {euros(o.totalCents)}
+                  {/* On a phone the status and date stand here: the columns do not fit beside each other. */}
+                  <div className="mt-1 flex flex-col items-end gap-1 md:hidden">
+                    <OrderBadges order={o} />
+                    <span className="text-xs text-muted-foreground">{format.dateTime(o.createdAt, { dateStyle: "medium" })}</span>
+                  </div>
                 </TableCell>
-                <TableCell className="whitespace-nowrap tabular-nums">
+                <TableCell className="space-x-1 whitespace-nowrap max-md:hidden">
+                  <OrderBadges order={o} />
+                </TableCell>
+                <TableCell className="whitespace-nowrap tabular-nums max-md:hidden">
                   {format.dateTime(o.createdAt, { dateStyle: "medium", timeStyle: "short" })}
                 </TableCell>
               </TableRow>
@@ -118,6 +130,16 @@ export async function OrderList({ filters, basePath, eventId }: { filters: Order
 }
 
 const VARIANT = { pending_payment: "secondary", confirmed: "default", expired: "outline", cancelled: "outline", cart: "outline" } as const;
+
+async function OrderBadges({ order }: { order: { status: OrderStatus; needsAttention: boolean } }) {
+  const t = await getTranslations("orders");
+  return (
+    <>
+      <StatusBadge status={order.status} />
+      {order.needsAttention && <Badge variant="destructive">{t("attentionBadge")}</Badge>}
+    </>
+  );
+}
 
 /** An order's status in words. */
 export async function StatusBadge({ status }: { status: OrderStatus }) {

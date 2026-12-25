@@ -51,30 +51,32 @@ export default async function EventOverviewPage({ params }: PageProps<"/dashboar
     const s = sales.performances.get(p.id) ?? { tickets: 0, checkedIn: 0, free: 0 };
     return (
       <li key={p.id}>
-        <Link href={ROUTES.eventDate(found.slug, p.slug)} className="flex flex-wrap items-center gap-x-6 gap-y-1 p-4 hover:bg-muted/50">
-          <span className="min-w-56 flex-1">
-            <span className="font-medium">
-              {format.dateTime(p.startsAt, {
-                weekday: "short",
-                day: "numeric",
-                month: "long",
-                hour: "2-digit",
-                minute: "2-digit",
-                timeZone,
-              })}
+        <Link href={ROUTES.eventDate(found.slug, p.slug)} className="flex items-center gap-4 p-4 hover:bg-muted/50">
+          <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-6 gap-y-1">
+            <span className="min-w-48 flex-1">
+              <span className="font-medium">
+                {format.dateTime(p.startsAt, {
+                  weekday: "short",
+                  day: "numeric",
+                  month: "long",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                  timeZone,
+                })}
+              </span>
+              <span className="block text-sm text-muted-foreground">
+                {[p.venueId ? venueName.get(p.venueId) : null, resolveText(p.label, locale, fallback) || null].filter(Boolean).join(" · ")}
+              </span>
             </span>
-            <span className="block text-sm text-muted-foreground">
-              {[p.venueId ? venueName.get(p.venueId) : null, resolveText(p.label, locale, fallback) || null].filter(Boolean).join(" · ")}
-            </span>
+            {p.status === "cancelled" ? (
+              <Badge variant="outline">{t("overview.cancelled")}</Badge>
+            ) : (
+              <span className="text-sm text-muted-foreground tabular-nums">
+                {t("overview.counts", { tickets: s.tickets, checkedIn: s.checkedIn, free: s.free ?? t("numbers.unlimited") })}
+              </span>
+            )}
           </span>
-          {p.status === "cancelled" ? (
-            <Badge variant="outline">{t("overview.cancelled")}</Badge>
-          ) : (
-            <span className="text-sm text-muted-foreground tabular-nums">
-              {t("overview.counts", { tickets: s.tickets, checkedIn: s.checkedIn, free: s.free ?? t("numbers.unlimited") })}
-            </span>
-          )}
-          <ChevronRightIcon className="size-4 text-muted-foreground" aria-hidden />
+          <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
         </Link>
       </li>
     );
@@ -91,19 +93,23 @@ export default async function EventOverviewPage({ params }: PageProps<"/dashboar
           return (
             <li key={slots[0]!.id}>
               <details>
-                <summary className="flex cursor-pointer flex-wrap items-center gap-x-6 gap-y-1 p-4 hover:bg-muted/50">
-                  <span className="min-w-56 flex-1 font-medium">
-                    {format.dateTime(slots[0]!.startsAt, { weekday: "short", day: "numeric", month: "long", timeZone })}
-                    <span className="block text-sm font-normal text-muted-foreground">{t("overview.slots", { count: slots.length })}</span>
+                <summary className="flex cursor-pointer items-center gap-4 p-4 hover:bg-muted/50">
+                  <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-6 gap-y-1">
+                    <span className="min-w-48 flex-1 font-medium">
+                      {format.dateTime(slots[0]!.startsAt, { weekday: "short", day: "numeric", month: "long", timeZone })}
+                      <span className="block text-sm font-normal text-muted-foreground">
+                        {t("overview.slots", { count: slots.length })}
+                      </span>
+                    </span>
+                    <span className="text-sm text-muted-foreground tabular-nums">
+                      {t("overview.counts", {
+                        tickets: sum((s) => s.tickets),
+                        checkedIn: sum((s) => s.checkedIn),
+                        free: sold.some((s) => s.free === null) ? t("numbers.unlimited") : sum((s) => s.free ?? 0),
+                      })}
+                    </span>
                   </span>
-                  <span className="text-sm text-muted-foreground tabular-nums">
-                    {t("overview.counts", {
-                      tickets: sum((s) => s.tickets),
-                      checkedIn: sum((s) => s.checkedIn),
-                      free: sold.some((s) => s.free === null) ? t("numbers.unlimited") : sum((s) => s.free ?? 0),
-                    })}
-                  </span>
-                  <ChevronDownIcon className="size-4 text-muted-foreground" aria-hidden />
+                  <ChevronDownIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                 </summary>
                 <ul className="divide-y border-t pl-4">{slots.map(dateRow)}</ul>
               </details>

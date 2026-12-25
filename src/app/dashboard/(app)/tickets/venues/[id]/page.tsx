@@ -1,7 +1,6 @@
-import { quietLink } from "@/lib/utils";
+import { BackLink } from "@/components/common/back-link";
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ROUTES } from "@/core/constants";
 import { isUuid } from "@/core/text";
@@ -31,9 +30,7 @@ export default async function VenuePage({ params }: PageProps<"/dashboard/ticket
   return (
     <div className="space-y-8">
       <div className="space-y-2">
-        <Link href={ROUTES.venues} className={quietLink}>
-          ← {t("backToVenues")}
-        </Link>
+        <BackLink href={ROUTES.venues}>{t("backToVenues")}</BackLink>
         <h1 className="text-2xl font-semibold">{venue.name}</h1>
         {venue.address && <p className="text-muted-foreground">{formatAddress(venue.address)}</p>}
       </div>

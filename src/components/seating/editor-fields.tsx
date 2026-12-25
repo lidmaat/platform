@@ -75,7 +75,6 @@ export function CheckField({
     <label className="flex items-center gap-2 text-sm">
       <input
         type="checkbox"
-        className="size-4"
         checked={checked}
         ref={(el) => {
           if (el) el.indeterminate = mixed;

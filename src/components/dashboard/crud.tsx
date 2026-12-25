@@ -283,7 +283,7 @@ export function DataTable<T>({
           <TableRow key={rowKey(row)} className={rowClassName?.(row)}>
             {columns.map((column, i) =>
               i === 0 ? (
-                <TableHead key={i} scope="row" className={cn("h-auto p-2", column.className)}>
+                <TableHead key={i} scope="row" className={cn("h-auto p-2 max-sm:whitespace-normal", column.className)}>
                   {column.cell(row)}
                 </TableHead>
               ) : (
