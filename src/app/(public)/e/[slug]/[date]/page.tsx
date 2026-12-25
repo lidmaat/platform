@@ -1,5 +1,5 @@
+import { BackLink } from "@/components/common/back-link";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
 import { connection } from "next/server";
 import { getFormatter, getLocale, getTranslations } from "next-intl/server";
@@ -76,14 +76,13 @@ export default async function PerformancePage({ params }: PageProps<"/e/[slug]/[
   return (
     <div className="space-y-8">
       <header className="space-y-2">
-        <Link
+        <BackLink
           href={
             p.timeSlot ? ROUTES.publicCalendar(page.event.slug, zonedParts(p.startsAt, timeZone).day) : ROUTES.publicEvent(page.event.slug)
           }
-          className="text-sm underline"
         >
           {t(p.timeSlot ? "otherTime" : "backToEvent")}
-        </Link>
+        </BackLink>
         {/* Title and date on one line; on a narrow screen the date goes below, without the dash. */}
         <div className="flex flex-wrap items-baseline gap-x-3">
           <h1 className="text-3xl font-bold text-brand-dark">{name(page.event.title)}</h1>

@@ -88,7 +88,7 @@ function RoleFields({
                     value={permission}
                     defaultChecked={role?.permissions.includes(permission)}
                     disabled={!yours}
-                    className="mt-0.5 size-4"
+                    className="mt-0.5"
                   />
                   <span className={yours ? undefined : "text-muted-foreground"}>
                     <span className="font-medium">{labels(`${permission}.label`)}</span>

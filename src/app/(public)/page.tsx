@@ -1,3 +1,4 @@
+import { TicketIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -69,7 +70,9 @@ export default async function HomePage() {
                       className="aspect-video w-full object-cover"
                     />
                   ) : (
-                    <div className="aspect-video w-full bg-muted" aria-hidden />
+                    <div className="grid aspect-video w-full place-items-center bg-brand-tint text-brand" aria-hidden>
+                      <TicketIcon className="size-10" strokeWidth={1.5} />
+                    </div>
                   )}
                   <div className="space-y-2 p-4">
                     <h2 className="text-lg font-semibold group-hover:underline">{title}</h2>

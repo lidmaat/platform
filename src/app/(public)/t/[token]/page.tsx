@@ -120,9 +120,7 @@ export default async function OrderPage({ params }: PageProps<"/t/[token]">) {
                   {name(l.eventTitle)}
                   <span className="block text-muted-foreground">{dateOf(l)}</span>
                   <span className="block text-muted-foreground">
-                    {l.seat ? seatName(l.seat) : `${l.quantity} ×`}
-                    {" · "}
-                    {name(l.ticketTypeName)}
+                    {l.seat ? `${seatName(l.seat)} ·` : `${l.quantity} ×`} {name(l.ticketTypeName)}
                     {l.persons > 1 && ` (${tPublic("persons", { count: l.persons })})`}
                   </span>
                 </span>

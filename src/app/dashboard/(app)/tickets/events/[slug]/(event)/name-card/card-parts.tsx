@@ -133,7 +133,7 @@ export function CardPreview({
                 key={field.kind}
                 role="button"
                 tabIndex={0}
-                aria-label={t("field.box", { field: t(`field.${field.kind}`) })}
+                aria-label={`${t("field.box", { field: t(`field.${field.kind}`) })}: ${sample[field.kind]}`}
                 aria-pressed={selected === field.kind}
                 className={cn(
                   "absolute cursor-move outline-1 outline-offset-2 outline-white/70 outline-dashed",
@@ -259,7 +259,7 @@ export function FieldPanel({
     <div onFocusCapture={onFocus} onPointerDown={onFocus}>
       <Panel title={t(field.kind)} active={active}>
         <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" className="size-4" checked={field.show} onChange={(e) => onChange({ show: e.target.checked })} />
+          <input type="checkbox" checked={field.show} onChange={(e) => onChange({ show: e.target.checked })} />
           {t("show")}
         </label>
         {field.show && (
@@ -319,7 +319,7 @@ export function FieldPanel({
                 </NativeSelect>
               </Field>
               <label className="flex h-9 items-center gap-2 text-sm">
-                <input type="checkbox" className="size-4" checked={field.bold} onChange={(e) => onChange({ bold: e.target.checked })} />
+                <input type="checkbox" checked={field.bold} onChange={(e) => onChange({ bold: e.target.checked })} />
                 {t("bold")}
               </label>
             </div>

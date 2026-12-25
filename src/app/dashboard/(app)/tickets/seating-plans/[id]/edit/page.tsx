@@ -1,7 +1,6 @@
-import { quietLink } from "@/lib/utils";
+import { BackLink } from "@/components/common/back-link";
 import type { Metadata } from "next";
 import { getLocale, getTranslations } from "next-intl/server";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { ROUTES } from "@/core/constants";
@@ -36,9 +35,7 @@ export default async function EditSeatingPlanPage({ params }: PageProps<"/dashbo
     <div className="space-y-4" data-wide>
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
         <h1 className="text-2xl font-semibold">{t("title", { name: plan.name })}</h1>
-        <Link href={ROUTES.seatingPlan(plan.id)} className={quietLink}>
-          ← {t("back")}
-        </Link>
+        <BackLink href={ROUTES.seatingPlan(plan.id)}>{t("back")}</BackLink>
       </div>
       <p className="rounded-md border bg-muted p-4 text-sm md:hidden">{t("smallScreen")}</p>
       <div className="hidden md:block">

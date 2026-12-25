@@ -501,13 +501,7 @@ function TicketTypeFields({
       </div>
       <FieldDescription>{t("limitsHint")}</FieldDescription>
       <label className="flex items-center gap-2 text-sm">
-        <input
-          type="checkbox"
-          name="requiresAttendeeName"
-          checked={asksName}
-          onChange={(e) => setAsksName(e.target.checked)}
-          className="size-4"
-        />
+        <input type="checkbox" name="requiresAttendeeName" checked={asksName} onChange={(e) => setAsksName(e.target.checked)} />
         {t("requiresAttendeeName")}
       </label>
       {asksName && (

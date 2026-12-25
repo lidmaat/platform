@@ -217,27 +217,30 @@ export type View = { x: number; y: number; width: number; height: number };
 export const MIN_ZOOM = 1;
 export const MAX_ZOOM = 8;
 
-/** The whole plan. */
-export function fullView(size: { width: number; height: number }): View {
-  return { x: 0, y: 0, width: size.width, height: size.height };
+/** What zooming out ends at: a whole plan (from its corner), or the part of it that is in use. */
+export type Frame = { x?: number; y?: number; width: number; height: number };
+
+/** The whole frame. */
+export function fullView(size: Frame): View {
+  return { x: size.x ?? 0, y: size.y ?? 0, width: size.width, height: size.height };
 }
 
 export function zoomLevel(view: View, size: { width: number }): number {
   return size.width / view.width;
 }
 
-/** Keeps the view inside the plan (or centred when it is larger than the plan). */
-export function clampView(view: View, size: { width: number; height: number }): View {
-  const fit = (start: number, length: number, total: number) =>
-    length >= total ? (total - length) / 2 : Math.min(Math.max(start, 0), total - length);
-  return { ...view, x: fit(view.x, view.width, size.width), y: fit(view.y, view.height, size.height) };
+/** Keeps the view inside the frame (or centred when it is larger than the frame). */
+export function clampView(view: View, size: Frame): View {
+  const fit = (start: number, length: number, from: number, total: number) =>
+    length >= total ? from + (total - length) / 2 : Math.min(Math.max(start, from), from + total - length);
+  return { ...view, x: fit(view.x, view.width, size.x ?? 0, size.width), y: fit(view.y, view.height, size.y ?? 0, size.height) };
 }
 
 /**
  * Zooms by `factor` (>1 = closer) around `at` (a point in plan units that stays where it
  * is on screen), between MIN_ZOOM and MAX_ZOOM.
  */
-export function zoomAt(view: View, factor: number, at: { x: number; y: number }, size: { width: number; height: number }): View {
+export function zoomAt(view: View, factor: number, at: { x: number; y: number }, size: Frame): View {
   const current = zoomLevel(view, size);
   const next = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, current * factor));
   const scale = current / next;
@@ -247,12 +250,12 @@ export function zoomAt(view: View, factor: number, at: { x: number; y: number },
 }
 
 /** Moves the view by (dx, dy) plan units. */
-export function panBy(view: View, dx: number, dy: number, size: { width: number; height: number }): View {
+export function panBy(view: View, dx: number, dy: number, size: Frame): View {
   return clampView({ ...view, x: view.x + dx, y: view.y + dy }, size);
 }
 
 /** The view, moved just enough to show `point` with a margin (keyboard focus). */
-export function revealPoint(view: View, point: { x: number; y: number }, margin: number, size: { width: number; height: number }): View {
+export function revealPoint(view: View, point: { x: number; y: number }, margin: number, size: Frame): View {
   const shift = (start: number, length: number, p: number) =>
     p - margin < start ? p - margin : p + margin > start + length ? p + margin - length : start;
   return clampView({ ...view, x: shift(view.x, view.width, point.x), y: shift(view.y, view.height, point.y) }, size);

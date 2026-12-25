@@ -153,7 +153,7 @@ function CancelFields({
                 value={tk.id}
                 checked={chosen.includes(tk.id)}
                 onChange={(e) => setChosen((now) => (e.target.checked ? [...now, tk.id] : now.filter((x) => x !== tk.id)))}
-                className="mt-0.5 size-4"
+                className="mt-0.5"
               />
               <span className="flex-1">
                 {tk.label}
@@ -177,14 +177,7 @@ function CancelFields({
               .filter((m) => m !== "provider" || canRefundViaProvider)
               .map((m) => (
                 <label key={m} className="flex items-start gap-2 text-sm">
-                  <input
-                    type="radio"
-                    name="refundMode"
-                    value={m}
-                    checked={mode === m}
-                    onChange={() => setMode(m)}
-                    className="mt-0.5 size-4"
-                  />
+                  <input type="radio" name="refundMode" value={m} checked={mode === m} onChange={() => setMode(m)} className="mt-0.5" />
                   <span>
                     {t(`cancelRefundModes.${m}`)}
                     <span className="block text-muted-foreground">{t(`cancelRefundModesHint.${m}`)}</span>

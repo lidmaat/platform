@@ -124,7 +124,7 @@ export function GeneralForm({ settings }: { settings: OrganizationSettingsView }
             )}
           </Field>
           <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" className="size-4" checked={vatLiable} onChange={(e) => setVatLiable(e.target.checked)} />
+            <input type="checkbox" checked={vatLiable} onChange={(e) => setVatLiable(e.target.checked)} />
             {t("vatLiable")}
           </label>
           {vatLiable && (

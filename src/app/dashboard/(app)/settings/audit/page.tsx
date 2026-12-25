@@ -1,15 +1,14 @@
+import { isUuid } from "@/core/text";
 import { NativeSelect } from "@/components/ui/native-select";
 import { FilterForm } from "@/components/dashboard/filter-form";
 import { firstParams, Pager } from "@/components/dashboard/pager";
 import { PageHeader } from "@/components/dashboard/page-parts";
 import type { Metadata } from "next";
 import { getFormatter, getTranslations } from "next-intl/server";
-import Link from "next/link";
 import { z } from "zod";
 import { ROUTES } from "@/core/constants";
 import { type AuditEvent, AUDIT_PAGE_SIZE, listAuditActors, listAuditEvents } from "@/modules/audit";
 import { requireStaffPage } from "@/modules/auth/session";
-import { buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -51,7 +50,11 @@ export default async function AuditPage({ searchParams }: PageProps<"/dashboard/
     <div className="space-y-8">
       <PageHeader sub title={t("title")} description={t("description")} />
 
-      <FilterForm submitLabel={t("filters.apply")} className="flex flex-wrap items-end gap-3">
+      <FilterForm
+        submitLabel={t("filters.apply")}
+        clearLabel={filters.actor || filters.group || filters.from || filters.until ? t("filters.clear") : undefined}
+        className="flex flex-wrap items-end gap-3"
+      >
         <div className="space-y-1">
           <Label htmlFor="actor">{t("filters.actor")}</Label>
           <NativeSelect id="actor" name="actor" defaultValue={filters.actor ?? ""}>
@@ -82,9 +85,6 @@ export default async function AuditPage({ searchParams }: PageProps<"/dashboard/
           <Label htmlFor="until">{t("filters.until")}</Label>
           <Input id="until" name="until" type="date" defaultValue={filters.until} className="w-40" />
         </div>
-        <Link href={ROUTES.audit} className={buttonVariants({ variant: "ghost" })}>
-          {t("filters.clear")}
-        </Link>
       </FilterForm>
 
       {events.length === 0 ? (
@@ -93,22 +93,26 @@ export default async function AuditPage({ searchParams }: PageProps<"/dashboard/
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead className="w-44">{t("when")}</TableHead>
-              <TableHead className="w-48">{t("who")}</TableHead>
+              <TableHead className="w-28 md:w-44">{t("when")}</TableHead>
+              <TableHead className="w-48 max-md:hidden">{t("who")}</TableHead>
               <TableHead>{t("what")}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {events.map((event) => (
               <TableRow key={event.id} className="align-top">
-                <TableCell className="whitespace-nowrap tabular-nums">
+                <TableCell className="tabular-nums max-md:align-top">
                   {format.dateTime(event.at, { dateStyle: "medium", timeStyle: "short" })}
                 </TableCell>
-                <TableCell>
+                <TableCell className="max-md:hidden">
                   <Actor event={event} system={t("system")} deleted={t("deletedAccount")} />
                   {showIp && event.ip && <div className="font-mono text-xs text-muted-foreground">{event.ip}</div>}
                 </TableCell>
                 <TableCell className="whitespace-normal">
+                  <div className="text-xs text-muted-foreground md:hidden">
+                    <Actor event={event} system={t("system")} deleted={t("deletedAccount")} />
+                    {showIp && event.ip && <span className="font-mono"> · {event.ip}</span>}
+                  </div>
                   <div>{t(`actions.${event.action}`, { entity: event.entityLabel ?? "?" })}</div>
                   <Changes changes={event.changes} />
                 </TableCell>
@@ -132,6 +136,9 @@ function Actor({ event, system, deleted }: { event: AuditEvent; system: string; 
     </span>
   );
 }
+
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/;
 
 // What changed in one audit row, field by field, in words a board member understands.
 
@@ -159,6 +166,16 @@ export async function Changes({ changes }: { changes: AuditChanges }) {
         .map((p) => (permissions.has(`${p}.label` as never) ? permissions(`${p}.label` as "events.manage.label") : String(p)))
         .join(", ");
     }
+    if (typeof v === "string" && ISO_DAY.test(v)) return format.dateTime(new Date(v), { dateStyle: "medium", timeZone: "UTC" });
+    if (typeof v === "string" && ISO_TIME.test(v)) return format.dateTime(new Date(v), { dateStyle: "medium", timeStyle: "short" });
+    // The id of a venue, season or plan says nothing to a reader; that it was set does.
+    if (typeof v === "string" && isUuid(v)) return t("values.codes.set");
+    if (key === "zonePrices" && typeof v === "object")
+      return (
+        Object.values(v as Record<string, number>)
+          .map((cents) => format.number(cents / 100, { style: "currency", currency: CURRENCY }))
+          .join(", ") || t("values.empty")
+      );
     if (typeof v === "boolean") return v ? t("values.yes") : t("values.no");
     // Stored codes (e.g. "box_office_only") in words.
     if (typeof v === "string" && t.has(`values.codes.${v}` as never)) return t(`values.codes.${v}` as "values.empty");

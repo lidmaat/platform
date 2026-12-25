@@ -1,7 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { type FormEvent, type ReactNode, useEffect, useRef, useTransition } from "react";
+import { buttonVariants } from "@/components/ui/button";
 
 // A filter form that applies itself: a choice (select, checkbox, date) at once, typed text a moment after the last key.
 // The result is a plain address with the filters in it, so a filtered list can still be bookmarked or shared; the page
@@ -15,11 +17,14 @@ const isTyped = (el: EventTarget) => el instanceof HTMLInputElement && (el.type 
 export function FilterForm({
   action,
   submitLabel,
+  clearLabel,
   className,
   children,
 }: {
   action?: string;
   submitLabel: string;
+  /** Shows a link that empties the filters; leave it out when none is set. */
+  clearLabel?: string;
   className?: string;
   children: ReactNode;
 }) {
@@ -40,6 +45,16 @@ export function FilterForm({
     for (const [key, value] of new FormData(form)) if (typeof value === "string" && value.trim()) query.append(key, value.trim());
     const target = action ?? pathname;
     startTransition(() => router.replace(query.size ? `${target}?${query}` : target, { scroll: false }));
+  }
+
+  // The fields keep what was typed or chosen across a navigation, so they are emptied here too.
+  function clear(form: HTMLFormElement) {
+    for (const el of form.elements) {
+      if (el instanceof HTMLSelectElement) el.selectedIndex = 0;
+      else if (el instanceof HTMLInputElement && el.type === "checkbox") el.checked = false;
+      else if (el instanceof HTMLInputElement) el.value = "";
+    }
+    apply(form);
   }
 
   return (
@@ -63,6 +78,20 @@ export function FilterForm({
       }}
     >
       {children}
+      {clearLabel && (
+        <Link
+          href={action ?? pathname}
+          className={buttonVariants({ variant: "ghost" })}
+          onClick={(e) => {
+            const form = e.currentTarget.closest("form");
+            if (!form || e.ctrlKey || e.metaKey || e.shiftKey) return;
+            e.preventDefault();
+            clear(form);
+          }}
+        >
+          {clearLabel}
+        </Link>
+      )}
       <button type="submit" className="sr-only">
         {submitLabel}
       </button>

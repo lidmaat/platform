@@ -27,6 +27,9 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      # Migrations only go forward, so a new version waits for a dump from right before it (see backup below).
+      backup:
+        condition: service_healthy
     networks: [web, default]
     environment:
       APP_URL: https://${HOST}
@@ -82,11 +85,15 @@ services:
   backup:
     image: postgres:18.7@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
     restart: unless-stopped
+    # Stops at once instead of after 10 seconds; the app is down meanwhile when it moves to a new version.
+    init: true
     depends_on:
       db:
         condition: service_healthy
     environment:
       PGPASSWORD: ${POSTGRES_PASSWORD}
+      # Not used by the script: another version makes Compose replace this container, and a new container makes a dump at once.
+      LIDMAAT_IMAGE: ${LIDMAAT_IMAGE}
     volumes:
       # An instance with a key (BACKUP_MOUNT=backups) keeps its backups in a volume of its own project, removed with the rest;
       # an older one in a folder on the host.
@@ -97,31 +104,31 @@ services:
       - |
         set -o pipefail
         while true; do
-          stamp=$$(date +%Y%m%d-%H%M)
+          stamp=$$(date +%Y%m%d-%H%M%S)
           file=/backups/lidmaat-$$stamp.dump
           uploads=/backups/storage-$$stamp.tar.gz
           # The database, then the uploaded files. Tar ends with 1 when a file changed while it was read: still a good archive.
-          if pg_dump -h db -U postgres -Fc lidmaat > "$$file.tmp" && mv "$$file.tmp" "$$file" &&
+          if pg_dump -h db -U postgres -Fc lidmaat > "$$file.tmp" && mv "$$file.tmp" "$$file" && touch /tmp/backup-ok &&
             { tar -czf "$$uploads.tmp" -C /storage . || [ $$? -eq 1 ]; } && mv "$$uploads.tmp" "$$uploads"; then
             echo "backup ok: $$file $$uploads"
             # Only after a good backup: while they fail, the old ones are all there is.
             find /backups -name 'lidmaat-*.dump' -mtime +14 -delete
             find /backups -name 'storage-*.tar.gz' -mtime +14 -delete
           else
-            rm -f "$$file.tmp" "$$uploads.tmp"; echo "backup FAILED" >&2
+            rm -f /tmp/backup-ok "$$file.tmp" "$$uploads.tmp"; echo "backup FAILED, trying again in an hour" >&2
+            sleep 3600
+            continue
           fi
           sleep 86400
         done
-    # Unhealthy (docker compose ps) when the last dump or the last copy of the uploaded files is older than 25 hours.
+    # Healthy once this container made a dump; unhealthy when its last backup failed or is older than 25 hours.
     healthcheck:
-      test:
-        [
-          "CMD-SHELL",
-          "find /backups -name 'lidmaat-*.dump' -mmin -1500 | grep -q . && find /backups -name 'storage-*.tar.gz' -mmin -1500 | grep -q .",
-        ]
+      test: ["CMD-SHELL", "find /tmp/backup-ok -mmin -1500 | grep -q ."]
       interval: 10m
       timeout: 10s
       start_period: 30m
+      # How often it is asked during start_period: the app waits for it.
+      start_interval: 2s
 
 # Same as docker/postgres-init/10-lidmaat.sh: the role owns only its own database.
 configs:

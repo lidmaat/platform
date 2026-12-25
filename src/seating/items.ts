@@ -276,4 +276,21 @@ export function deleteSeats(layout: Layout, seatKeys: ReadonlySet<string>): Layo
 export function contentBounds(layout: Layout): Box | null {
   return union(itemKeys(layout).map((k) => itemBounds(layout, k)));
 }
+
+/** Room around the content for the row letters beside the rows. */
+const FRAME_MARGIN = 80;
+
+/** The part of the plan that is in use, with a margin: a small hall drawn on a large sheet is shown large. */
+export function contentFrame(layout: Layout): Box {
+  const box = contentBounds(layout);
+  if (!box) return { x: 0, y: 0, width: layout.width, height: layout.height };
+  const x = Math.max(0, box.x - FRAME_MARGIN);
+  const y = Math.max(0, box.y - FRAME_MARGIN);
+  return {
+    x,
+    y,
+    width: Math.min(layout.width, box.x + box.width + FRAME_MARGIN) - x,
+    height: Math.min(layout.height, box.y + box.height + FRAME_MARGIN) - y,
+  };
+}
 export const ceilGrid = (v: number) => Math.ceil(v / GRID) * GRID;

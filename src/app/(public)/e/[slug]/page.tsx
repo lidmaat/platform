@@ -178,7 +178,7 @@ export default async function EventPage({ params }: PageProps<"/e/[slug]">) {
         </section>
       </aside>
 
-      {doc && <RichText doc={doc} images={event.descriptionImages} className="prose max-w-none lg:col-start-2 lg:row-start-2" />}
+      {doc && <RichText doc={doc} images={event.descriptionImages} className="rich-text lg:col-start-2 lg:row-start-2" />}
     </div>
   );
 }

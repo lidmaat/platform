@@ -198,15 +198,24 @@ function ProviderCard({ provider, active, production }: { provider: ProviderView
           </Field>
         ))}
         <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" name="enabled" defaultChecked={provider.enabled} className="size-4" />
+          <input type="checkbox" name="enabled" defaultChecked={provider.enabled} />
           {t("enabled")}
         </label>
         <Field>
-          <FieldLabel htmlFor={`${provider.id}-callback`}>{t("callbackUrl")}</FieldLabel>
-          <Input id={`${provider.id}-callback`} readOnly value={provider.callbackUrl ?? t("noCallbackUrl")} />
-          <FieldDescription>{t("callbackHint")}</FieldDescription>
+          {provider.callbackUrl ? (
+            <>
+              <FieldLabel htmlFor={`${provider.id}-callback`}>{t("callbackUrl")}</FieldLabel>
+              <Input id={`${provider.id}-callback`} readOnly value={provider.callbackUrl} />
+              <FieldDescription>{t("callbackHint")}</FieldDescription>
+            </>
+          ) : (
+            <>
+              <p className="text-sm font-medium">{t("callbackUrl")}</p>
+              <p className="text-sm text-muted-foreground">{t("noCallbackUrl")}</p>
+            </>
+          )}
         </Field>
-        {!provider.complete && problemReason && <p className="text-sm text-destructive">{problemReason}</p>}
+        {provider.enabled && !provider.complete && problemReason && <p className="text-sm text-destructive">{problemReason}</p>}
         <StatusAlert status={status} />
         <div>
           <Button type="submit" disabled={pending}>
