@@ -7,7 +7,7 @@ import { event, order, orderLine, performance, performanceSeat, seat, ticket, ti
 import { placesTaken } from "@/modules/events/places";
 import { getPerformanceSeats } from "@/modules/events/seating";
 import type { Layout } from "@/seating/layout";
-import { fullName, seatColumns, type SeatLabel, seatOf } from "./shared";
+import { checkedInAt, fullName, seatColumns, type SeatLabel, seatOf, ticketsFor } from "./shared";
 
 // The live hall of one performance (design doc 05 §7): who sits where, who is in already, and who is still coming. For staff
 // with orders.view (the board and the box office too), also at the door during the event.
@@ -41,7 +41,7 @@ export type Hall = {
   holders: Record<string, { orderId: string; number: string; buyerName: string }>;
   /** The valid tickets of confirmed orders: who is coming. */
   tickets: HallTicket[];
-  counts: { sold: number; checkedIn: number; held: number; free: number; blocked: number };
+  counts: { sold: number; checkedIn: number; held: number; free: number | null; blocked: number };
 };
 
 export async function getHall(performanceId: string, now = new Date()): Promise<Hall | null> {
@@ -54,6 +54,7 @@ export async function getHall(performanceId: string, now = new Date()): Promise<
   if (!found) return null;
   const { performance: p, event: e } = found;
 
+  const forThis = await ticketsFor(db(), [performanceId]);
   const [plan, tickets, held] = await Promise.all([
     p.seatingPlanId ? getPerformanceSeats(performanceId) : null,
     db()
@@ -66,14 +67,14 @@ export async function getHall(performanceId: string, now = new Date()): Promise<
         ticketTypeName: ticketType.name,
         seatKey: seat.seatKey,
         ...seatColumns,
-        checkedInAt: ticket.firstCheckedInAt,
+        checkedInAt: checkedInAt([performanceId]),
       })
       .from(ticket)
       .innerJoin(orderLine, eq(orderLine.id, ticket.orderLineId))
       .innerJoin(order, eq(order.id, orderLine.orderId))
       .innerJoin(ticketType, eq(ticketType.id, ticket.ticketTypeId))
       .leftJoin(seat, eq(seat.id, ticket.seatId))
-      .where(and(eq(ticket.performanceId, performanceId), eq(ticket.status, "valid"), eq(order.status, "confirmed")))
+      .where(and(forThis, eq(ticket.status, "valid"), eq(order.status, "confirmed")))
       .orderBy(asc(order.buyerLastName), asc(order.buyerFirstName), asc(seat.sortOrder), asc(ticket.id)),
     db()
       .select({ key: seat.seatKey, orderId: order.id, number: order.number, first: order.buyerFirstName, last: order.buyerLastName })
@@ -115,13 +116,13 @@ export async function getHall(performanceId: string, now = new Date()): Promise<
       blocked: counted.filter((s) => s === "blocked").length,
     };
   } else {
-    // Free places: what the capacity leaves.
+    // Free places: what the capacity leaves; null when unlimited.
     const taken = (await placesTaken(db(), [performanceId], now)).get(performanceId) ?? { held: 0, sold: 0 };
     counts = {
       sold: tickets.length,
       checkedIn,
       held: taken.held,
-      free: Math.max(0, (p.capacity ?? 0) - taken.held - taken.sold),
+      free: p.seatingPlanId ? 0 : p.capacity === null ? null : Math.max(0, p.capacity - taken.held - taken.sold),
       blocked: 0,
     };
   }

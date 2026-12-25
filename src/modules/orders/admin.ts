@@ -3,21 +3,25 @@ import { containsPattern, type LocalizedText } from "@/core/text";
 import type { Actor } from "@/core/audit";
 import { ROUTES } from "@/core/constants";
 import { DomainError } from "@/core/errors";
+import { type PassDate } from "@/core/events";
 import { type Locale } from "@/core/locale";
 import { type OrderChannel, type OrderStatus, type TicketStatus } from "@/core/orders";
 import { type PaymentProvider, type PaymentStatus, REFUND_ATTENTION_AFTER_MS } from "@/core/payments";
 import { db, lockRow, type Tx } from "@/db";
-import { event, order, orderLine, payment, performance, performanceSeat, seat, ticket, ticketType } from "@/db/schema";
-import { announcePlaces, announceSeatChanges } from "@/modules/events/live-seats";
-import { lockSeats } from "@/modules/events/locks";
+import { event, extraItem, order, orderLine, payment, performance, performanceSeat, seat, ticket, ticketType } from "@/db/schema";
+import { announcePlaces, announceSeats, freeSeats } from "@/modules/events/live-seats";
+import { datesOfLines, passDatesOfTypes, shownPassDates } from "@/modules/events/places";
 import { providerById } from "@/modules/payments/registry";
 import { recordChange } from "@/modules/audit";
 import { listOrderMails, type MailRow, originalOrderMail } from "@/modules/mail/log";
 import { queueEmail } from "@/modules/mail/send";
+import { splitCents } from "@/core/money";
 import { mailConfirmation } from "./confirm";
+import { discountsOfOrder } from "./discounts";
+import { extrasOfOrder } from "./extras";
 import { unsealOrNull } from "@/server/seal";
 import { addRefund, listRefunds, type OrderRefundResult, refundOrderViaProvider, refundState, type RefundView } from "./refunds";
-import { announceOrder, fullName, ORDER_TOKEN_PURPOSE, seatColumns, type SeatLabel, seatOf } from "./shared";
+import { announceOrder, fullName, ORDER_TOKEN_PURPOSE, seatColumns, type SeatLabel, seatOf, visitsOf } from "./shared";
 
 // Orders as staff see and handle them (design doc 05 §5, page /dashboard/tickets/orders): finding one, reading it,
 // cancelling it, a note, and sending its tickets again. Buyers never come here (see ./view.ts).
@@ -89,10 +93,13 @@ export async function listOrders(filters: OrderFilters, page: number): Promise<{
         email: order.buyerEmail,
         totalCents: order.totalCents,
         createdAt: order.createdAt,
+        // Of a subscription its own name: its dates may be of several events.
         eventTitle: sql<LocalizedText | null>`(
-          select e.title from order_line ol
+          select coalesce(s.name, e.title) from order_line ol
           join performance p on p.id = ol.performance_id
           join event e on e.id = p.event_id
+          left join ticket_type tt on tt.id = ol.ticket_type_id
+          left join subscription s on s.id = tt.subscription_id
           where ol.order_id = "order"."id" order by ol.created_at, ol.id limit 1)`,
         attention: ATTENTION,
       })
@@ -127,6 +134,8 @@ export type OrderDetail = {
   channel: OrderChannel;
   locale: Locale;
   buyer: { firstName: string; lastName: string; email: string; phone: string | null };
+  /** What came off the prices of the lines, together the `discountCents` of the lines. */
+  discounts: { name: LocalizedText; code: string | null; amountCents: number }[];
   totalCents: number;
   createdAt: Date;
   confirmedAt: Date | null;
@@ -141,20 +150,44 @@ export type OrderDetail = {
     eventTitle: LocalizedText;
     eventSlug: string;
     startsAt: Date;
+    /** A pass: all the dates it is for. */
+    passDates: PassDate[] | null;
     ticketTypeName: LocalizedText;
+    /** Tickets: a family ticket without seats is one, for `persons` people. */
     quantity: number;
+    persons: number;
     seat: SeatLabel;
     unitPriceCents: number;
+    discountCents: number;
     totalCents: number;
   }[];
   tickets: {
     id: string;
     status: TicketStatus;
     ticketTypeName: LocalizedText;
+    /** Whose ticket it is, when that was filled in; else it is in the buyer's name. */
+    attendeeName: string | null;
+    /** The ticket type asks for a name. */
+    asksName: boolean;
     seat: SeatLabel;
     checkedInAt: Date | null;
     /** What the ticket cost: its share of its order line. */
     priceCents: number;
+    /** The tickets of one family ticket have the same one: they are only cancelled together. */
+    familyId: string | null;
+    /** The date it is for (of a pass: the one it was sold on). */
+    startsAt: Date;
+    /** A card for a number of visits: how many, and how many were used. */
+    visits: { total: number; used: number } | null;
+  }[];
+  extras: {
+    id: string;
+    name: LocalizedText;
+    quantity: number;
+    unitPriceCents: number;
+    totalCents: number;
+    /** The bought ones, once the order is confirmed. */
+    items: { id: string; status: TicketStatus; handedOutAt: Date | null }[];
   }[];
   payments: {
     id: string;
@@ -192,10 +225,13 @@ export async function getOrderDetail(id: string, options: { withBuyerPage: boole
         eventTitle: event.title,
         eventSlug: event.slug,
         startsAt: performance.startsAt,
+        ticketTypeId: ticketType.id,
         ticketTypeName: ticketType.name,
-        quantity: orderLine.quantity,
+        quantity: sql<number>`case when ${orderLine.seatId} is null then ${orderLine.quantity} / ${ticketType.persons} else 1 end`,
+        persons: ticketType.persons,
         ...seatColumns,
         unitPriceCents: orderLine.unitPriceCents,
+        discountCents: orderLine.discountCents,
         totalCents: orderLine.totalCents,
       })
       .from(orderLine)
@@ -210,20 +246,39 @@ export async function getOrderDetail(id: string, options: { withBuyerPage: boole
         id: ticket.id,
         status: ticket.status,
         ticketTypeName: ticketType.name,
+        attendeeName: ticket.attendeeName,
+        asksName: ticketType.requiresAttendeeName,
         ...seatColumns,
         checkedInAt: ticket.firstCheckedInAt,
+        familyId: ticket.familyId,
+        startsAt: performance.startsAt,
+        visits: ticketType.visits,
+        visited: visitsOf,
+        lineId: orderLine.id,
         lineTotalCents: orderLine.totalCents,
         lineQuantity: orderLine.quantity,
+        persons: ticketType.persons,
       })
       .from(ticket)
       .innerJoin(orderLine, eq(orderLine.id, ticket.orderLineId))
+      .innerJoin(performance, eq(performance.id, ticket.performanceId))
       .innerJoin(ticketType, eq(ticketType.id, ticket.ticketTypeId))
       .leftJoin(seat, eq(seat.id, ticket.seatId))
       .where(eq(orderLine.orderId, id))
       .orderBy(asc(ticket.createdAt), asc(ticket.id)),
     db().select().from(payment).where(eq(payment.orderId, id)).orderBy(desc(payment.createdAt)),
   ]);
-  const [money, refunds, mails] = await Promise.all([refundState(db(), id), listRefunds(payments.map((p) => p.id)), listOrderMails(id)]);
+  const [discounts, extras, money, refunds, mails, passes] = await Promise.all([
+    discountsOfOrder(db(), id),
+    extrasOfOrder(db(), id),
+    refundState(db(), id),
+    listRefunds(payments.map((p) => p.id)),
+    listOrderMails(id),
+    passDatesOfTypes(
+      db(),
+      lines.map((l) => l.ticketTypeId),
+    ),
+  ]);
   return {
     id: row.id,
     number: row.number,
@@ -231,6 +286,7 @@ export async function getOrderDetail(id: string, options: { withBuyerPage: boole
     channel: row.channel,
     locale: row.locale,
     buyer: { firstName: row.buyerFirstName ?? "", lastName: row.buyerLastName ?? "", email: row.buyerEmail ?? "", phone: row.buyerPhone },
+    discounts,
     totalCents: row.totalCents,
     createdAt: row.createdAt,
     confirmedAt: row.confirmedAt,
@@ -238,12 +294,21 @@ export async function getOrderDetail(id: string, options: { withBuyerPage: boole
     expiresAt: row.expiresAt,
     internalNote: row.internalNote,
     buyerPage: token ? ROUTES.order(token) : null,
-    lines: lines.map((l) => ({ ...l, seat: seatOf(l) })),
-    tickets: tickets.map(({ lineTotalCents, lineQuantity, ...t }) => ({
-      ...t,
-      seat: seatOf(t),
-      priceCents: Math.round(lineTotalCents / lineQuantity),
-    })),
+    lines: lines.map(({ ticketTypeId, ...l }) => ({ ...l, seat: seatOf(l), passDates: shownPassDates(passes.get(ticketTypeId)) })),
+    tickets: tickets.map(({ lineId, lineTotalCents, lineQuantity, persons, visits, visited, ...t }) => {
+      // To the cent: the line over its (family) tickets, and a family ticket over its people.
+      const size = t.familyId && !t.label ? persons : 1;
+      const index = tickets.filter((x) => x.lineId === lineId).findIndex((x) => x.id === t.id);
+      const own = splitCents(lineTotalCents, lineQuantity / size)[Math.floor(index / size)]!;
+      return {
+        ...t,
+        seat: seatOf(t),
+        priceCents: splitCents(own, size)[index % size]!,
+        visits: visits === null ? null : { total: visits, used: visited },
+      };
+    }),
+    // Without the codes: those are the buyer's (`buyerPage`).
+    extras: extras.map((e) => ({ ...e, items: e.items.map(({ id, status, handedOutAt }) => ({ id, status, handedOutAt })) })),
     payments: payments.map((p) => ({
       id: p.id,
       provider: p.provider,
@@ -269,8 +334,12 @@ export async function countNeedingAttention(): Promise<number> {
 const live = ["open", "pending"] as const;
 
 export type CancelInput = {
-  /** Valid tickets of a confirmed order to cancel; the others stay valid. Left out (or all of them): the whole order. */
+  /**
+   * Valid tickets and extras of a confirmed order to cancel; the others stay valid. Both left out (or all of them): the
+   * whole order. A family ticket or flex pass goes as a whole.
+   */
   ticketIds?: string[];
+  extraItemIds?: string[];
   /**
    * Money paid back for this. By default it was paid back outside Lidmaat and is only recorded (see addRefund). With
    * `viaProvider` Lidmaat pays it back through the payment provider once the cancelling is done (refundOrderViaProvider);
@@ -297,15 +366,33 @@ export async function cancelOrder(orderId: string, input: CancelInput, actor: Ac
       throw new DomainError("order_not_cancellable");
 
     const valid = await tx
-      .select({ id: ticket.id, performanceId: ticket.performanceId, seatId: ticket.seatId })
+      .select({
+        id: ticket.id,
+        performanceId: ticket.performanceId,
+        ticketTypeId: ticket.ticketTypeId,
+        seatId: ticket.seatId,
+        familyId: ticket.familyId,
+      })
       .from(ticket)
       .innerJoin(orderLine, eq(orderLine.id, ticket.orderLineId))
       .where(and(eq(orderLine.orderId, orderId), eq(ticket.status, "valid")))
       .for("update", { of: ticket });
-    const wanted = input.ticketIds ? new Set(input.ticketIds) : null;
+    const validExtras = await tx
+      .select({ id: extraItem.id })
+      .from(extraItem)
+      .innerJoin(orderLine, eq(orderLine.id, extraItem.orderLineId))
+      .where(and(eq(orderLine.orderId, orderId), eq(extraItem.status, "valid")))
+      .for("update", { of: extraItem });
+    const wanted = input.ticketIds || input.extraItemIds ? new Set([...(input.ticketIds ?? []), ...(input.extraItemIds ?? [])]) : null;
     const chosen = wanted ? valid.filter((t) => wanted.has(t.id)) : valid;
-    if (wanted && (wanted.size === 0 || chosen.length !== wanted.size)) throw new DomainError("ticket_not_cancellable");
-    const whole = chosen.length === valid.length;
+    const chosenExtras = wanted ? validExtras.filter((e) => wanted.has(e.id)) : validExtras;
+    if (wanted && (wanted.size === 0 || chosen.length + chosenExtras.length !== wanted.size))
+      throw new DomainError("ticket_not_cancellable");
+    const families = new Set(chosen.flatMap((t) => t.familyId ?? []));
+    // Only a cancelled date takes one ticket out of a flex pass.
+    if (!input.because && valid.some((t) => t.familyId && families.has(t.familyId) && !chosen.includes(t)))
+      throw new DomainError("family_ticket_whole");
+    const whole = chosen.length === valid.length && chosenExtras.length === validExtras.length;
 
     // The seats to give back: all of the order's, or those of the chosen tickets.
     const seatsOfChosen = chosen.filter((t) => t.seatId).map((t) => sql`(${t.performanceId}::uuid, ${t.seatId}::uuid)`);
@@ -318,8 +405,7 @@ export async function cancelOrder(orderId: string, input: CancelInput, actor: Ac
           ? sql`(${performanceSeat.performanceId}, ${performanceSeat.seatId}) in (${sql.join(seatsOfChosen, sql`, `)})`
           : sql`false`,
     );
-    const freed = await lockSeats(tx, seatFilter);
-    await tx.update(performanceSeat).set({ status: "available", orderId: null, holdExpiresAt: null }).where(seatFilter);
+    const freed = await freeSeats(tx, seatFilter);
     if (chosen.length > 0) {
       await tx
         .update(ticket)
@@ -331,6 +417,16 @@ export async function cancelOrder(orderId: string, input: CancelInput, actor: Ac
           ),
         );
     }
+    if (chosenExtras.length > 0)
+      await tx
+        .update(extraItem)
+        .set({ status: "cancelled" })
+        .where(
+          inArray(
+            extraItem.id,
+            chosenExtras.map((e) => e.id),
+          ),
+        );
     if (whole) {
       await tx
         .update(payment)
@@ -340,19 +436,14 @@ export async function cancelOrder(orderId: string, input: CancelInput, actor: Ac
     }
 
     // Whoever is looking at the seat map or the order page sees it at once; places have no seat to name.
-    const byPerformance = Map.groupBy(freed, (f) => f.performanceId);
-    for (const [performanceId, seats] of [...byPerformance].sort(([a], [b]) => a.localeCompare(b))) {
-      await announceSeatChanges(tx, performanceId, Object.fromEntries(seats.map((f) => [f.key, "available" as const])), now);
-    }
-    const performances = whole
-      ? (
-          await tx
-            .selectDistinct({ performanceId: orderLine.performanceId })
-            .from(orderLine)
-            .where(and(eq(orderLine.orderId, orderId), eq(orderLine.kind, "ticket")))
-        ).map((p) => p.performanceId!)
-      : [...new Set(chosen.map((t) => t.performanceId))];
-    for (const performanceId of performances.sort()) await announcePlaces(tx, performanceId, now);
+    await announceSeats(tx, freed, now);
+    const lines = whole
+      ? await tx
+          .selectDistinct({ performanceId: orderLine.performanceId, ticketTypeId: orderLine.ticketTypeId })
+          .from(orderLine)
+          .where(and(eq(orderLine.orderId, orderId), eq(orderLine.kind, "ticket")))
+      : chosen;
+    for (const performanceId of await datesOfLines(tx, lines)) await announcePlaces(tx, performanceId, now);
     await announceOrder(tx, orderId, whole ? "cancelled" : row.status);
 
     if (input.refund?.viaProvider) {
@@ -380,7 +471,10 @@ export async function cancelOrder(orderId: string, input: CancelInput, actor: Ac
       if (whole) await queueEmail({ ...mail, template: "orderCancelled", data }, tx);
       else {
         const token = buyerToken(row.accessTokenSealed) ?? undefined;
-        await queueEmail({ ...mail, template: "ticketsCancelled", data: { ...data, count: chosen.length, token } }, tx);
+        await queueEmail(
+          { ...mail, template: "ticketsCancelled", data: { ...data, count: chosen.length, extras: chosenExtras.length, token } },
+          tx,
+        );
       }
     }
     await recordChange(
@@ -395,7 +489,10 @@ export async function cancelOrder(orderId: string, input: CancelInput, actor: Ac
         : {
             action: "order.tickets_cancel",
             entity: { type: "order", id: orderId, label: row.number },
-            extra: { validTickets: { from: valid.length, to: valid.length - chosen.length } },
+            extra: {
+              ...(chosen.length ? { validTickets: { from: valid.length, to: valid.length - chosen.length } } : {}),
+              ...(chosenExtras.length ? { validExtras: { from: validExtras.length, to: validExtras.length - chosenExtras.length } } : {}),
+            },
           },
     );
   });

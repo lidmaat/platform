@@ -4,10 +4,12 @@ import { XIcon } from "lucide-react";
 import Link from "next/link";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { type MouseEvent, type RefObject, useCallback, useEffect, useRef, useState } from "react";
+import { DiscountLines } from "@/components/common/order-price";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { ROUTES } from "@/core/constants";
 import { cn } from "@/lib/utils";
+import { passText } from "@/core/events";
 import { type Locale } from "@/core/locale";
 import { resolveText } from "@/core/text";
 import type { components } from "@/api/openapi-types";
@@ -59,8 +61,19 @@ export function useSeatName() {
   );
 }
 
-/** How many tickets the basket holds: one per seat, plus the places. */
-const ticketCount = (cart: Cart | null) => (cart?.seats.length ?? 0) + (cart?.places.reduce((n, p) => n + p.quantity, 0) ?? 0);
+/** The seats in the basket; one of a subscription is there once, for all its dates. */
+export const seatsIn = (cart: Cart | null): CartSeat[] => cart?.subscription?.seats ?? cart?.seats ?? [];
+
+/** How many tickets the basket holds: one per seat and per flex pass, plus one per person for the places. */
+export const ticketCount = (cart: Cart | null) =>
+  seatsIn(cart).length + (cart?.flexPasses.length ?? 0) + (cart?.places.reduce((n, p) => n + p.quantity * p.persons, 0) ?? 0);
+
+/** Where this basket is ordered; null while it is empty. */
+export function checkoutOf(cart: Cart | null): string | null {
+  if (cart?.subscription) return ROUTES.publicSubscriptionCheckout(cart.subscription.slug);
+  const slug = (cart?.seats[0] ?? cart?.places[0] ?? cart?.flexPasses[0])?.eventSlug;
+  return slug ? ROUTES.publicCheckout(slug) : null;
+}
 
 /** What the basket holds in one sentence, for a screen reader: "3 tickets in je mandje, totaal € 37,50." */
 export function useBasketText() {
@@ -76,9 +89,21 @@ export function useBasketText() {
   );
 }
 
+/** The dates chosen for a flex pass: "vr 2 jul 20:00, za 3 jul 20:00". */
+export const flexText = (f: Cart["flexPasses"][number], format: ReturnType<typeof useFormatter>, timeZone: string) =>
+  format.list(
+    f.dates.map((d) =>
+      format.dateTime(new Date(d), { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone }),
+    ),
+  );
+
 const clock = (ms: number) => {
   const total = Math.ceil(ms / SECOND);
-  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
+  const minutes = Math.floor(total / 60);
+  const two = (n: number) => String(n).padStart(2, "0");
+  // Places offered from a waiting list are kept for hours.
+  const upToSeconds = minutes < 60 ? minutes : `${Math.floor(minutes / 60)}:${two(minutes % 60)}`;
+  return `${upToSeconds}:${two(total % 60)}`;
 };
 
 /**
@@ -96,7 +121,7 @@ export function CartTimer({ left }: { left: number | null }) {
           {t("timer", { time: clock(left) })}
         </span>
         <span className="sr-only" role="status">
-          {t("timerMinutes", { count: minutes })}
+          {minutes < 120 ? t("timerMinutes", { count: minutes }) : t("timerHours", { count: Math.floor(minutes / 60) })}
         </span>
       </p>
       {left <= WARN_BEFORE_MS && (
@@ -141,7 +166,6 @@ function useRefocusAfterRemove(list: RefObject<HTMLUListElement | null>, cart: C
 
 export function CartSummary({
   cart,
-  eventSlug,
   left,
   performanceSlug,
   timeZone,
@@ -149,29 +173,32 @@ export function CartSummary({
   pending,
   onRemoveSeat,
   onRemovePlace,
+  onRemoveFlex,
 }: {
   /** The basket, or null when there is none yet: the panel stays, with a grayed out order button. */
   cart: Cart | null;
-  /** The event the page is about: where "Place order" goes when the basket is still empty. */
-  eventSlug: string;
   /** Milliseconds left, from `useCountdown`. */
   left: number | null;
-  /** The performance the page is about: lines of another one say when they are. */
-  performanceSlug: string;
+  /** The performance the page is about: lines of another one say when they are. Null on the page of a subscription. */
+  performanceSlug: string | null;
   timeZone: string;
   fallback: Locale;
   pending: boolean;
   onRemoveSeat: (seat: CartSeat) => void;
   onRemovePlace: (place: CartPlace) => void;
+  onRemoveFlex: (id: string) => void;
 }) {
   const t = useTranslations("public.cart");
   const format = useFormatter();
   const locale = useLocale();
   const euros = (cents: number) => format.number(cents / 100, { style: "currency", currency: "EUR" });
   const seatName = useSeatName();
+  const tPublic = useTranslations("public");
+  const tEntry = useTranslations("public.entry");
   const list = useRef<HTMLUListElement>(null);
   const refocus = useRefocusAfterRemove(list, cart, pending);
-  const seats = cart?.seats ?? [];
+  const seats = seatsIn(cart);
+  const subscription = cart?.subscription;
   const places = cart?.places ?? [];
   // Nothing chosen yet: the total stays, the order button is grayed out.
   const empty = ticketCount(cart) === 0;
@@ -190,7 +217,13 @@ export function CartSummary({
           <li key={`${s.performanceSlug}/${s.seatKey}`} className="flex items-center justify-between gap-2 py-2">
             <span>
               {seatName(s)}
-              {when(s.performanceSlug, s.startsAt)}
+              {subscription ? (
+                <span className="block text-sm text-muted-foreground">
+                  {t("subscriptionOf", { name: resolveText(subscription.name, locale, fallback), count: subscription.dates.length })}
+                </span>
+              ) : (
+                when(s.performanceSlug, s.startsAt)
+              )}
             </span>
             <span className="flex items-center gap-1">
               {euros(s.unitPriceCents)}
@@ -211,12 +244,16 @@ export function CartSummary({
           </li>
         ))}
         {places.map((p) => {
-          const name = `${p.quantity} × ${resolveText(p.ticketTypeName, locale, fallback)}`;
+          const name = `${p.quantity} × ${resolveText(p.ticketTypeName, locale, fallback)}${p.persons > 1 ? ` (${tPublic("persons", { count: p.persons })})` : ""}`;
           return (
             <li key={`${p.performanceSlug}/${p.ticketTypeId}`} className="flex items-center justify-between gap-2 py-2">
               <span>
                 {name}
-                {when(p.performanceSlug, p.startsAt)}
+                {p.passDates ? (
+                  <span className="block text-sm text-muted-foreground">{passText(p.passDates, format, tEntry, timeZone)}</span>
+                ) : (
+                  when(p.performanceSlug, p.startsAt)
+                )}
               </span>
               <span className="flex items-center gap-1">
                 {euros(p.unitPriceCents * p.quantity)}
@@ -237,15 +274,43 @@ export function CartSummary({
             </li>
           );
         })}
+        {cart?.flexPasses.map((f) => {
+          const name = resolveText(f.ticketTypeName, locale, fallback);
+          return (
+            <li key={f.id} className="flex items-center justify-between gap-2 py-2">
+              <span>
+                {name}
+                <span className="block text-sm text-muted-foreground">{flexText(f, format, timeZone)}</span>
+              </span>
+              <span className="flex items-center gap-1">
+                {euros(f.unitPriceCents)}
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  disabled={pending}
+                  aria-label={t("remove", { seat: `${name} (${flexText(f, format, timeZone)})` })}
+                  onClick={(e) => {
+                    refocus(e);
+                    onRemoveFlex(f.id);
+                  }}
+                >
+                  <XIcon />
+                </Button>
+              </span>
+            </li>
+          );
+        })}
       </ul>
       {/* At the bottom of the panel when the panel is taller than the basket. */}
       <div className="mt-auto space-y-3">
+        <DiscountLines discounts={cart?.discounts ?? []} fallback={fallback} />
         <p className="flex justify-between border-t pt-3 font-semibold">
           <span>{t("total")}</span>
           <span>{euros(cart?.totalCents ?? 0)}</span>
         </p>
         <Link
-          href={ROUTES.publicCheckout(seats[0]?.eventSlug ?? places[0]?.eventSlug ?? eventSlug)}
+          href={checkoutOf(cart) ?? ""}
           aria-disabled={empty || undefined}
           tabIndex={empty ? -1 : undefined}
           className={cn(buttonVariants(), "w-full", "aria-disabled:pointer-events-none aria-disabled:opacity-50")}
@@ -263,7 +328,7 @@ export function CartSummary({
  * the order button grayed out until something is chosen. Hidden from screen readers but for its
  * link: they hear the basket itself (and its changes, through the announcer).
  */
-export function BasketBar({ cart, left, eventSlug }: { cart: Cart | null; left: number | null; eventSlug: string }) {
+export function BasketBar({ cart, left }: { cart: Cart | null; left: number | null }) {
   const t = useTranslations("public.cart");
   const format = useFormatter();
   const count = ticketCount(cart);
@@ -279,7 +344,7 @@ export function BasketBar({ cart, left, eventSlug }: { cart: Cart | null; left: 
         {left !== null && <span className="tabular-nums text-muted-foreground">{t("barTimer", { time: clock(left) })}</span>}
       </p>
       <Link
-        href={ROUTES.publicCheckout(cart?.seats[0]?.eventSlug ?? cart?.places[0]?.eventSlug ?? eventSlug)}
+        href={checkoutOf(cart) ?? ""}
         aria-disabled={empty || undefined}
         tabIndex={empty ? -1 : undefined}
         className={cn(buttonVariants({ size: "sm" }), "aria-disabled:pointer-events-none aria-disabled:opacity-50")}

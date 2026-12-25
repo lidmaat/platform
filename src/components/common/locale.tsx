@@ -72,7 +72,6 @@ export function LocaleFields({
                   checked={l === defaultLocale || enabled.has(l)}
                   disabled={l === defaultLocale}
                   onChange={(e) => toggle(l, e.target.checked)}
-                  className="size-4"
                 />
                 <span lang={l}>{LOCALE_NAMES[l]}</span>
               </label>

@@ -1,4 +1,4 @@
-import { quietLink } from "@/lib/utils";
+import { BackLink } from "@/components/common/back-link";
 import type { Metadata } from "next";
 import { getLocale, getTranslations } from "next-intl/server";
 import Link from "next/link";
@@ -41,9 +41,7 @@ export default async function SeatingPlanPage({ params }: PageProps<"/dashboard/
   return (
     <div className="space-y-6">
       <div className="space-y-2">
-        <Link href={ROUTES.venue(plan.venueId)} className={quietLink}>
-          ← {venue?.name}
-        </Link>
+        <BackLink href={ROUTES.venue(plan.venueId)}>{venue?.name}</BackLink>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-2xl font-semibold">{plan.name}</h1>
           <Link href={ROUTES.seatingPlanEdit(plan.id)} className={buttonVariants()}>

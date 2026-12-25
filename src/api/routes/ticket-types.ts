@@ -1,13 +1,16 @@
 import { OpenAPIHono, z } from "@hono/zod-openapi";
-import { TICKET_PRICINGS, TICKET_VISIBILITIES } from "@/core/events";
+import { MAX_FLEX_DATES, MAX_PERSONS, MAX_VISITS, PASS_SALES, PASS_SCANS, TICKET_PRICINGS, TICKET_VISIBILITIES } from "@/core/events";
 import {
+  EarlyZonePricesSchema,
   IdParams,
   LocalizedTextSchema,
   RequiredLocalizedTextSchema,
+  TicketTypeDatesSchema,
   TicketTypeSchema,
   ZonePricesSchema,
   actorOf,
   defineRoute,
+  ticketTypeJson,
 } from "../kit";
 import { type StaffEnv } from "../middleware";
 import { MAX_PRICE_CENTS } from "@/core/money";
@@ -28,6 +31,21 @@ const fields = {
   maxPerOrder: limit,
   maxPerPerformance: z.number().int().min(1).max(100_000).nullable(),
   requiresAttendeeName: z.boolean(),
+  buyerCanRename: z.boolean(),
+  dates: TicketTypeDatesSchema.min(1).max(1000).nullable(),
+  passScan: z.enum(PASS_SCANS).nullable(),
+  passSaleUntil: z.enum(PASS_SALES),
+  visits: z.number().int().min(2).max(MAX_VISITS).nullable(),
+  flexDates: z.number().int().min(2).max(MAX_FLEX_DATES).nullable(),
+  reentry: z.boolean(),
+  persons: z.number().int().min(1).max(MAX_PERSONS),
+  earlyPriceCents: z.number().int().min(1).max(MAX_PRICE_CENTS).nullable(),
+  earlyZonePrices: EarlyZonePricesSchema,
+  earlyUntil: z.iso
+    .datetime({ offset: true })
+    .transform((s) => new Date(s))
+    .nullable(),
+  earlyQuantity: z.number().int().min(1).max(100_000).nullable(),
 };
 
 const CreateSchema = z
@@ -41,11 +59,35 @@ const CreateSchema = z
     maxPerOrder: fields.maxPerOrder.default(null),
     maxPerPerformance: fields.maxPerPerformance.default(null),
     requiresAttendeeName: fields.requiresAttendeeName.default(false),
+    buyerCanRename: fields.buyerCanRename.default(false),
+    dates: fields.dates.default(null),
+    passScan: fields.passScan.default(null),
+    passSaleUntil: fields.passSaleUntil.default("first_date"),
+    visits: fields.visits.default(null),
+    flexDates: fields.flexDates.default(null),
+    reentry: fields.reentry.default(false),
+    persons: fields.persons.default(1),
+    earlyPriceCents: fields.earlyPriceCents.default(null),
+    earlyZonePrices: fields.earlyZonePrices.default({}),
+    earlyUntil: fields.earlyUntil.default(null),
+    earlyQuantity: fields.earlyQuantity.default(null),
   })
   .openapi("CreateTicketType");
 const PatchSchema = z.object(fields).partial().openapi("TicketTypePatch", { description: "Only the fields to change." });
 
-const RULES = ["price_required", "price_not_allowed", "price_too_high", "min_above_max", "zone_price_invalid"] as const;
+const RULES = [
+  "price_required",
+  "price_not_allowed",
+  "price_too_high",
+  "min_above_max",
+  "zone_price_invalid",
+  "ticket_type_dates_invalid",
+  "pass_dates_invalid",
+  "early_price_invalid",
+  "persons_invalid",
+  "visits_invalid",
+  "flex_dates_invalid",
+] as const;
 
 const createRouteDef = defineRoute({
   perm: "events.manage",
@@ -69,7 +111,7 @@ const patchRoute = defineRoute({
   params: IdParams,
   body: PatchSchema,
   ok: [200, "Saved", TicketTypeSchema],
-  errors: ["invalid_request", ...RULES, "ticket_type_not_found"],
+  errors: ["invalid_request", ...RULES, "ticket_type_not_found", "ticket_type_date_sold", "pass_sold", "ticket_type_persons_sold"],
 });
 
 const deleteRoute = defineRoute({
@@ -98,11 +140,11 @@ const orderRoute = defineRoute({
 export const ticketTypesRoutes = new OpenAPIHono<StaffEnv>()
   .openapi(createRouteDef, async (c) => {
     const { id } = c.req.valid("param");
-    return c.json(await createTicketType(id, c.req.valid("json"), actorOf(c)), 201);
+    return c.json(ticketTypeJson(await createTicketType(id, c.req.valid("json"), actorOf(c))), 201);
   })
   .openapi(patchRoute, async (c) => {
     const { id } = c.req.valid("param");
-    return c.json(await updateTicketType(id, c.req.valid("json"), actorOf(c)), 200);
+    return c.json(ticketTypeJson(await updateTicketType(id, c.req.valid("json"), actorOf(c))), 200);
   })
   .openapi(deleteRoute, async (c) => {
     await deleteTicketType(c.req.valid("param").id, actorOf(c));
@@ -110,5 +152,5 @@ export const ticketTypesRoutes = new OpenAPIHono<StaffEnv>()
   })
   .openapi(orderRoute, async (c) => {
     const { id } = c.req.valid("param");
-    return c.json({ ticketTypes: await reorderTicketTypes(id, c.req.valid("json").ids, actorOf(c)) }, 200);
+    return c.json({ ticketTypes: (await reorderTicketTypes(id, c.req.valid("json").ids, actorOf(c))).map(ticketTypeJson) }, 200);
   });

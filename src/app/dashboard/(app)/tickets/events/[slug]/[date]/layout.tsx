@@ -1,3 +1,4 @@
+import { BackLink } from "@/components/common/back-link";
 import { PlusIcon } from "lucide-react";
 import { getFormatter, getLocale, getTranslations } from "next-intl/server";
 import Link from "next/link";
@@ -6,7 +7,6 @@ import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { ROUTES } from "@/core/constants";
 import { resolveText } from "@/core/text";
-import { quietLink } from "@/lib/utils";
 import { requireStaffPage, staffCan } from "@/modules/auth/session";
 import { eventSales } from "@/modules/orders";
 import { getLocaleSettings } from "@/modules/organization/request";
@@ -40,9 +40,7 @@ export default async function DateLayout({ params, children }: LayoutProps<"/das
   return (
     <div className="space-y-6">
       <div className="space-y-2">
-        <Link href={ROUTES.event(event.slug)} className={quietLink}>
-          ← {resolveText(event.title, locale, fallback)}
-        </Link>
+        <BackLink href={ROUTES.event(event.slug)}>{resolveText(event.title, locale, fallback)}</BackLink>
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1">
             <h1 className="text-2xl font-semibold">
@@ -54,15 +52,16 @@ export default async function DateLayout({ params, children }: LayoutProps<"/das
                 minute: "2-digit",
                 timeZone,
               })}
+              {performance.timeSlot && performance.endsAt && ` – ${format.dateTime(performance.endsAt, { timeStyle: "short", timeZone })}`}
             </h1>
             {performance.status === "cancelled" && <Badge variant="outline">{t("overview.cancelled")}</Badge>}
           </div>
           <div className="flex flex-wrap items-center gap-6">
-            <dl className="flex gap-6 text-right">
+            <dl className="flex gap-6 sm:text-right">
               {numbers.map(([label, value]) => (
                 <div key={label}>
                   <dt className="text-xs text-muted-foreground uppercase">{label}</dt>
-                  <dd className="text-xl font-semibold tabular-nums">{format.number(value)}</dd>
+                  <dd className="text-xl font-semibold tabular-nums">{value === null ? t("numbers.unlimited") : format.number(value)}</dd>
                 </div>
               ))}
             </dl>

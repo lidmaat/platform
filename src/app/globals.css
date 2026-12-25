@@ -126,6 +126,9 @@
     outline: 2px solid var(--ring);
     outline-offset: 2px;
   }
+  input:is([type="checkbox"], [type="radio"]) {
+    @apply size-4.5 shrink-0 accent-primary;
+  }
   body {
     @apply bg-background text-foreground;
   }
@@ -143,13 +146,48 @@
    zooming or sliding, skeletons stop pulsing. A spinner keeps turning: it is the sign that something
    is still busy, and it does not move across the screen. */
 @media (prefers-reduced-motion: reduce) {
-  *:not(.animate-spin),
+  *:not(.animate-spin, .tab-scroll),
   ::before,
   ::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+}
+
+/* A row that scrolls sideways fades at the side where there is more (browsers without scroll timelines: no fade). */
+@utility tab-scroll {
+  scrollbar-width: none;
+  @supports (animation-timeline: scroll()) {
+    mask-image: linear-gradient(to right, transparent, #000 var(--fade-left), #000 calc(100% - var(--fade-right)), transparent);
+    animation: tab-fade linear;
+    animation-timeline: scroll(self inline);
+  }
+}
+@property --fade-left {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --fade-right {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes tab-fade {
+  from {
+    --fade-left: 0px;
+    --fade-right: 2.5rem;
+  }
+  10%,
+  90% {
+    --fade-left: 2.5rem;
+    --fade-right: 2.5rem;
+  }
+  to {
+    --fade-left: 2.5rem;
+    --fade-right: 0px;
   }
 }
 

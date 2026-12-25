@@ -48,10 +48,10 @@ export async function refundState(q: Reader, orderId: string): Promise<Map<strin
   // Written out: in a query on one table drizzle leaves the table name off, which makes "id" ambiguous in the subquery.
   const lines = await q
     .select({
-      kind: orderLine.kind,
       quantity: orderLine.quantity,
       totalCents: orderLine.totalCents,
-      cancelledTickets: sql<number>`(select count(*)::int from ticket t where t.order_line_id = "order_line"."id" and t.status = 'cancelled')`,
+      cancelled: sql<number>`(select count(*)::int from ticket t where t.order_line_id = "order_line"."id" and t.status = 'cancelled')
+        + (select count(*)::int from extra_item i where i.order_line_id = "order_line"."id" and i.status = 'cancelled')`,
     })
     .from(orderLine)
     .where(eq(orderLine.orderId, orderId));

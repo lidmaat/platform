@@ -76,8 +76,8 @@ export default async function EventsPage({ searchParams }: PageProps<"/dashboard
             <TableRow>
               <TableHead>{t("event")}</TableHead>
               <TableHead>{t("dates")}</TableHead>
-              <TableHead>{t("season")}</TableHead>
-              <TableHead className="w-28">{t("statusLabel")}</TableHead>
+              <TableHead className="max-md:hidden">{t("season")}</TableHead>
+              <TableHead className="w-28 max-md:hidden">{t("statusLabel")}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -88,15 +88,20 @@ export default async function EventsPage({ searchParams }: PageProps<"/dashboard
                     {name(e.title)}
                   </Link>
                   {/* Copies share their title; the address tells them apart. */}
-                  <div className="font-mono text-xs font-normal text-muted-foreground">/e/{e.slug}</div>
+                  <div className="font-mono text-xs font-normal text-muted-foreground max-md:break-all">/e/{e.slug}</div>
+                  <Badge variant={e.status === "draft" ? "outline" : "default"} className="mt-1 md:hidden">
+                    {t(`status.${e.status}`)}
+                  </Badge>
                 </TableCell>
                 <TableCell className="tabular-nums">
                   {e.firstStartsAt && e.lastStartsAt
                     ? `${format.dateTimeRange(e.firstStartsAt, e.lastStartsAt, { dateStyle: "medium" })} · ${t("performances", { count: e.performanceCount })}`
                     : t("noPerformances")}
                 </TableCell>
-                <TableCell>{e.seasonId ? seasonName.get(e.seasonId) : <span className="text-muted-foreground">–</span>}</TableCell>
-                <TableCell>
+                <TableCell className="max-md:hidden">
+                  {e.seasonId ? seasonName.get(e.seasonId) : <span className="text-muted-foreground">–</span>}
+                </TableCell>
+                <TableCell className="max-md:hidden">
                   <Badge variant={e.status === "draft" ? "outline" : "default"}>{t(`status.${e.status}`)}</Badge>
                 </TableCell>
               </TableRow>

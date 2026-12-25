@@ -63,7 +63,12 @@ export function useOrderGroup(result: ScanResult | null, related: ScanSearchHit[
   const outcome = result?.outcome;
   if (outcome && hasTicket(outcome) && outcome.ticket) {
     const { ticket } = outcome;
-    const scannedIn = outcome.result === "ok" ? outcome.checkedInAt : outcome.result === "duplicate" ? outcome.firstCheckedIn.at : null;
+    const scannedIn =
+      outcome.result === "ok"
+        ? outcome.checkedInAt
+        : outcome.result === "duplicate" || outcome.result === "reentry"
+          ? outcome.firstCheckedIn.at
+          : null;
     members.push({
       ticketId: ticket.ticketId,
       name: ticket.attendeeName,
@@ -76,7 +81,8 @@ export function useOrderGroup(result: ScanResult | null, related: ScanSearchHit[
     });
     // Only this order: the search matches order numbers that merely contain the text too.
     for (const hit of related) {
-      if (hit.orderNumber !== ticket.orderNumber || hit.ticketId === ticket.ticketId) continue;
+      // An extra is handed out with its own code, not let in.
+      if (hit.isExtra || hit.orderNumber !== ticket.orderNumber || hit.ticketId === ticket.ticketId) continue;
       members.push({
         ticketId: hit.ticketId,
         name: hit.attendeeName,
@@ -90,7 +96,7 @@ export function useOrderGroup(result: ScanResult | null, related: ScanSearchHit[
     }
   }
   // Only when the scanned ticket itself may go in does the rest of its order make sense to let in.
-  const canLetOthersIn = outcome?.result === "ok" || outcome?.result === "duplicate";
+  const canLetOthersIn = outcome?.result === "ok" || outcome?.result === "duplicate" || outcome?.result === "reentry";
   const pending = canLetOthersIn ? members.filter((m) => !m.current && !m.cancelled && m.checkedInAt === null) : [];
 
   const checkIn = useCallback(
@@ -108,7 +114,7 @@ export function useOrderGroup(result: ScanResult | null, related: ScanSearchHit[
           return;
         }
         const o = answer.data;
-        const at = o.result === "ok" ? o.checkedInAt : o.result === "duplicate" ? o.firstCheckedIn.at : null;
+        const at = o.result === "ok" ? o.checkedInAt : o.result === "duplicate" || o.result === "reentry" ? o.firstCheckedIn.at : null;
         setLocal((prev) =>
           prev.sequence === sequence
             ? {

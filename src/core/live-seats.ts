@@ -8,7 +8,7 @@ export type LiveSeatsMessage = {
   /** The new status of every seat that changed. */
   changes: Record<string, SeatStatus>;
   availability: Availability;
-  /** Free places (no seat) that can still be taken; null at a performance with a seating plan. */
+  /** Free places (no seat) that can still be taken; null when unlimited, or at a performance with a seating plan. */
   freePlaces?: number | null;
 };
 

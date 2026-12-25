@@ -290,12 +290,7 @@ export function NameCardEditor({ eventId, saved, background }: Props) {
                 onChange={(n) => change({ gapMm: n })}
               />
               <label className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  className="size-4"
-                  checked={design.cutMarks}
-                  onChange={(e) => change({ cutMarks: e.target.checked })}
-                />
+                <input type="checkbox" checked={design.cutMarks} onChange={(e) => change({ cutMarks: e.target.checked })} />
                 {t("card.cutMarks")}
               </label>
             </FieldGroup>

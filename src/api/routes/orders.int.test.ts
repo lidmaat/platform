@@ -577,7 +577,7 @@ describe("POST /performances/{id}/cancel", () => {
     const token = await placedOrder();
     await startPayment(token, (t) => `/t/${t}`);
     const impact = await (await call(admin, "GET", `/performances/${performanceId}/cancel-impact`)).json();
-    expect(impact).toEqual({ orders: 1, tickets: 2, paidCents: 0, canRefundViaProvider: false });
+    expect(impact).toEqual({ orders: 1, tickets: 2, paidCents: 0, canRefundViaProvider: false, passes: 0 });
 
     const res = await call(admin, "POST", `/performances/${performanceId}/cancel`, { refund: true });
     expect(await res.json()).toEqual({ orders: 1, refundedCents: 0, pendingCents: 0, dueCents: 0, failed: 0 });

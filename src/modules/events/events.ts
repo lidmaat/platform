@@ -1,6 +1,6 @@
 import { and, asc, count, desc, eq, inArray, isNull, max, min, ne, sql } from "drizzle-orm";
 import { getRegional } from "@/modules/organization";
-import { type EventStatus, type EventVisibility } from "@/core/events";
+import { DEFAULT_OFFER_HOURS, type EventStatus, type EventVisibility } from "@/core/events";
 import { type LocalizedText, resolveText, slugify, uniqueSlug } from "@/core/text";
 import { LOCALES, type Locale } from "@/core/locale";
 import { isEmptyRichText, richTextFileIds, sanitizeRichText, type RichDoc } from "@/core/rich-text";
@@ -8,7 +8,9 @@ import { ADVISORY_LOCKS, advisoryLock, db, one, type Reader, type Tx, withPgErro
 import { event, eventSlug, file, performance } from "@/db/schema";
 import { toFileView, type FileView } from "@/modules/files/view";
 import { type EventZone, zonesOf } from "./seating";
-import { performancesHaveOrders } from "./places";
+import { performancesHaveOrders, refuseInSubscription } from "./places";
+import { copyExtras } from "./extras";
+import { copyTicketLimits } from "./ticket-limits";
 import { copyTicketTypes, listTicketTypes, type TicketType } from "./ticket-types";
 import { DomainError } from "@/core/errors";
 import { recordAudit, recordChange } from "@/modules/audit";
@@ -45,6 +47,8 @@ export type Performance = {
   seatingPlanId: string | null;
   seatingPlanVersionId: string | null;
   label: LocalizedText;
+  /** One of the time slots of a day. */
+  timeSlot: boolean;
   status: "scheduled" | "cancelled";
 };
 
@@ -64,6 +68,9 @@ export type EventDetail = {
   visibility: EventVisibility;
   /** "No single seats" (design doc 05 §4): buyers may not leave one seat alone, when there is a better choice. */
   preventSingleSeats: boolean;
+  /** Buyers can wait for places on a sold-out date; an offer lasts so many hours. */
+  waitingList: boolean;
+  offerHours: number;
   seasonId: string | null;
   duplicatedFromEventId: string | null;
   performances: Performance[];
@@ -87,6 +94,8 @@ export type EventPatch = {
   seasonId?: string | null;
   visibility?: EventVisibility;
   preventSingleSeats?: boolean;
+  waitingList?: boolean;
+  offerHours?: number;
 };
 
 export type PerformanceInput = {
@@ -120,6 +129,7 @@ export const toPerformance = (r: PerformanceRow): Performance => ({
   seatingPlanId: r.seatingPlanId,
   seatingPlanVersionId: r.seatingPlanVersionId,
   label: r.label,
+  timeSlot: r.timeSlot,
   status: r.status,
 });
 
@@ -175,6 +185,8 @@ export async function detail(row: EventRow, q: Reader = db()): Promise<EventDeta
     publishedAt: row.publishedAt,
     visibility: row.visibility,
     preventSingleSeats: row.settings.preventSingleSeats !== false,
+    waitingList: row.settings.waitingList === true,
+    offerHours: row.settings.offerHours ?? DEFAULT_OFFER_HOURS,
     seasonId: row.seasonId,
     duplicatedFromEventId: row.duplicatedFromEventId,
     performances: performances.map(toPerformance),
@@ -253,6 +265,8 @@ export async function createEvent(input: { title: LocalizedText; seasonId?: stri
 
 const auditableEvent = (r: Pick<EventRow, "title" | "subtitle" | "slug" | "seasonId" | "visibility" | "imageFileId" | "settings">) => ({
   preventSingleSeats: r.settings.preventSingleSeats !== false,
+  waitingList: r.settings.waitingList === true,
+  offerHours: r.settings.offerHours ?? DEFAULT_OFFER_HOURS,
   imageFileId: r.imageFileId,
   title: r.title,
   subtitle: r.subtitle,
@@ -291,7 +305,9 @@ export async function updateEvent(id: string, input: EventPatch, actor: Actor): 
   const row = await write(() =>
     db().transaction(async (tx) => {
       const current = await lockEvent(tx, id);
-      const { description: descriptionPatch, preventSingleSeats, ...patch } = input;
+      const { description: descriptionPatch, preventSingleSeats, waitingList, offerHours, ...patch } = input;
+      const settings = { preventSingleSeats, waitingList, offerHours };
+      const changed = Object.fromEntries(Object.entries(settings).filter(([, v]) => v !== undefined));
       const described = descriptionPatch ? await nextDescription(tx, current.description, descriptionPatch) : {};
       if (patch.imageFileId) {
         const [image] = await tx
@@ -314,7 +330,7 @@ export async function updateEvent(id: string, input: EventPatch, actor: Actor): 
             updatedAt: new Date(),
             ...patch,
             ...described,
-            ...(preventSingleSeats === undefined ? {} : { settings: { ...current.settings, preventSingleSeats } }),
+            settings: { ...current.settings, ...changed },
           })
           .where(eq(event.id, id))
           .returning(),
@@ -341,6 +357,7 @@ export async function refuseWithOrders(tx: Tx, eventId: string): Promise<void> {
   const rows = await tx.select({ id: performance.id }).from(performance).where(eq(performance.eventId, eventId));
   const ids = rows.map((r) => r.id);
   if (await performancesHaveOrders(tx, ids)) throw new DomainError("event_has_orders");
+  await refuseInSubscription(tx, ids);
 }
 
 /** Only a draft can be deleted (with its performances). */
@@ -387,6 +404,8 @@ export async function duplicateEvent(id: string, actor: Actor): Promise<EventDet
         .returning(),
     );
     await copyTicketTypes(tx, source.id, copy.id);
+    await copyTicketLimits(tx, source.id, copy.id);
+    await copyExtras(tx, source.id, copy.id);
     await recordAudit(tx, actor, {
       action: "event.duplicate",
       entityType: "event",

@@ -1,12 +1,16 @@
+import { BackLink } from "@/components/common/back-link";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, permanentRedirect, redirect } from "next/navigation";
 import { connection } from "next/server";
 import { getFormatter, getLocale, getTranslations } from "next-intl/server";
 import { SaleBadge } from "@/components/public/availability";
+import { buttonVariants } from "@/components/ui/button";
 import { monthsOf, monthWeeks } from "@/core/calendar";
 import { ROUTES } from "@/core/constants";
+import { slotDays } from "@/core/events";
 import { resolveText } from "@/core/text";
+import { cn } from "@/lib/utils";
 import { zonedParts } from "@/core/time";
 import { findPublicEvent, type PublicEvent, type PublicPerformance } from "@/modules/events";
 import { getLocaleSettings } from "@/modules/organization/request";
@@ -31,7 +35,8 @@ export async function generateMetadata({ params }: PageProps<"/e/[slug]/calendar
 
 // "Choose a date" (design doc 05 §3): the performances of the event on a calendar, a month at a time.
 // With one date left to order there is nothing to choose: straight to that performance.
-export default async function CalendarPage({ params }: PageProps<"/e/[slug]/calendar">) {
+// A day with time slots is chosen first, then the hour (`?day=`).
+export default async function CalendarPage({ params, searchParams }: PageProps<"/e/[slug]/calendar">) {
   const event = await load((await params).slug);
   const orderable = event.performances.filter((p) => p.sale === "open");
   if (orderable.length === 1) redirect(ROUTES.publicPerformance(event.slug, orderable[0]!.slug));
@@ -47,6 +52,52 @@ export default async function CalendarPage({ params }: PageProps<"/e/[slug]/cale
     const day = zonedParts(p.startsAt, timeZone).day;
     byDay.set(day, [...(byDay.get(day) ?? []), p]);
   }
+  const { day: asked } = await searchParams;
+  const slotsOf = (day: string) => (byDay.get(day) ?? []).filter((p) => p.timeSlot);
+  const days = [...new Set(orderable.map((p) => zonedParts(p.startsAt, timeZone).day))];
+  const wanted = typeof asked === "string" ? asked : days.length === 1 ? days[0]! : "";
+  if (slotsOf(wanted).length > 0) {
+    const others = days.some((d) => d !== wanted);
+    const day = byDay.get(wanted)!;
+    return (
+      <div className="mx-auto max-w-3xl space-y-6">
+        <header className="space-y-2">
+          <Link href={others ? ROUTES.publicCalendar(event.slug) : ROUTES.publicEvent(event.slug)} className="text-sm underline">
+            {t(others ? "otherDay" : "backToEvent")}
+          </Link>
+          <h1 className="text-3xl font-bold text-brand-dark">{t("chooseTime")}</h1>
+          <p className="text-muted-foreground">
+            {resolveText(event.title, locale, fallback)} · {format.dateTime(day[0]!.startsAt, { dateStyle: "full", timeZone })}
+          </p>
+        </header>
+        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {day
+            .filter((p) => p.sale !== "ended")
+            .map((p) => {
+              const time = (at: Date) => format.dateTime(at, { timeStyle: "short", timeZone });
+              const label = p.timeSlot && p.endsAt ? `${time(p.startsAt)} – ${time(p.endsAt)}` : time(p.startsAt);
+              const full = p.availability === "sold_out";
+              return (
+                <li key={p.id} className="space-y-1 text-center">
+                  {p.sale === "open" ? (
+                    <Link
+                      href={ROUTES.publicPerformance(event.slug, p.slug)}
+                      className={cn(buttonVariants({ variant: full ? "outline" : "default" }), "w-full tabular-nums")}
+                    >
+                      {label}
+                    </Link>
+                  ) : (
+                    <span className="block py-1.5 text-sm text-muted-foreground tabular-nums line-through">{label}</span>
+                  )}
+                  {(p.sale !== "open" || p.availability !== "available") && <SaleBadge sale={p.sale} availability={p.availability} />}
+                </li>
+              );
+            })}
+        </ul>
+        {day.every((p) => p.sale === "ended") && <p className="text-muted-foreground">{t("noneToOrder")}</p>}
+      </div>
+    );
+  }
   const months = monthsOf([...byDay.keys()]);
   // Dates without a time zone: 2024-01-01 was a Monday, to name the columns.
   const weekdays = Array.from({ length: 7 }, (_, i) => new Date(Date.UTC(2024, 0, 1 + i)));
@@ -55,9 +106,7 @@ export default async function CalendarPage({ params }: PageProps<"/e/[slug]/cale
   return (
     <div className="mx-auto max-w-3xl space-y-8">
       <header className="space-y-2">
-        <Link href={ROUTES.publicEvent(event.slug)} className="text-sm underline">
-          {t("backToEvent")}
-        </Link>
+        <BackLink href={ROUTES.publicEvent(event.slug)}>{t("backToEvent")}</BackLink>
         <h1 className="text-3xl font-bold text-brand-dark">{t("chooseDate")}</h1>
         <p className="text-muted-foreground">
           {title} · {t("chooseDateIntro")}
@@ -93,13 +142,20 @@ export default async function CalendarPage({ params }: PageProps<"/e/[slug]/cale
                         <>
                           <span className={performances.length ? "font-semibold" : "text-muted-foreground"}>{Number(day.slice(8))}</span>
                           <ul className="mt-1 space-y-1">
-                            {performances.map((p) => {
-                              const time = format.dateTime(p.startsAt, { timeStyle: "short", timeZone });
+                            {slotDays(performances, timeZone).map((slots) => {
+                              const p =
+                                slots.find((s) => s.availability === "available") ?? slots.find((s) => s.sale === "open") ?? slots[0]!;
+                              const last = slots.at(-1)!;
+                              const clock = (at: Date) => format.dateTime(at, { timeStyle: "short", timeZone });
+                              const time =
+                                p.timeSlot && last.endsAt ? `${clock(slots[0]!.startsAt)}–${clock(last.endsAt)}` : clock(p.startsAt);
                               return (
                                 <li key={p.id}>
                                   {p.sale === "open" ? (
                                     <Link
-                                      href={ROUTES.publicPerformance(event.slug, p.slug)}
+                                      href={
+                                        p.timeSlot ? ROUTES.publicCalendar(event.slug, day) : ROUTES.publicPerformance(event.slug, p.slug)
+                                      }
                                       className="block rounded bg-primary px-1 py-0.5 text-center text-xs text-primary-foreground hover:underline"
                                     >
                                       {time}

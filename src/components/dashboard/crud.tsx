@@ -128,6 +128,7 @@ export function LocalizedNameFields({
   optional,
   placeholder,
   errorFor,
+  autoFocus = true,
 }: {
   id: (field: string) => string;
   ordered: Locale[];
@@ -136,6 +137,8 @@ export function LocalizedNameFields({
   optional: string;
   placeholder: string;
   errorFor: (field: string) => string | null;
+  /** Off on a page with more above it: the focus would scroll there. */
+  autoFocus?: boolean;
 }) {
   return ordered.map((locale, i) => {
     const name = `name-${locale}`;
@@ -154,7 +157,7 @@ export function LocalizedNameFields({
           placeholder={i === 0 ? placeholder : undefined}
           required={i === 0}
           maxLength={MAX_TITLE_LENGTH}
-          autoFocus={i === 0}
+          autoFocus={autoFocus && i === 0}
           {...invalidProps(id(name), error)}
         />
         <FieldError id={errorId(id(name))}>{error}</FieldError>
@@ -280,7 +283,7 @@ export function DataTable<T>({
           <TableRow key={rowKey(row)} className={rowClassName?.(row)}>
             {columns.map((column, i) =>
               i === 0 ? (
-                <TableHead key={i} scope="row" className={cn("h-auto p-2", column.className)}>
+                <TableHead key={i} scope="row" className={cn("h-auto p-2 max-sm:whitespace-normal", column.className)}>
                   {column.cell(row)}
                 </TableHead>
               ) : (

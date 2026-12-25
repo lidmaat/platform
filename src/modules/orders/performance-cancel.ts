@@ -1,26 +1,42 @@
-import { and, eq, inArray, sql, sum } from "drizzle-orm";
+import { and, count, eq, inArray, notInArray, or, sql, sum } from "drizzle-orm";
 import type { Actor } from "@/core/audit";
 import { DomainError } from "@/core/errors";
 import { db } from "@/db";
 import { order, orderLine, payment, ticket } from "@/db/schema";
 import { logger } from "@/server/logger";
 import { providerById } from "@/modules/payments/registry";
+import { passDatesOfTypes, passesOn } from "@/modules/events/places";
 import { updatePerformance } from "@/modules/events/performances";
 import { cancelOrder } from "./admin";
 
 // Cancelling a performance (design doc 05 §7): its status changes, and the orders that have tickets for it are cancelled for
-// those tickets, with a mail to each buyer. Paid money can go back through the payment provider in the same step.
+// those tickets, with a mail to each buyer. Paid money can go back through the payment provider in the same step. A pass
+// stays valid for its other dates: it only goes with the last one.
 
-const validTicketsOf = (performanceId: string) =>
-  and(eq(ticket.performanceId, performanceId), eq(ticket.status, "valid"), eq(order.status, "confirmed"));
+const validTickets = and(eq(ticket.status, "valid"), eq(order.status, "confirmed"));
+
+/** The passes for this performance: those with another date that goes on (`staying`), and those without (`ending`). */
+async function passesOf(performanceId: string) {
+  const ids = (await passesOn(db(), [performanceId])).map((p) => p.ticketTypeId);
+  const dates = await passDatesOfTypes(db(), ids);
+  const goesOn = (id: string) => dates.get(id)!.some((d) => d.performanceId !== performanceId && d.status === "scheduled");
+  return { staying: ids.filter(goesOn), ending: ids.filter((id) => !goesOn(id)) };
+}
+
+/** Which tickets or order lines end with this performance. */
+function endingWith(performanceId: string, passes: Awaited<ReturnType<typeof passesOf>>, of: typeof ticket | typeof orderLine) {
+  const all = [...passes.staying, ...passes.ending];
+  const own = and(eq(of.performanceId, performanceId), all.length ? notInArray(of.ticketTypeId, all) : undefined);
+  return passes.ending.length ? or(own, inArray(of.ticketTypeId, passes.ending)) : own;
+}
 
 /** The orders still waiting for payment, with how many places each has: tickets are only made once an order is confirmed. */
-const unpaidOrders = (performanceId: string) =>
+const unpaidOrders = (performanceId: string, passes: Awaited<ReturnType<typeof passesOf>>) =>
   db()
     .select({ orderId: order.id, quantity: sum(orderLine.quantity).mapWith(Number) })
     .from(orderLine)
     .innerJoin(order, eq(order.id, orderLine.orderId))
-    .where(and(eq(orderLine.performanceId, performanceId), eq(orderLine.kind, "ticket"), eq(order.status, "pending_payment")))
+    .where(and(endingWith(performanceId, passes, orderLine), eq(orderLine.kind, "ticket"), eq(order.status, "pending_payment")))
     .groupBy(order.id);
 
 export type CancelImpact = {
@@ -31,10 +47,13 @@ export type CancelImpact = {
   paidCents: number;
   /** At least one of those orders was paid with a provider that Lidmaat can pay back through. */
   canRefundViaProvider: boolean;
+  /** Passes that stay valid, for their other dates. */
+  passes: number;
 };
 
 export async function cancelImpact(performanceId: string): Promise<CancelImpact> {
-  const unpaid = await unpaidOrders(performanceId);
+  const passes = await passesOf(performanceId);
+  const unpaid = await unpaidOrders(performanceId, passes);
   const rows = await db()
     .select({
       orderId: order.id,
@@ -44,7 +63,11 @@ export async function cancelImpact(performanceId: string): Promise<CancelImpact>
     .from(ticket)
     .innerJoin(orderLine, eq(orderLine.id, ticket.orderLineId))
     .innerJoin(order, eq(order.id, orderLine.orderId))
-    .where(validTicketsOf(performanceId));
+    .where(and(endingWith(performanceId, passes, ticket), validTickets));
+  const [staying] = await db()
+    .select({ n: count() })
+    .from(ticket)
+    .where(and(inArray(ticket.ticketTypeId, passes.staying), eq(ticket.status, "valid")));
   const paidProviders =
     rows.length === 0
       ? []
@@ -57,6 +80,7 @@ export async function cancelImpact(performanceId: string): Promise<CancelImpact>
     tickets: rows.length + unpaid.reduce((n, o) => n + o.quantity, 0),
     paidCents: rows.reduce((sum, r) => sum + Math.round(r.totalCents / r.quantity), 0),
     canRefundViaProvider: paidProviders.some((p) => providerById(p.provider)?.refund != null),
+    passes: staying!.n,
   };
 }
 
@@ -85,9 +109,10 @@ export async function cancelPerformance(
   // First the status, so nobody can start a new order for it while the old ones are being cancelled.
   await updatePerformance(performanceId, { status: "cancelled" }, actor);
 
+  const passes = await passesOf(performanceId);
   const result: CancelPerformanceResult = { orders: 0, refundedCents: 0, pendingCents: 0, dueCents: 0, failed: 0 };
   // Unpaid orders first: one that is paid in the meantime is confirmed by the time the tickets are read below.
-  for (const { orderId } of await unpaidOrders(performanceId)) {
+  for (const { orderId } of await unpaidOrders(performanceId, passes)) {
     try {
       await cancelOrder(orderId, { onlyUnpaid: true, because: "performance_cancelled" }, actor, now);
       result.orders += 1;
@@ -104,7 +129,7 @@ export async function cancelPerformance(
     .from(ticket)
     .innerJoin(orderLine, eq(orderLine.id, ticket.orderLineId))
     .innerJoin(order, eq(order.id, orderLine.orderId))
-    .where(validTicketsOf(performanceId));
+    .where(and(endingWith(performanceId, passes, ticket), validTickets));
   const byOrder = Map.groupBy(tickets, (t) => t.orderId);
 
   for (const [orderId, mine] of byOrder) {

@@ -302,6 +302,55 @@
       "when": 1798066382878,
       "tag": "0042_order_buyer_retention",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1798131715002,
+      "tag": "0043_ticket_type_dates",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1798133589784,
+      "tag": "0044_passes",
+      "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1798135526295,
+      "tag": "0045_ticket_names",
+      "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1798138247522,
+      "tag": "0046_subscriptions",
+      "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1798141501255,
+      "tag": "0047_discounts",
+      "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1798143421850,
+      "tag": "0048_early_family_extras",
+      "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1798148245101,
+      "tag": "0049_flex_slots_waiting",
+      "breakpoints": true
     }
   ]
 }

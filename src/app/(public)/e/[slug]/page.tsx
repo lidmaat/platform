@@ -5,9 +5,12 @@ import { connection } from "next/server";
 import { getFormatter, getLocale, getTranslations } from "next-intl/server";
 import { RichText } from "@/components/common/rich-text";
 import { SaleBadge } from "@/components/public/availability";
+import { FlexPasses } from "@/components/public/flex-passes";
 import { buttonVariants } from "@/components/ui/button";
 import { formatAddress, routeUrl } from "@/core/address";
 import { ROUTES, orderHref } from "@/core/constants";
+import { earlyText, passText, slotDays } from "@/core/events";
+import { zonedParts } from "@/core/time";
 import { resolveText } from "@/core/text";
 import { findPublicEvent, type PublicEvent } from "@/modules/events";
 import { getLocaleSettings } from "@/modules/organization/request";
@@ -31,8 +34,10 @@ export async function generateMetadata({ params }: PageProps<"/e/[slug]">): Prom
 // each other: title, photo and information, description.
 export default async function EventPage({ params }: PageProps<"/e/[slug]">) {
   const event = await load((await params).slug);
-  const [t, locale, format, { fallback, timeZone }] = await Promise.all([
+  const [t, tEntry, tEarly, locale, format, { fallback, timeZone }] = await Promise.all([
     getTranslations("public"),
+    getTranslations("public.entry"),
+    getTranslations("public.early"),
     getLocale(),
     getFormatter(),
     getLocaleSettings(),
@@ -70,22 +75,69 @@ export default async function EventPage({ params }: PageProps<"/e/[slug]">) {
           <div className="space-y-2">
             <h2 className="text-sm font-semibold text-muted-foreground">{t("playDates")}</h2>
             <ul className="space-y-1.5 text-sm">
-              {event.performances.map((p) => (
-                <li key={p.id} className="flex flex-wrap items-center justify-between gap-x-3">
-                  <span>
-                    {p.sale === "open" ? (
-                      <Link href={ROUTES.publicPerformance(event.slug, p.slug)} className="underline-offset-2 hover:underline">
-                        {format.dateTime(p.startsAt, { dateStyle: "long", timeStyle: "short", timeZone })}
-                      </Link>
-                    ) : (
-                      format.dateTime(p.startsAt, { dateStyle: "long", timeStyle: "short", timeZone })
-                    )}
-                  </span>
-                  {(p.sale !== "open" || p.availability !== "available") && <SaleBadge sale={p.sale} availability={p.availability} />}
-                </li>
-              ))}
+              {slotDays(event.performances, timeZone).map((slots) => {
+                // Of a day with time slots, the one that says most: one with places, else one on sale.
+                const p = slots.find((s) => s.availability === "available") ?? slots.find((s) => s.sale === "open") ?? slots[0]!;
+                const last = slots.at(-1)!;
+                const start = format.dateTime(slots[0]!.startsAt, { dateStyle: "long", timeStyle: "short", timeZone });
+                const when =
+                  p.timeSlot && last.endsAt ? `${start} – ${format.dateTime(last.endsAt, { timeStyle: "short", timeZone })}` : start;
+                const href = p.timeSlot
+                  ? ROUTES.publicCalendar(event.slug, zonedParts(p.startsAt, timeZone).day)
+                  : ROUTES.publicPerformance(event.slug, p.slug);
+                return (
+                  <li key={p.id} className="flex flex-wrap items-center justify-between gap-x-3">
+                    <span>
+                      {p.sale === "open" ? (
+                        <Link href={href} className="underline-offset-2 hover:underline">
+                          {when}
+                        </Link>
+                      ) : (
+                        when
+                      )}
+                    </span>
+                    {(p.sale !== "open" || p.availability !== "available") && <SaleBadge sale={p.sale} availability={p.availability} />}
+                  </li>
+                );
+              })}
             </ul>
           </div>
+
+          {event.passes.length > 0 && (
+            <div className="space-y-2">
+              <h2 className="text-sm font-semibold text-muted-foreground">{t("passes.title")}</h2>
+              <ul className="space-y-3 text-sm">
+                {event.passes.map((p) => {
+                  const name = resolveText(p.name, locale, fallback);
+                  return (
+                    <li key={p.id}>
+                      <span className="flex flex-wrap justify-between gap-x-3 font-medium">
+                        {p.performanceSlug ? (
+                          <Link
+                            href={ROUTES.publicPerformance(event.slug, p.performanceSlug)}
+                            className="underline-offset-2 hover:underline"
+                          >
+                            {name}
+                          </Link>
+                        ) : (
+                          name
+                        )}
+                        <span className="tabular-nums">{p.priceCents === null ? t("free") : euros(p.priceCents)}</span>
+                      </span>
+                      {p.visits && <span className="block">{t("visitsHint", { count: p.visits })}</span>}
+                      <span className="block text-muted-foreground">{passText(p.dates, format, tEntry, timeZone)}</span>
+                      {p.early && (
+                        <span className="block text-muted-foreground">
+                          {earlyText(p.early, euros(p.early.regularCents), format, tEarly, timeZone)}
+                        </span>
+                      )}
+                      {!p.performanceSlug && <span className="block">{t("passes.unavailable")}</span>}
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
 
           {venues.length > 0 && (
             <div className="space-y-2">
@@ -108,6 +160,10 @@ export default async function EventPage({ params }: PageProps<"/e/[slug]">) {
           )}
         </section>
 
+        {event.flexPasses.length > 0 && (
+          <FlexPasses eventSlug={event.slug} passes={event.flexPasses} fallback={fallback} timeZone={timeZone} />
+        )}
+
         <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-5 shadow-sm">
           <p className="text-sm font-semibold">
             {event.fromPriceCents !== null ? t("fromPrice", { price: euros(event.fromPriceCents) }) : event.hasFreeTickets ? t("free") : ""}
@@ -122,7 +178,7 @@ export default async function EventPage({ params }: PageProps<"/e/[slug]">) {
         </section>
       </aside>
 
-      {doc && <RichText doc={doc} images={event.descriptionImages} className="prose max-w-none lg:col-start-2 lg:row-start-2" />}
+      {doc && <RichText doc={doc} images={event.descriptionImages} className="rich-text lg:col-start-2 lg:row-start-2" />}
     </div>
   );
 }

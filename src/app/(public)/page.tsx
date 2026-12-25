@@ -1,3 +1,4 @@
+import { TicketIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -7,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { ROUTES } from "@/core/constants";
 import { resolveText } from "@/core/text";
 import { listPublicEvents } from "@/modules/events";
+import { listOpenSubscriptions } from "@/modules/subscriptions";
 import { getLocaleSettings, getOrganization } from "@/modules/organization/request";
 import { organizationName } from "@/modules/organization";
 
@@ -22,12 +24,13 @@ export default async function HomePage() {
   const org = await getOrganization();
   if (!org) redirect(ROUTES.setup);
 
-  const [t, locale, format, { fallback, timeZone }, events] = await Promise.all([
+  const [t, locale, format, { fallback, timeZone }, events, subscriptions] = await Promise.all([
     getTranslations("public"),
     getLocale(),
     getFormatter(),
     getLocaleSettings(),
     listPublicEvents(),
+    listOpenSubscriptions(),
   ]);
   const euros = (cents: number) => format.number(cents / 100, { style: "currency", currency: "EUR" });
 
@@ -67,7 +70,9 @@ export default async function HomePage() {
                       className="aspect-video w-full object-cover"
                     />
                   ) : (
-                    <div className="aspect-video w-full bg-muted" aria-hidden />
+                    <div className="grid aspect-video w-full place-items-center bg-brand-tint text-brand" aria-hidden>
+                      <TicketIcon className="size-10" strokeWidth={1.5} />
+                    </div>
                   )}
                   <div className="space-y-2 p-4">
                     <h2 className="text-lg font-semibold group-hover:underline">{title}</h2>
@@ -86,6 +91,34 @@ export default async function HomePage() {
             );
           })}
         </ul>
+      )}
+      {subscriptions.length > 0 && (
+        <section aria-labelledby="subscriptions" className="mt-10 space-y-4">
+          <h2 id="subscriptions" className="text-2xl font-bold text-brand-dark">
+            {t("subscription.title")}
+          </h2>
+          <ul className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {subscriptions.map((s) => (
+              <li key={s.slug} className="rounded-xl border bg-card">
+                <Link
+                  href={ROUTES.publicSubscription(s.slug)}
+                  className="group block h-full space-y-2 p-4 focus-visible:outline-2 focus-visible:outline-offset-2"
+                >
+                  <h3 className="text-lg font-semibold group-hover:underline">{resolveText(s.name, locale, fallback)}</h3>
+                  <p className="text-sm">
+                    {t("subscription.dates", { count: s.dates })}
+                    {" · "}
+                    {t("fromTo", {
+                      from: format.dateTime(s.firstStartsAt, { day: "numeric", month: "long", timeZone }),
+                      to: format.dateTime(s.lastStartsAt, { day: "numeric", month: "long", year: "numeric", timeZone }),
+                    })}
+                  </p>
+                  {s.sale === "not_started" && <Badge variant="outline">{t("status.not_started")}</Badge>}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
     </>
   );

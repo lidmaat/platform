@@ -196,7 +196,7 @@ describe("publish", () => {
       expect(res.status).toBe(409);
       const body = (await res.json()) as { code: string; errors: { path: string }[] };
       expect(body.code).toBe("publish_blocked");
-      expect(body.errors.map((e) => e.path)).toEqual(["performance_without_places", "no_ticket_types"]);
+      expect(body.errors.map((e) => e.path)).toEqual(["no_ticket_types"]);
     });
 
     it("shows the checklist with warnings", async () => {

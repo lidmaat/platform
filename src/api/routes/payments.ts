@@ -14,7 +14,8 @@ import {
   startPayment,
   type StartedPayment,
 } from "@/modules/payments";
-import { defineRoute, iso, orNull } from "../kit";
+import { renameOwnTicket } from "@/modules/orders";
+import { AttendeeNameSchema, defineRoute, iso, orNull } from "../kit";
 import { PUBLIC_LIMITS, countPerIp, limitPerIp, networkHolds } from "../middleware";
 
 // Paying an order (design doc 02 §2.10): the buyer starts a payment with the order's secret; the provider
@@ -70,6 +71,30 @@ const refreshRoute = defineRoute({
   errors: ["order_not_found", "payment_not_found", "payment_provider_error"],
 });
 
+const renameRoute = defineRoute({
+  auth: "public",
+  limit: limitPerIp("ticketRename", PUBLIC_LIMITS.ticketRename),
+  tag: "Cart",
+  method: "put",
+  path: "/orders/{token}/tickets/{code}/name",
+  summary: "Change the name on a ticket of this order",
+  description:
+    "For ticket types whose names the buyer may change (`buyerCanRename`), until the ticket is scanned or its entry begins. Its QR code stays the same.",
+  params: z.object({
+    token: z
+      .string()
+      .regex(TOKEN_PATTERN)
+      .openapi({ param: { name: "token", in: "path" } }),
+    code: z
+      .string()
+      .max(100)
+      .openapi({ param: { name: "code", in: "path" } }),
+  }),
+  body: z.object({ name: AttendeeNameSchema.min(1) }),
+  ok: [204, "Changed"],
+  errors: ["invalid_request", "order_not_found", "ticket_not_renameable"],
+});
+
 const absolute = (path: string) => `${env().APP_URL ?? ""}${path}`;
 
 const paymentJson = (p: StartedPayment) => ({
@@ -86,6 +111,11 @@ export const paymentRoutes = new OpenAPIHono()
     // The order's token is its basket's: the seats stay counted for that network as long as the payment holds them.
     if (p.expiresAt) networkHolds.extend(token, new Date(p.expiresAt.getTime() + PAYMENT_GRACE_MS));
     return c.json(paymentJson(p), 200);
+  })
+  .openapi(renameRoute, async (c) => {
+    const { token, code } = c.req.valid("param");
+    await renameOwnTicket(token, code, c.req.valid("json").name);
+    return c.body(null, 204);
   })
   .openapi(refreshRoute, async (c) => {
     const { token } = c.req.valid("param");

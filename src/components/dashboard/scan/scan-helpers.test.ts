@@ -11,6 +11,7 @@ const performance = (over: Partial<ScanPerformance> = {}): ScanPerformance => ({
   slug: "2026-03-14-2000",
   startsAt: new Date("2026-03-14T20:00:00Z"),
   venueName: "Venue A",
+  slots: null,
   counts: { valid: 100, checkedIn: 0 },
   ...over,
 });
@@ -40,6 +41,10 @@ describe("resultToColor", () => {
     expect(resultToColor("ok")).toBe("green");
   });
 
+  it("returns green for a ticket that may come back in", () => {
+    expect(resultToColor("reentry")).toBe("green");
+  });
+
   it("returns orange for duplicate", () => {
     expect(resultToColor("duplicate")).toBe("orange");
   });
@@ -54,6 +59,10 @@ describe("resultToColor", () => {
 
   it("returns red for cancelled", () => {
     expect(resultToColor("cancelled")).toBe("red");
+  });
+
+  it("returns red for a scan outside the entry times", () => {
+    expect(resultToColor("outside_hours")).toBe("red");
   });
 
   it("returns red for unknown result", () => {

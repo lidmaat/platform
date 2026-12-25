@@ -12,7 +12,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { EVENT_VISIBILITIES } from "@/core/events";
+import { EVENT_VISIBILITIES, MAX_OFFER_HOURS } from "@/core/events";
 import { orderLocales, LOCALE_NAMES, type Locale } from "@/core/locale";
 import { MAX_SLUG_LENGTH } from "@/core/text";
 import { type EventDetail } from "@/modules/events";
@@ -35,6 +35,7 @@ export function EventForm({
   const { run, pending, error } = useApiAction({ refresh: false });
   const [saved, setSaved] = useState(false);
   const [dirty, setDirty] = useState(false);
+  const [waitingList, setWaitingList] = useState(event.waitingList);
   useUnsavedGuard(dirty || pending);
   const ordered = orderLocales({ locales, defaultLocale });
 
@@ -55,6 +56,8 @@ export function EventForm({
           seasonId: seasonId || null,
           visibility: oneOf(EVENT_VISIBILITIES, form.get("visibility")),
           preventSingleSeats: form.get("preventSingleSeats") === "on",
+          waitingList,
+          ...(waitingList && { offerHours: Number(form.get("offerHours")) }),
         },
       }),
     );
@@ -149,13 +152,42 @@ export function EventForm({
               name="preventSingleSeats"
               type="checkbox"
               defaultChecked={event.preventSingleSeats}
-              className="mt-1 size-4"
+              className="mt-0.5"
             />
             <div>
               <FieldLabel htmlFor="preventSingleSeats">{t("preventSingleSeats")}</FieldLabel>
               <FieldDescription>{t("preventSingleSeatsHint")}</FieldDescription>
             </div>
           </Field>
+          <Field orientation="horizontal">
+            <input
+              id="waitingList"
+              type="checkbox"
+              checked={waitingList}
+              onChange={(e) => setWaitingList(e.target.checked)}
+              className="mt-1 size-4"
+            />
+            <div>
+              <FieldLabel htmlFor="waitingList">{t("waitingList")}</FieldLabel>
+              <FieldDescription>{t("waitingListHint")}</FieldDescription>
+            </div>
+          </Field>
+          {waitingList && (
+            <Field>
+              <FieldLabel htmlFor="offerHours">{t("offerHours")}</FieldLabel>
+              <Input
+                id="offerHours"
+                name="offerHours"
+                type="number"
+                min={1}
+                max={MAX_OFFER_HOURS}
+                defaultValue={event.offerHours}
+                required
+                className="w-28"
+              />
+              <FieldDescription>{t("offerHoursHint")}</FieldDescription>
+            </Field>
+          )}
           {error && (
             <Alert variant="destructive">
               <AlertDescription>{error}</AlertDescription>
