@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 import { type ScanPerformance } from "@/modules/orders";
 import { useScanDates } from "./format";
 import { ManualSearch } from "./manual-search";
-import { hasTicket, resultToColor } from "./scan-core";
+import { type ApiScanResult, hasTicket, resultToColor } from "./scan-core";
 import { CameraFeed, CheckingHint, ScanAnnouncement, ScanErrorAlert } from "./scan-parts";
 import { useOrderGroup } from "./use-order-group";
 import { useScanSession } from "./use-scan-session";
@@ -93,6 +93,7 @@ export function ScanMode({
   onExit: () => void;
 }) {
   const t = useTranslations("scanMode");
+  const tScan = useTranslations("scan");
   const locale = useLocale();
   const dates = useScanDates();
   const problemText = useProblemText();
@@ -111,19 +112,37 @@ export function ScanMode({
   }, [exitHint]);
   const overlay = useOverlayFocus();
 
+  // A day with time slots has no one time to name.
+  const startsAt = performance?.slots ? null : (performance?.startsAt ?? null);
+  /** Whose ticket and which seat, or which extra and whose; null for a code that is neither. */
+  const whoOf = (outcome: ApiScanResult) => {
+    if ("extra" in outcome) return `${resolveText(outcome.extra.name, locale, locale)} · ${outcome.extra.buyerName}`;
+    if (!hasTicket(outcome)) return null;
+    const { attendeeName, seat } = outcome.ticket;
+    return `${attendeeName}${seat ? ` · ${seat.groupLabel} ${seat.label}` : ""}`;
+  };
+
   // The last scans of this session, newest first (added while rendering the new result).
   const [history, setHistory] = useState<{ sequence: number; color: ScanColor; text: string; time: string | null }[]>([]);
   if (scanResult && history[0]?.sequence !== scanResult.sequence) {
     const { outcome } = scanResult;
-    const ticket = hasTicket(outcome) ? outcome.ticket : null;
-    const seat = ticket?.seat ? ` · ${ticket.seat.groupLabel} ${ticket.seat.label}` : "";
-    const time = outcome.result === "ok" ? outcome.checkedInAt : outcome.result === "duplicate" ? outcome.firstCheckedIn.at : null;
+    const who = whoOf(outcome);
+    const time =
+      outcome.result === "ok"
+        ? outcome.checkedInAt
+        : outcome.result === "duplicate" || outcome.result === "reentry"
+          ? outcome.firstCheckedIn.at
+          : outcome.result === "extra_ok"
+            ? outcome.handedOutAt
+            : outcome.result === "extra_duplicate"
+              ? outcome.handedOut.at
+              : null;
     setHistory(
       [
         {
           sequence: scanResult.sequence,
           color: resultToColor(outcome.result),
-          text: ticket ? `${ticket.attendeeName}${seat} – ${verdictOf(outcome, performance?.startsAt ?? null).title}` : t("historyInvalid"),
+          text: who ? `${who} – ${verdictOf(outcome, startsAt).title}` : t("historyInvalid"),
           time: time ? dates.time(time) : null,
         },
         ...history,
@@ -131,7 +150,8 @@ export function ScanMode({
     );
   }
 
-  const verdict = scanResult ? verdictOf(scanResult.outcome, performance?.startsAt ?? null) : null;
+  const who = scanResult && whoOf(scanResult.outcome);
+  const verdict = scanResult ? verdictOf(scanResult.outcome, startsAt) : null;
   const whatNow = scanResult ? whatNowOf(scanResult.outcome) : null;
   const ticket = scanResult && hasTicket(scanResult.outcome) ? scanResult.outcome.ticket : null;
   const counts = group.counts ?? session.counts;
@@ -157,7 +177,8 @@ export function ScanMode({
         <div className="min-w-0 flex-1">
           <p className="truncate font-semibold">{performance ? resolveText(performance.eventTitle, locale, locale) : ""}</p>
           <p className="truncate text-sm text-white">
-            {performance ? `${dates.day(performance.startsAt)} · ${dates.time(performance.startsAt)}` : ""}
+            {performance &&
+              `${dates.day(performance.startsAt)} · ${performance.slots ? tScan("slots", { count: performance.slots }) : dates.time(performance.startsAt)}`}
           </p>
         </div>
         {counts && (
@@ -204,12 +225,8 @@ export function ScanMode({
               <Icon aria-hidden className="size-10 shrink-0" strokeWidth={2.2} />
               <div className="min-w-0 flex-1">
                 <h2 className="font-heading text-3xl leading-tight font-bold">{verdict.title}</h2>
-                <p className="truncate font-medium">
-                  {ticket
-                    ? `${ticket.attendeeName}${ticket.seat ? ` · ${ticket.seat.groupLabel} ${ticket.seat.label}` : ""}`
-                    : verdict.reason}
-                </p>
-                {ticket && <p className="text-sm">{verdict.reason}</p>}
+                <p className="truncate font-medium">{who ?? verdict.reason}</p>
+                {who && <p className="text-sm">{verdict.reason}</p>}
               </div>
               <Button
                 variant="outline"

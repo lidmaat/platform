@@ -2,15 +2,18 @@ import { createRoute, z } from "@hono/zod-openapi";
 import type { Context, MiddlewareHandler } from "hono";
 import { ADDRESS_COUNTRIES } from "@/core/address";
 import { type ErrorCode, ERRORS } from "@/core/errors";
+import { MAX_DISCOUNT_CODE_LENGTH } from "@/core/discounts";
 import { FILE_PURPOSES } from "@/core/files";
 import { ADDRESS_LIMITS, MAX_TITLE_LENGTH } from "@/core/constants";
 import { LOCALES } from "@/core/locale";
 import { MAX_PRICE_CENTS } from "@/core/money";
+import { MAX_ATTENDEE_NAME_LENGTH } from "@/core/orders";
 import { isSafeText } from "@/core/text";
 import { isPlausibleDate } from "@/core/time";
-import { MAX_ZONE_PRICES, TICKET_PRICINGS, TICKET_VISIBILITIES } from "@/core/events";
+import { PASS_SALES, PASS_SCANS, MAX_ZONE_PRICES, TICKET_PRICINGS, TICKET_VISIBILITIES } from "@/core/events";
 import { type Permission } from "@/core/security/permissions";
 import { userActor } from "@/modules/audit";
+import type { TicketType } from "@/modules/events";
 import { KEY, LayoutSchema } from "@/seating/layout";
 import { requireStaff, requireUser, sessionSecurity, type StaffEnv, type UserEnv } from "./middleware";
 import { problemResponse } from "./problem";
@@ -172,6 +175,9 @@ export const safeText = (max: number, options: { multiline?: boolean } = {}) =>
     .max(max)
     .refine((s) => isSafeText(s, options), "Contains characters that are not allowed");
 
+/** The name on a ticket. */
+export const AttendeeNameSchema = safeText(MAX_ATTENDEE_NAME_LENGTH).openapi({ example: "An Peeters" });
+
 export const AddressSchema = z
   .object({
     street: safeText(ADDRESS_LIMITS.street).openapi({ example: "Kerkstraat 1" }),
@@ -216,6 +222,14 @@ export const RequiredLocalizedTextSchema = LocalizedTextSchema.transform((text) 
  */
 export const orNull = <T extends z.ZodType>(schema: T) => z.union([schema, z.null()]);
 
+/** A discount code as someone types it; whether it counts is decided with the price. */
+export const TypedCodeSchema = orNull(safeText(MAX_DISCOUNT_CODE_LENGTH)).openapi({ example: "LEDEN" });
+
+/** Discounts on a basket or an order. */
+export const GivenDiscountsSchema = z
+  .array(z.object({ name: LocalizedTextSchema, code: orNull(z.string()), amountCents: z.number().int() }))
+  .openapi({ description: "What comes off the prices, per discount." });
+
 /** A date as the API shows it (ISO 8601), or null for no date. */
 export function iso(date: Date): string;
 export function iso(date: Date | null): string | null;
@@ -252,6 +266,31 @@ export const FileSchema = z
   })
   .openapi("File");
 
+const clockTime = z
+  .string()
+  .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "HH:MM")
+  .nullable();
+export const TicketTypeDatesSchema = z.array(z.object({ performanceId: z.uuid(), entryFrom: clockTime, entryUntil: clockTime })).openapi({
+  description:
+    "The dates it is sold on; null = all of them, also those added later. With when it gives entry there, on the organization's " +
+    "clocks (null = no limit); an `entryUntil` that is not after `entryFrom` is after midnight.",
+  example: [{ performanceId: "019e0000-0000-7000-8000-000000000000", entryFrom: "18:00", entryUntil: "02:00" }],
+});
+
+/** The dates of a pass, for who holds or buys it. */
+export const PassDatesSchema = orNull(
+  z.array(z.object({ startsAt: z.iso.datetime(), entryFrom: clockTime, entryUntil: clockTime })),
+).openapi({
+  description: "A pass: every date it gives entry to. Null for a ticket for one date.",
+});
+
+export const EarlyZonePricesSchema = z
+  .record(z.string().regex(KEY), z.number().int().min(1).max(MAX_PRICE_CENTS))
+  .refine((v) => Object.keys(v).length <= MAX_ZONE_PRICES, { message: `At most ${MAX_ZONE_PRICES} zones.` })
+  .openapi({ description: "The early price in zones that have a price of their own; one that is not listed keeps its price." });
+
+export const ticketTypeJson = (t: TicketType) => ({ ...t, earlyUntil: iso(t.earlyUntil) });
+
 export const TicketTypeSchema = z
   .object({
     id: z.uuid(),
@@ -264,6 +303,39 @@ export const TicketTypeSchema = z
     minPerOrder: z.number().int().nullable(),
     maxPerOrder: z.number().int().nullable(),
     maxPerPerformance: z.number().int().nullable().openapi({ description: "E.g. at most 20 free tickets per performance." }),
-    requiresAttendeeName: z.boolean(),
+    requiresAttendeeName: z.boolean().openapi({ description: "Online every ticket needs a name; at the box office it is optional." }),
+    buyerCanRename: z.boolean().openapi({
+      description: "The buyer may change those names on the order page, until the ticket is scanned or its entry begins. Staff always may.",
+    }),
+    dates: TicketTypeDatesSchema.nullable(),
+    passScan: z
+      .enum(PASS_SCANS)
+      .nullable()
+      .openapi({
+        description:
+          "Set = a pass: one ticket for all its `dates` (at least two, without numbered seats), which takes a place on each. How often it " +
+          "goes in: `once` for all dates together, once `per_day`, or once `per_date`. `visits` = a card for `visits` visits, one per " +
+          "date: it takes no places. Null = a ticket for one date.",
+      }),
+    visits: z.number().int().nullable().openapi({ description: "With `passScan: visits`: how many visits the card is for." }),
+    flexDates: z.number().int().nullable().openapi({
+      description: "Set = a flex pass: for one price the buyer chooses this many of its dates, and gets a ticket for each.",
+    }),
+    passSaleUntil: z.enum(PASS_SALES).openapi({ description: "A pass is sold online until this date of it starts." }),
+    reentry: z.boolean().openapi({ description: "A ticket that is in already may leave and come back in (scan result `reentry`)." }),
+    persons: z.number().int().openapi({
+      description:
+        "More than 1 = a family ticket: its price is for this many people. It takes that many places (or seats) and gives a ticket each.",
+    }),
+    earlyPriceCents: z.number().int().nullable().openapi({
+      description: "The price until `earlyUntil` and for the first `earlyQuantity` tickets, whichever ends first. Null = no early price.",
+    }),
+    earlyZonePrices: EarlyZonePricesSchema,
+    earlyUntil: z.iso.datetime().nullable(),
+    earlyQuantity: z
+      .number()
+      .int()
+      .nullable()
+      .openapi({ description: "Tickets sold so far, over all dates, decide whether it still counts." }),
   })
   .openapi("TicketType");

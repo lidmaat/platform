@@ -1,9 +1,10 @@
 import { type Metadata } from "next";
 import { getFormatter, getLocale, getTranslations } from "next-intl/server";
 import Link from "next/link";
-import { ChevronRightIcon } from "lucide-react";
+import { ChevronDownIcon, ChevronRightIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { ROUTES } from "@/core/constants";
+import { slotDays } from "@/core/events";
 import { resolveText } from "@/core/text";
 import { requireStaffPage, staffCan } from "@/modules/auth/session";
 import { eventChoices } from "@/modules/events";
@@ -46,43 +47,72 @@ export default async function EventOverviewPage({ params }: PageProps<"/dashboar
     );
   }
 
+  const dateRow = (p: (typeof found.performances)[number]) => {
+    const s = sales.performances.get(p.id) ?? { tickets: 0, checkedIn: 0, free: 0 };
+    return (
+      <li key={p.id}>
+        <Link href={ROUTES.eventDate(found.slug, p.slug)} className="flex items-center gap-4 p-4 hover:bg-muted/50">
+          <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-6 gap-y-1">
+            <span className="min-w-48 flex-1">
+              <span className="font-medium">
+                {format.dateTime(p.startsAt, {
+                  weekday: "short",
+                  day: "numeric",
+                  month: "long",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                  timeZone,
+                })}
+              </span>
+              <span className="block text-sm text-muted-foreground">
+                {[p.venueId ? venueName.get(p.venueId) : null, resolveText(p.label, locale, fallback) || null].filter(Boolean).join(" · ")}
+              </span>
+            </span>
+            {p.status === "cancelled" ? (
+              <Badge variant="outline">{t("overview.cancelled")}</Badge>
+            ) : (
+              <span className="text-sm text-muted-foreground tabular-nums">
+                {t("overview.counts", { tickets: s.tickets, checkedIn: s.checkedIn, free: s.free ?? t("numbers.unlimited") })}
+              </span>
+            )}
+          </span>
+          <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+        </Link>
+      </li>
+    );
+  };
+
   return (
     <section className="space-y-3">
       <h2 className="text-lg font-semibold">{t("overview.dates")}</h2>
       <ul className="divide-y rounded-xl border bg-card">
-        {found.performances.map((p) => {
-          const s = sales.performances.get(p.id) ?? { tickets: 0, checkedIn: 0, free: 0 };
+        {slotDays(found.performances, timeZone).map((slots) => {
+          if (slots.length === 1) return dateRow(slots[0]!);
+          const sold = slots.map((p) => sales.performances.get(p.id) ?? { tickets: 0, checkedIn: 0, free: 0 });
+          const sum = (of: (s: (typeof sold)[number]) => number) => sold.reduce((n, s) => n + of(s), 0);
           return (
-            <li key={p.id}>
-              <Link href={ROUTES.eventDate(found.slug, p.slug)} className="flex items-center gap-4 p-4 hover:bg-muted/50">
-                <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-6 gap-y-1">
-                  <span className="min-w-48 flex-1">
-                    <span className="font-medium">
-                      {format.dateTime(p.startsAt, {
-                        weekday: "short",
-                        day: "numeric",
-                        month: "long",
-                        hour: "2-digit",
-                        minute: "2-digit",
-                        timeZone,
+            <li key={slots[0]!.id}>
+              <details>
+                <summary className="flex cursor-pointer items-center gap-4 p-4 hover:bg-muted/50">
+                  <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-6 gap-y-1">
+                    <span className="min-w-48 flex-1 font-medium">
+                      {format.dateTime(slots[0]!.startsAt, { weekday: "short", day: "numeric", month: "long", timeZone })}
+                      <span className="block text-sm font-normal text-muted-foreground">
+                        {t("overview.slots", { count: slots.length })}
+                      </span>
+                    </span>
+                    <span className="text-sm text-muted-foreground tabular-nums">
+                      {t("overview.counts", {
+                        tickets: sum((s) => s.tickets),
+                        checkedIn: sum((s) => s.checkedIn),
+                        free: sold.some((s) => s.free === null) ? t("numbers.unlimited") : sum((s) => s.free ?? 0),
                       })}
                     </span>
-                    <span className="block text-sm text-muted-foreground">
-                      {[p.venueId ? venueName.get(p.venueId) : null, resolveText(p.label, locale, fallback) || null]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </span>
                   </span>
-                  {p.status === "cancelled" ? (
-                    <Badge variant="outline">{t("overview.cancelled")}</Badge>
-                  ) : (
-                    <span className="text-sm text-muted-foreground tabular-nums">
-                      {t("overview.counts", { tickets: s.tickets, checkedIn: s.checkedIn, free: s.free })}
-                    </span>
-                  )}
-                </span>
-                <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-              </Link>
+                  <ChevronDownIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                </summary>
+                <ul className="divide-y border-t pl-4">{slots.map(dateRow)}</ul>
+              </details>
             </li>
           );
         })}

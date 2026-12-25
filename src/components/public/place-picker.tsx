@@ -3,10 +3,19 @@
 import { MinusIcon, PlusIcon } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useCallback, useMemo, useState } from "react";
-import { useAnnouncer, useBasket } from "@/components/public/use-basket";
-import { BasketBar, CartSummary, type CartPlace, type CartSeat, useBasketText, useSeatName } from "@/components/public/cart-summary";
+import { releaseSeat, useAnnouncer, useBasket } from "@/components/public/use-basket";
+import {
+  BasketBar,
+  CartSummary,
+  type CartPlace,
+  type CartSeat,
+  ticketCount,
+  useBasketText,
+  useSeatName,
+} from "@/components/public/cart-summary";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { type EarlyInfo, earlyText, type EntryTimes, entryText, type PassDate, passText } from "@/core/events";
 import type { Locale } from "@/core/locale";
 import { resolveText, type LocalizedText } from "@/core/text";
 import { apiRequest } from "@/lib/api-client";
@@ -14,7 +23,16 @@ import { apiRequest } from "@/lib/api-client";
 // Places without a seat (free seating, design doc 05 §3): the buyer says how many of each ticket type
 // they want, and the server holds that many in the basket. The count of places left is live.
 
-export type PlaceTicketType = { id: string; name: LocalizedText; priceCents: number | null; maxPerOrder: number | null };
+export type PlaceTicketType = {
+  id: string;
+  name: LocalizedText;
+  priceCents: number | null;
+  early: EarlyInfo | null;
+  persons: number;
+  maxPerOrder: number | null;
+  visits: number | null;
+  passDates: PassDate[] | null;
+} & EntryTimes;
 
 export function PlacePicker({
   eventSlug,
@@ -30,8 +48,8 @@ export function PlacePicker({
   eventSlug: string;
   performanceSlug: string;
   ticketTypes: PlaceTicketType[];
-  /** Places left when the page was made; live updates take over from there. */
-  freePlaces: number;
+  /** Places left when the page was made (null = unlimited); live updates take over from there. */
+  freePlaces: number | null;
   /** The most tickets one order may hold. */
   ticketLimit: number;
   locale: Locale;
@@ -41,6 +59,9 @@ export function PlacePicker({
 }) {
   const t = useTranslations("public.cart");
   const tp = useTranslations("public.places");
+  const tPublic = useTranslations("public");
+  const tEntry = useTranslations("public.entry");
+  const tEarly = useTranslations("public.early");
   const format = useFormatter();
   const { announce, region } = useAnnouncer();
   const seatName = useSeatName();
@@ -48,9 +69,9 @@ export function PlacePicker({
   const [freePlaces, setFreePlaces] = useState(initialFree);
   // Other buyers' baskets change what is left.
   const update = useCallback(({ freePlaces: free }: { freePlaces?: number | null }) => {
-    if (typeof free === "number") setFreePlaces(free);
+    if (free !== undefined) setFreePlaces(free);
   }, []);
-  const { cart, setCart, empty, left, notice, setNotice, availability, reload, ask, pending, error, clearError } = useBasket({
+  const { cart, setCart, empty, left, notice, setNotice, availability, reload, ask, removeFlex, pending, error, clearError } = useBasket({
     eventSlug,
     performanceSlug,
     allHeldText: tp("allHeld"),
@@ -60,12 +81,13 @@ export function PlacePicker({
     onMessage: update,
   });
 
+  // A pass is one line in the basket, whatever date's page it was chosen on.
   const mine = useMemo(() => {
     const result = new Map<string, number>();
-    for (const p of cart?.places ?? []) if (p.performanceSlug === performanceSlug) result.set(p.ticketTypeId, p.quantity);
+    for (const p of cart?.places ?? []) if (p.passDates || p.performanceSlug === performanceSlug) result.set(p.ticketTypeId, p.quantity);
     return result;
   }, [cart, performanceSlug]);
-  const inBasket = (cart?.seats.length ?? 0) + (cart?.places.reduce((n, p) => n + p.quantity, 0) ?? 0);
+  const inBasket = ticketCount(cart);
 
   async function change(ticketTypeId: string, quantity: number, slug = performanceSlug) {
     if (pending || !canOrder) return;
@@ -82,11 +104,7 @@ export function PlacePicker({
 
   async function removeSeat(seat: CartSeat) {
     if (pending) return;
-    const result = await ask(() =>
-      apiRequest("POST", "/cart/seats/release", {
-        body: { eventSlug: seat.eventSlug, performanceSlug: seat.performanceSlug, seatKeys: [seat.seatKey] },
-      }),
-    );
+    const result = await ask(() => releaseSeat(cart, seat));
     if (result?.ok) {
       setCart(result.data);
       announce(`${t("removed", { seat: seatName(seat) })} ${basketText(result.data)}`);
@@ -100,23 +118,40 @@ export function PlacePicker({
       <div className="space-y-3">
         {region}
         <p className="text-sm text-muted-foreground">
-          {freePlaces > 0 ? tp("left", { count: freePlaces }) : availability === "all_held" ? tp("allHeld") : tp("soldOut")}
+          {freePlaces === null
+            ? tp("unlimited")
+            : freePlaces > 0
+              ? tp("left", { count: freePlaces })
+              : availability === "all_held"
+                ? tp("allHeld")
+                : tp("soldOut")}
         </p>
         <ul className="divide-y rounded-xl border bg-card">
           {ticketTypes.map((type) => {
             const quantity = mine.get(type.id) ?? 0;
             const name = resolveText(type.name, locale, fallback);
+            const entry = type.passDates ? passText(type.passDates, format, tEntry, timeZone) : entryText(type, tEntry);
             const canAdd =
               canOrder &&
               !pending &&
-              freePlaces > 0 &&
-              inBasket < ticketLimit &&
+              (type.visits !== null || freePlaces === null || freePlaces >= type.persons) &&
+              inBasket + type.persons <= ticketLimit &&
               (type.maxPerOrder === null || quantity < type.maxPerOrder);
             return (
               <li key={type.id} className="flex items-center justify-between gap-3 p-3">
                 <span>
                   <span className="block font-medium">{name}</span>
-                  <span className="text-sm text-muted-foreground">{type.priceCents === null ? tp("free") : euros(type.priceCents)}</span>
+                  {type.visits && <span className="block text-sm">{tPublic("visitsHint", { count: type.visits })}</span>}
+                  {entry && <span className="block text-sm">{entry}</span>}
+                  <span className="block text-sm text-muted-foreground">
+                    {type.priceCents === null ? tp("free") : euros(type.priceCents)}
+                    {type.persons > 1 && ` · ${tPublic("persons", { count: type.persons })}`}
+                  </span>
+                  {type.early && (
+                    <span className="block text-sm text-muted-foreground">
+                      {earlyText(type.early, euros(type.early.regularCents), format, tEarly, timeZone)}
+                    </span>
+                  )}
                 </span>
                 <span className="flex items-center gap-2">
                   <Button
@@ -164,17 +199,17 @@ export function PlacePicker({
         {empty && <p className="text-sm text-muted-foreground">{canOrder ? tp("empty") : t("cannotOrder")}</p>}
         <CartSummary
           cart={cart}
-          eventSlug={eventSlug}
           left={left}
           performanceSlug={performanceSlug}
           timeZone={timeZone}
           fallback={fallback}
           pending={pending}
           onRemoveSeat={(seat) => void removeSeat(seat)}
+          onRemoveFlex={(id) => void removeFlex(id)}
           onRemovePlace={(place: CartPlace) => void change(place.ticketTypeId, 0, place.performanceSlug)}
         />
       </aside>
-      <BasketBar cart={cart} left={left} eventSlug={eventSlug} />
+      <BasketBar cart={cart} left={left} />
     </div>
   );
 }

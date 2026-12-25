@@ -9,7 +9,8 @@ import { simulateTestOutcome, startPayment } from "@/modules/payments";
 import { findPublicPerformance, seatStateSnapshot } from "@/modules/events/public-performance";
 import { findPublicEvent } from "@/modules/events/public";
 import { resetDatabase, seedOrg, signInAs, apiCall, json, failure } from "@test/helpers";
-import { cancelOrder, checkout, expireCarts, getCart, setPlaces } from "./index";
+import { publishedRowEvent } from "@test/shop";
+import { cancelOrder, checkout, eventSales, expireCarts, getCart, getHall, sellAtBoxOffice, setPlaces } from "./index";
 
 // Free seating: places without a seat, counted against the performance's capacity.
 
@@ -20,7 +21,7 @@ const year = new Date().getFullYear() + 1;
 const call = (method: string, path: string, body?: object) => apiCall(api, method, path, { cookie: admin, body });
 
 /** A published event with one performance of `capacity` free places and two ticket types. */
-async function freeEvent(capacity = 10, typeExtra: object = {}) {
+async function freeEvent(capacity: number | null = 10, typeExtra: object = {}) {
   const eventId = (await json<{ id: string }>(call("POST", "/events", { title: { nl: `Gala ${Math.random()}` } }))).id;
   const adult = await json<{ id: string }>(
     call("POST", `/events/${eventId}/ticket-types`, { name: { nl: "Volwassene" }, pricing: "fixed", priceCents: 1000, ...typeExtra }),
@@ -133,10 +134,36 @@ describe("setPlaces", () => {
     expect((await failure(places(other, free, 11))).code).toBe("cart_full");
   });
 
-  it("cannot hold places of a performance with a seating plan or without capacity", async () => {
-    const { eventId, adult } = await freeEvent();
-    const bare = await json<{ id: string }>(call("POST", `/events/${eventId}/performances`, { startsAt: `${year}-03-15T20:00:00+01:00` }));
-    expect((await failure(places(bare.id, adult, 1))).code).toBe("places_not_for_sale");
+  it("cannot hold places of a performance with a seating plan", async () => {
+    const seated = await publishedRowEvent(admin);
+    expect((await failure(places(seated.performanceId, seated.typeIds[0]!, 1))).code).toBe("places_not_for_sale");
+  });
+
+  it("sells without a limit when the capacity is empty, and says so everywhere", async () => {
+    const { eventId, performanceId, adult } = await freeEvent(null);
+    const { slug, performances } = await json<{ slug: string; performances: { slug: string }[] }>(call("GET", `/events/${eventId}`));
+    const date = performances[0]!.slug;
+    for (let i = 0; i < 3; i++) await places(performanceId, adult, 10);
+    expect(await seatStateSnapshot(slug, date)).toMatchObject({ freePlaces: null, availability: "available" });
+    expect(await findPublicPerformance(slug, date)).toMatchObject({ freePlaces: null, performance: { numbered: false } });
+    expect((await eventSales(eventId)).performances.get(performanceId)).toMatchObject({ free: null });
+    expect((await getHall(performanceId))!.counts).toMatchObject({ held: 30, free: null });
+    const buyer = { firstName: "A", lastName: "B", email: null, phone: null };
+    const sale = {
+      performanceId,
+      seats: [],
+      places: [{ ticketTypeId: adult, quantity: 50 }],
+      buyer,
+      locale: "nl",
+      payment: "cash",
+    } as const;
+    expect(await sellAtBoxOffice(sale, SYSTEM_ACTOR)).toMatchObject({ status: "confirmed" });
+  });
+
+  it("still keeps a ticket type's own maximum when places are unlimited", async () => {
+    const { performanceId, adult } = await freeEvent(null, { maxPerPerformance: 3 });
+    await places(performanceId, adult, 2);
+    expect((await failure(places(performanceId, adult, 2))).problems).toEqual([{ path: "places", message: "1" }]);
   });
 
   it("tells buyers how many places are left, and how the performance stands", async () => {

@@ -5,10 +5,11 @@ import { useLocale, useTranslations } from "next-intl";
 import { LoaderIcon, QrCodeIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { type Problem } from "@/core/errors";
+import { resolveText } from "@/core/text";
 import { useProblemText } from "@/lib/forms";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { formatSeat, formatTicketType, useScanDates } from "./format";
+import { formatSeat, formatTicketType, useEntryText, useScanDates } from "./format";
 import { hasTicket, type ApiScanResult } from "./scan-core";
 
 // Presentational parts of the scan mode (scan-mode.tsx): the camera feed, the error alert, the screen-reader announcement.
@@ -34,6 +35,7 @@ export function ScanAnnouncement({ result }: { result: { outcome: ApiScanResult;
   const t = useTranslations("scan");
   const locale = useLocale();
   const dates = useScanDates();
+  const entryOf = useEntryText();
   const parts: string[] = [];
   if (result) {
     const { outcome } = result;
@@ -42,7 +44,8 @@ export function ScanAnnouncement({ result }: { result: { outcome: ApiScanResult;
       parts.push(outcome.ticket.attendeeName, formatTicketType(outcome.ticket.ticketTypeName, locale));
       if (outcome.ticket.seat) parts.push(formatSeat(outcome.ticket.seat));
     }
-    const detail = resultDetail(outcome, t, dates.dateTime);
+    if ("extra" in outcome) parts.push(resolveText(outcome.extra.name, locale, locale), outcome.extra.buyerName);
+    const detail = outcome.result === "outside_hours" ? entryOf(outcome.entry) : resultDetail(outcome, t, dates.dateTime);
     if (detail) parts.push(detail);
   }
   return (
@@ -62,7 +65,7 @@ function resultDetail(
 ): string | null {
   if (outcome.result === "wrong_performance" && outcome.performance)
     return t("resultDetails.wrong_performance", { date: dateTime(outcome.performance.startsAt) });
-  if (outcome.result === "duplicate" && outcome.firstCheckedIn)
+  if ((outcome.result === "duplicate" || outcome.result === "reentry") && outcome.firstCheckedIn)
     return t("resultDetails.duplicate", {
       when: dateTime(outcome.firstCheckedIn.at),
       by: outcome.firstCheckedIn.by ?? t("unknown"),

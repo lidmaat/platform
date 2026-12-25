@@ -111,12 +111,17 @@ export function ManualSearch({ performanceId, onPick }: { performanceId: string 
                 <span className="min-w-0">
                   <span className="block font-semibold">{hit.attendeeName}</span>
                   <span className="block text-sm text-muted-foreground">
-                    {formatTicketType(hit.ticketTypeName, locale)} – {hit.orderNumber}
+                    {formatTicketType(hit.ticketTypeName, locale)}
+                    {hit.isExtra && ` (${t("extra")})`} – {hit.orderNumber}
                     {hit.seat && ` – ${formatSeat(hit.seat)}`}
                   </span>
                 </span>
                 <span className="shrink-0 text-sm text-muted-foreground">
-                  {hit.status === "cancelled" ? t("cancelled") : hit.checkedInAt ? t("relatedIn") : t("manualScan")}
+                  {hit.status === "cancelled"
+                    ? t("cancelled")
+                    : hit.checkedInAt
+                      ? t(hit.isExtra ? "handedOut" : "relatedIn")
+                      : t("manualScan")}
                 </span>
               </button>
             </li>

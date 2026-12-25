@@ -206,7 +206,7 @@ describe("the order page", () => {
     });
     expect(view.number).toMatch(/^\d{4}-000001$/);
     expect(view.lines).toHaveLength(2);
-    expect(view.lines[0]).toMatchObject({ seat: { groupKind: "row", groupLabel: "A" }, quantity: 1, totalCents: 1250 });
+    expect(view.lines[0]).toMatchObject({ seat: { groupKind: "row", groupLabel: "A" }, quantity: 1, priceCents: 1250 });
     expect(await findOrder("x".repeat(43))).toBeNull();
   });
 

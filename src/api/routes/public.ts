@@ -39,11 +39,9 @@ const seatStateRoute = defineRoute({
       .object({
         unavailable: z.record(z.string().regex(KEY), z.enum(["held", "sold", "blocked"])),
         availability: z.enum(AVAILABILITIES),
-        freePlaces: z
-          .number()
-          .int()
-          .nullable()
-          .openapi({ description: "Places without a seat still to be had; `null` at a performance with a seating plan." }),
+        freePlaces: z.number().int().nullable().openapi({
+          description: "Places without a seat still to be had; `null` when unlimited, or at a performance with a seating plan.",
+        }),
       })
       .openapi("SeatState"),
   ],

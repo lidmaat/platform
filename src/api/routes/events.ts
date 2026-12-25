@@ -1,6 +1,14 @@
 import { DomainError } from "@/core/errors";
 import { OpenAPIHono, z } from "@hono/zod-openapi";
-import { EVENT_STATUSES, EVENT_VISIBILITIES, PERFORMANCE_STATUSES, PUBLISH_PROBLEMS, PUBLISH_WARNINGS } from "@/core/events";
+import {
+  EVENT_STATUSES,
+  EVENT_VISIBILITIES,
+  MAX_OFFER_HOURS,
+  MAX_TIME_SLOTS,
+  PERFORMANCE_STATUSES,
+  PUBLISH_PROBLEMS,
+  PUBLISH_WARNINGS,
+} from "@/core/events";
 import { LOCALES } from "@/core/locale";
 import { MAX_SLUG_LENGTH, SLUG } from "@/core/text";
 import { isPlausibleDate } from "@/core/time";
@@ -8,6 +16,7 @@ import {
   changeEventStatus,
   createEvent,
   createPerformance,
+  createTimeSlots,
   deleteEvent,
   deletePerformance,
   duplicateEvent,
@@ -24,6 +33,7 @@ import {
   IdParams,
   LocalizedTextSchema,
   RequiredLocalizedTextSchema,
+  ticketTypeJson,
   TicketTypeSchema,
   actorOf,
   defineRoute,
@@ -62,7 +72,7 @@ const PerformanceSchema = z
       .number()
       .int()
       .nullable()
-      .openapi({ description: "Free seating places (with a seating plan: on top of its seats); null = none." }),
+      .openapi({ description: "Free seating places; null = unlimited, or none next to a seating plan." }),
     seatingPlanId: z.uuid().nullable().openapi({ description: "Seating plan of the venue (numbered seats); null = none." }),
     seatingPlanVersionId: z.uuid().nullable().openapi({
       description:
@@ -70,6 +80,9 @@ const PerformanceSchema = z
     }),
     label: LocalizedTextSchema.openapi({ example: { nl: "Première" } }),
     status: z.enum(PERFORMANCE_STATUSES),
+    timeSlot: z.boolean().openapi({
+      description: "A time slot: sold until it ends, shown to buyers under its day, and scanned together with the others of its day.",
+    }),
   })
   .openapi("Performance");
 
@@ -97,6 +110,8 @@ const EventSchema = z
     publishedAt: z.iso.datetime().nullable().openapi({ description: "First publication." }),
     visibility: z.enum(EVENT_VISIBILITIES),
     preventSingleSeats: z.boolean().openapi({ description: "Buyers cannot leave a single seat free when a better choice exists." }),
+    waitingList: z.boolean().openapi({ description: "Buyers can put themselves on a waiting list for a sold-out date." }),
+    offerHours: z.number().int().openapi({ description: "How long someone on that list has to take places that came free." }),
     seasonId: z.uuid().nullable(),
     duplicatedFromEventId: z.uuid().nullable(),
     performances: z.array(PerformanceSchema),
@@ -137,6 +152,8 @@ const EventPatchSchema = z
     seasonId: z.uuid().nullable(),
     visibility: z.enum(EVENT_VISIBILITIES),
     preventSingleSeats: z.boolean(),
+    waitingList: z.boolean(),
+    offerHours: z.number().int().min(1).max(MAX_OFFER_HOURS),
     imageFileId: z
       .uuid()
       .nullable()
@@ -158,13 +175,10 @@ const performanceFields = {
   endsAt: instant.nullable(),
   doorsOpenAt: instant.nullable(),
   venueId: z.uuid().nullable(),
-  capacity: z
-    .number()
-    .int()
-    .min(1)
-    .max(100_000)
-    .nullable()
-    .openapi({ description: "Omit to take the venue's default capacity (none when the performance gets a seating plan)." }),
+  capacity: z.number().int().min(1).max(100_000).nullable().openapi({
+    description:
+      "`null` = unlimited places. Omit to take the venue's default capacity (unlimited when it has none; no free places with a seating plan).",
+  }),
   seatingPlanId: z
     .uuid()
     .nullable()
@@ -195,7 +209,12 @@ const performanceJson = (p: Performance) => ({
   endsAt: iso(p.endsAt),
   doorsOpenAt: iso(p.doorsOpenAt),
 });
-const eventJson = (e: EventDetail) => ({ ...e, publishedAt: iso(e.publishedAt), performances: e.performances.map(performanceJson) });
+const eventJson = (e: EventDetail) => ({
+  ...e,
+  publishedAt: iso(e.publishedAt),
+  performances: e.performances.map(performanceJson),
+  ticketTypes: e.ticketTypes.map(ticketTypeJson),
+});
 const date = (v: string | null | undefined) => (v === undefined ? undefined : v === null ? null : new Date(v));
 
 /** What creating or changing an event or a performance can refuse with. */
@@ -213,8 +232,10 @@ const WRITE_ERRORS = [
   "performance_exists",
   "seating_plan_frozen",
   "performance_places_sold",
+  "performance_in_pass",
   "capacity_below_taken",
   "capacity_with_plan",
+  "capacity_required",
   "seating_plan_not_ready",
 ] as const;
 
@@ -301,6 +322,36 @@ const createPerformanceRoute = defineRoute({
   body: CreatePerformanceSchema,
   ok: [201, "Created", PerformanceSchema],
   errors: [...WRITE_ERRORS, "event_not_found"],
+});
+
+const day = z.iso.date().refine(isPlausibleDate, "Not between 2000 and 2100");
+const clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+
+const createSlotsRoute = defineRoute({
+  perm: "events.manage",
+  tag: "Events",
+  method: "post",
+  path: "/events/{id}/time-slots",
+  summary: "Add time slots",
+  description: `Makes performances that follow each other from \`from\` to \`until\`, the same on every day; at most ${MAX_TIME_SLOTS} at a time. All or none.`,
+  params: IdParams,
+  body: z
+    .object({
+      day: day.openapi({ example: "2027-07-01" }),
+      lastDay: day.openapi({ example: "2027-07-04" }),
+      from: clock.openapi({ example: "10:00", description: "On the organization's clocks." }),
+      until: clock.openapi({ example: "17:00", description: "When the last slot ends; `00:00` = midnight." }),
+      minutes: z
+        .number()
+        .int()
+        .min(5)
+        .max(24 * 60),
+      capacity: performanceFields.capacity.default(null),
+      venueId: z.uuid().nullable().default(null),
+    })
+    .openapi("CreateTimeSlots"),
+  ok: [201, "Created", z.object({ performances: z.array(PerformanceSchema) })],
+  errors: ["invalid_request", "event_not_found", "time_slots_invalid", "venue_invalid", "performance_exists"],
 });
 
 const patchPerformanceRoute = defineRoute({
@@ -399,6 +450,10 @@ export const eventsRoutes = new OpenAPIHono<StaffEnv>()
       actorOf(c),
     );
     return c.json(performanceJson(created), 201);
+  })
+  .openapi(createSlotsRoute, async (c) => {
+    const created = await createTimeSlots(c.req.valid("param").id, c.req.valid("json"), actorOf(c));
+    return c.json({ performances: created.map(performanceJson) }, 201);
   })
   .openapi(patchPerformanceRoute, async (c) => {
     const { id } = c.req.valid("param");

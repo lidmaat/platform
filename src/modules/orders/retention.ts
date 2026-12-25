@@ -58,35 +58,41 @@ export async function pruneOldOrders(now = new Date()): Promise<{ removed: numbe
   }
 
   const unpaidBefore = daysBefore(now, UNPAID_ORDER_RETENTION_DAYS);
-  const anonymised = await db()
-    .update(order)
-    .set({
-      buyerFirstName: null,
-      buyerLastName: null,
-      buyerEmail: null,
-      buyerPhone: null,
-      answers: {},
-      internalNote: null,
-      accessTokenSealed: null,
-    })
-    .where(
-      and(
-        or(
-          and(eq(order.status, "expired"), lt(order.expiresAt, unpaidBefore)),
-          // Cancelled before it was confirmed: no sale either.
-          and(eq(order.status, "cancelled"), isNull(order.confirmedAt), lt(order.cancelledAt, unpaidBefore)),
+  const anonymised = await db().transaction(async (tx) => {
+    const orders = await tx
+      .update(order)
+      .set({
+        buyerFirstName: null,
+        buyerLastName: null,
+        buyerEmail: null,
+        buyerPhone: null,
+        answers: {},
+        internalNote: null,
+        accessTokenSealed: null,
+      })
+      .where(
+        and(
+          or(
+            and(eq(order.status, "expired"), lt(order.expiresAt, unpaidBefore)),
+            // Cancelled before it was confirmed: no sale either.
+            and(eq(order.status, "cancelled"), isNull(order.confirmedAt), lt(order.cancelledAt, unpaidBefore)),
+          ),
+          isNotNull(order.number),
+          or(isNotNull(order.buyerFirstName), isNotNull(order.buyerLastName), isNotNull(order.buyerEmail), isNotNull(order.buyerPhone)),
+          notExists(
+            db()
+              .select({ one: sql`1` })
+              .from(payment)
+              .where(and(eq(payment.orderId, order.id), eq(payment.status, "paid"))),
+          ),
         ),
-        isNotNull(order.number),
-        or(isNotNull(order.buyerFirstName), isNotNull(order.buyerLastName), isNotNull(order.buyerEmail), isNotNull(order.buyerPhone)),
-        notExists(
-          db()
-            .select({ one: sql`1` })
-            .from(payment)
-            .where(and(eq(payment.orderId, order.id), eq(payment.status, "paid"))),
-        ),
-      ),
-    )
-    .returning({ id: order.id });
+      )
+      .returning({ id: order.id });
+    const ids = orders.map((o) => o.id);
+    // Who the tickets would have been for goes as well.
+    if (ids.length > 0) await tx.update(orderLine).set({ attendeeNames: [] }).where(inArray(orderLine.orderId, ids));
+    return orders;
+  });
   // Their mails hold the address too: the log of an order without a buyer goes, sooner than EMAIL_LOG_RETENTION_DAYS.
   await db()
     .delete(emailLog)

@@ -8,6 +8,7 @@ import { ExternalLinkIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { ROUTES } from "@/core/constants";
+import { passText } from "@/core/events";
 import { isUuid, resolveText } from "@/core/text";
 import { DEFAULT_LOCALE, isLocale } from "@/core/locale";
 import { can } from "@/core/security/permissions";
@@ -15,7 +16,16 @@ import { requireStaffPage } from "@/modules/auth/session";
 import { getOrderDetail } from "@/modules/orders";
 import { getLocaleSettings } from "@/modules/organization/request";
 import { StatusBadge } from "../order-list";
-import { CancelOrder, MailPreview, OrderNote, RecordRefund, ResendTickets, ResolveAttention, SettleRefund } from "./order-actions";
+import {
+  CancelOrder,
+  MailPreview,
+  OrderNote,
+  RecordRefund,
+  RenameTicket,
+  ResendTickets,
+  ResolveAttention,
+  SettleRefund,
+} from "./order-actions";
 
 // One order for the staff (design doc 05 §5): what was ordered, who by, how it was paid and what can be done with it.
 
@@ -29,9 +39,10 @@ export default async function OrderPage({ params }: PageProps<"/dashboard/ticket
   const { id } = await params;
   const order = isUuid(id) ? await getOrderDetail(id, { withBuyerPage: can(role, "orders.create") }) : null;
   if (!order) notFound();
-  const [t, tMap, format, localeName, { fallback, timeZone }] = await Promise.all([
+  const [t, tMap, tEntry, format, localeName, { fallback, timeZone }] = await Promise.all([
     getTranslations("orders.detail"),
     getTranslations("seatMap"),
+    getTranslations("public.entry"),
     getFormatter(),
     getLocale(),
     getLocaleSettings(),
@@ -51,14 +62,48 @@ export default async function OrderPage({ params }: PageProps<"/dashboard/ticket
   const refundDue = order.payments.some((p) => p.refundableCents > 0);
   const mailName = (template: string) => (MAIL_TEMPLATES.has(template) ? t(`mailTemplates.${template as MailTemplate}`) : template);
   const cancellable = order.status === "confirmed" || order.status === "pending_payment";
-  const cancellableTickets = order.tickets
-    .filter((tk) => tk.status === "valid")
-    .map((tk) => ({
-      id: tk.id,
-      label: tk.seat ? seatName(tk.seat) : name(tk.ticketTypeName),
-      detail: tk.seat ? name(tk.ticketTypeName) : "",
-      priceCents: tk.priceCents,
-    }));
+  const severalDates = new Set(order.tickets.map((tk) => tk.startsAt.getTime())).size > 1;
+  // A family ticket is one: it is only cancelled as a whole.
+  const units = [
+    ...Map.groupBy(
+      order.tickets.filter((tk) => tk.status === "valid"),
+      (tk) => tk.familyId ?? tk.id,
+    ).entries(),
+  ];
+  const cancellableItems = [
+    ...units.map(([key, own]) => {
+      const [first] = own as [(typeof own)[number]];
+      // The tickets of a flex pass are for one person on several dates, those of a family ticket for several on one.
+      const flex = new Set(own.map((tk) => tk.startsAt.getTime())).size > 1;
+      const seats = own.flatMap((tk) => (tk.seat ? [seatName(tk.seat)] : [])).join(", ");
+      return {
+        id: key,
+        ticketIds: own.map((tk) => tk.id),
+        extraItemIds: [],
+        label: seats || name(first.ticketTypeName),
+        detail: [
+          seats && name(first.ticketTypeName),
+          flex ? own.map((tk) => when(tk.startsAt)).join(", ") : first.familyId && own.length > 1 && t("persons", { count: own.length }),
+          [...new Set(own.flatMap((tk) => tk.attendeeName ?? []))].join(", "),
+        ]
+          .filter(Boolean)
+          .join(" · "),
+        priceCents: own.reduce((sum, tk) => sum + tk.priceCents, 0),
+      };
+    }),
+    ...order.extras.flatMap((e) =>
+      e.items
+        .filter((i) => i.status === "valid")
+        .map((i) => ({
+          id: i.id,
+          ticketIds: [],
+          extraItemIds: [i.id],
+          label: name(e.name),
+          detail: i.handedOutAt ? t("handedOut", { time: when(i.handedOutAt) }) : t("extras"),
+          priceCents: e.unitPriceCents,
+        })),
+    ),
+  ];
   const paidLeftCents = order.payments.reduce((sum, p) => sum + (p.status === "paid" ? p.amountCents - p.refundedCents : 0), 0);
 
   return (
@@ -152,12 +197,32 @@ export default async function OrderPage({ params }: PageProps<"/dashboard/ticket
               <li key={l.id} className="flex justify-between gap-3 p-3">
                 <span>
                   {name(l.eventTitle)}
-                  <span className="block text-muted-foreground">{when(l.startsAt)}</span>
+                  <span className="block text-muted-foreground">
+                    {l.passDates ? passText(l.passDates, format, tEntry, timeZone) : when(l.startsAt)}
+                  </span>
                   <span className="block text-muted-foreground">
                     {l.seat ? `${seatName(l.seat)} ·` : `${l.quantity} ×`} {name(l.ticketTypeName)}
+                    {l.persons > 1 && ` (${t("persons", { count: l.persons })})`}
                   </span>
                 </span>
-                <span className="tabular-nums">{euros(l.totalCents)}</span>
+                <span className="tabular-nums">{euros(l.totalCents + l.discountCents)}</span>
+              </li>
+            ))}
+            {order.extras.map((e) => (
+              <li key={e.id} className="flex justify-between gap-3 p-3">
+                <span>
+                  {e.quantity} × {name(e.name)}
+                </span>
+                <span className="tabular-nums">{euros(e.totalCents)}</span>
+              </li>
+            ))}
+            {order.discounts.map((d, i) => (
+              <li key={`discount-${i}`} className="flex justify-between gap-3 p-3">
+                <span>
+                  {t("discount", { name: name(d.name) })}
+                  {d.code && <span className="text-muted-foreground"> ({d.code})</span>}
+                </span>
+                <span className="tabular-nums">{euros(-d.amountCents)}</span>
               </li>
             ))}
             <li className="flex justify-between gap-3 p-3 font-semibold">
@@ -178,14 +243,44 @@ export default async function OrderPage({ params }: PageProps<"/dashboard/ticket
                 <span>
                   {tk.seat ? seatName(tk.seat) : name(tk.ticketTypeName)}
                   {tk.seat && <span className="text-muted-foreground"> · {name(tk.ticketTypeName)}</span>}
+                  {severalDates && !tk.visits && <span className="text-muted-foreground"> · {when(tk.startsAt)}</span>}
+                  {tk.attendeeName && <span className="block">{tk.attendeeName}</span>}
+                  {tk.visits && (
+                    <span className="block text-muted-foreground">
+                      {t("visitsLeft", { left: tk.visits.total - tk.visits.used, count: tk.visits.total })}
+                    </span>
+                  )}
                   {tk.checkedInAt && <span className="block text-muted-foreground">{t("checkedIn", { time: when(tk.checkedInAt) })}</span>}
                 </span>
-                <Badge variant={tk.status === "valid" ? "default" : "outline"}>{t(`ticketStatus.${tk.status}`)}</Badge>
+                <span className="flex items-center gap-2">
+                  {canEdit && tk.status === "valid" && (tk.asksName || tk.attendeeName) && (
+                    <RenameTicket id={tk.id} name={tk.attendeeName ?? `${order.buyer.firstName} ${order.buyer.lastName}`.trim()} />
+                  )}
+                  <Badge variant={tk.status === "valid" ? "default" : "outline"}>{t(`ticketStatus.${tk.status}`)}</Badge>
+                </span>
               </li>
             ))}
           </ul>
         )}
       </Section>
+
+      {order.extras.some((e) => e.items.length > 0) && (
+        <Section title={t("extras")}>
+          <ul className="divide-y rounded-xl border bg-card text-sm">
+            {order.extras.flatMap((e) =>
+              e.items.map((i) => (
+                <li key={i.id} className="flex items-center justify-between gap-3 p-3">
+                  <span>
+                    {name(e.name)}
+                    {i.handedOutAt && <span className="block text-muted-foreground">{t("handedOut", { time: when(i.handedOutAt) })}</span>}
+                  </span>
+                  <Badge variant={i.status === "valid" ? "default" : "outline"}>{t(`ticketStatus.${i.status}`)}</Badge>
+                </li>
+              )),
+            )}
+          </ul>
+        </Section>
+      )}
 
       <Section title={t("payments")}>
         {order.payments.length === 0 ? (
@@ -281,7 +376,7 @@ export default async function OrderPage({ params }: PageProps<"/dashboard/ticket
             <CancelOrder
               id={order.id}
               number={order.number}
-              tickets={cancellableTickets}
+              items={cancellableItems}
               paidLeftCents={paidLeftCents}
               refundableCents={order.payments.reduce((sum, p) => sum + p.refundableCents, 0)}
               canRefundViaProvider={order.payments.some((p) => p.status === "paid" && p.providerRefunds && p.amountCents > p.refundedCents)}
@@ -294,6 +389,6 @@ export default async function OrderPage({ params }: PageProps<"/dashboard/ticket
 }
 
 // The mails that can be about an order; another one shows by its own name.
-const ORDER_MAILS = ["orderConfirmed", "orderCancelled", "ticketsCancelled", "orderExpired"] as const;
+const ORDER_MAILS = ["orderConfirmed", "orderCancelled", "ticketsCancelled", "orderExpired", "subscriptionRenewal"] as const;
 type MailTemplate = (typeof ORDER_MAILS)[number];
 const MAIL_TEMPLATES: ReadonlySet<string> = new Set(ORDER_MAILS);

@@ -58,7 +58,7 @@ export function PerformancePicker({
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-semibold">{resolveText(p.eventTitle, locale, locale)}</span>
                     <span className="block text-sm text-muted-foreground">
-                      {dates.dateTime(p.startsAt)}
+                      {p.slots ? `${dates.day(p.startsAt)} · ${t("slots", { count: p.slots })}` : dates.dateTime(p.startsAt)}
                       {p.venueName && ` · ${p.venueName}`}
                     </span>
                   </span>

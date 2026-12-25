@@ -5,9 +5,21 @@ import { SLUG } from "@/core/text";
 import { DomainError } from "@/core/errors";
 import { env } from "@/env";
 import { findPublicPerformanceId } from "@/modules/events";
-import { type Cart, getCart, hasOpenCart, holdSeats, releaseSeats, setPlaces, TOKEN_PATTERN } from "@/modules/orders";
+import { MAX_FLEX_DATES } from "@/core/events";
+import {
+  addFlexPass,
+  removeFlexPass,
+  type Cart,
+  getCart,
+  hasOpenCart,
+  holdSeats,
+  holdSubscription,
+  releaseSeats,
+  setPlaces,
+  TOKEN_PATTERN,
+} from "@/modules/orders";
 import { KEY } from "@/seating/layout";
-import { defineRoute, iso, LocalizedTextSchema, orNull } from "../kit";
+import { defineRoute, IdParams, GivenDiscountsSchema, iso, LocalizedTextSchema, orNull, PassDatesSchema } from "../kit";
 import { PUBLIC_LIMITS, countPerIp, limitPerIp, networkHolds } from "../middleware";
 import type { Context } from "hono";
 
@@ -39,7 +51,9 @@ const CartPlaceSchema = z
     startsAt: z.iso.datetime().openapi({ description: "Start of the performance." }),
     ticketTypeId: z.uuid(),
     ticketTypeName: LocalizedTextSchema,
-    quantity: z.number().int().positive(),
+    passDates: PassDatesSchema,
+    quantity: z.number().int().positive().openapi({ description: "Tickets; a family ticket is one." }),
+    persons: z.number().int().openapi({ description: "How many people (and places) one ticket is for." }),
     unitPriceCents: z.number().int(),
   })
   .openapi("CartPlace");
@@ -47,16 +61,57 @@ const CartPlaceSchema = z
 const CartSchema = z
   .object({
     expiresAt: z.iso.datetime().openapi({ description: "When the basket stops holding its seats. Never extended." }),
-    totalCents: z.number().int(),
+    discounts: GivenDiscountsSchema,
+    totalCents: z.number().int().openapi({ description: "Discounts taken off." }),
     seats: z.array(CartSeatSchema),
     places: z
       .array(CartPlaceSchema)
       .openapi({ description: "Places without a seat (free seating), one entry per ticket type and performance." }),
+    flexPasses: z
+      .array(
+        z
+          .object({
+            id: z.uuid().openapi({ description: "To take it out of the basket, and for its name in `flexNames` at the checkout." }),
+            eventSlug: z.string(),
+            ticketTypeId: z.uuid(),
+            ticketTypeName: LocalizedTextSchema,
+            dates: z.array(z.iso.datetime()).openapi({ description: "The start of each chosen date." }),
+            unitPriceCents: z.number().int(),
+          })
+          .openapi("CartFlexPass"),
+      )
+      .openapi({ description: "Flex passes, each with a place on the dates chosen for it." }),
+    subscription: orNull(
+      z
+        .object({
+          slug: z.string(),
+          name: LocalizedTextSchema,
+          dates: z.array(z.object({ eventTitle: LocalizedTextSchema, startsAt: z.iso.datetime() })),
+          seats: z.array(CartSeatSchema).openapi({
+            description: "Each seat once, with the address of its first date; `unitPriceCents` is for all dates together.",
+          }),
+        })
+        .openapi("CartSubscription"),
+    ).openapi({ description: "Set: the basket holds seats on all dates of this subscription, and nothing else." }),
   })
   .openapi("Cart");
 
+const seatView = (s: Cart["seats"][number]) => ({
+  eventSlug: s.eventSlug,
+  performanceSlug: s.performanceSlug,
+  startsAt: iso(s.startsAt),
+  seatKey: s.seatKey,
+  groupKind: s.groupKind === "table" ? ("table" as const) : ("row" as const),
+  groupLabel: s.groupLabel,
+  label: s.label,
+  zoneKey: s.zoneKey,
+  ticketTypeId: s.ticketTypeId,
+  unitPriceCents: s.unitPriceCents,
+});
+
 const view = (cart: Cart) => ({
   expiresAt: iso(cart.expiresAt),
+  discounts: cart.discounts.map(({ name, code, amountCents }) => ({ name, code, amountCents })),
   totalCents: cart.totalCents,
   places: cart.places.map((p) => ({
     eventSlug: p.eventSlug,
@@ -64,21 +119,19 @@ const view = (cart: Cart) => ({
     startsAt: iso(p.startsAt),
     ticketTypeId: p.ticketTypeId,
     ticketTypeName: p.ticketTypeName,
+    passDates: p.passDates && p.passDates.map((d) => ({ ...d, startsAt: iso(d.startsAt) })),
     quantity: p.quantity,
+    persons: p.persons,
     unitPriceCents: p.unitPriceCents,
   })),
-  seats: cart.seats.map((s) => ({
-    eventSlug: s.eventSlug,
-    performanceSlug: s.performanceSlug,
-    startsAt: iso(s.startsAt),
-    seatKey: s.seatKey,
-    groupKind: s.groupKind === "table" ? ("table" as const) : ("row" as const),
-    groupLabel: s.groupLabel,
-    label: s.label,
-    zoneKey: s.zoneKey,
-    ticketTypeId: s.ticketTypeId,
-    unitPriceCents: s.unitPriceCents,
-  })),
+  seats: cart.seats.map(seatView),
+  flexPasses: cart.flexPasses.map(({ dates, ...f }) => ({ ...f, dates: dates.map((d) => iso(d.startsAt)) })),
+  subscription: cart.subscription && {
+    slug: cart.subscription.slug,
+    name: cart.subscription.name,
+    dates: cart.subscription.dates.map((d) => ({ ...d, startsAt: iso(d.startsAt) })),
+    seats: cart.subscription.seats.map(seatView),
+  },
 });
 
 const performanceAddress = {
@@ -101,14 +154,59 @@ const PlacesBody = z
   .object({
     ...performanceAddress,
     ticketTypeId: z.uuid(),
-    quantity: z
-      .number()
-      .int()
-      .min(0)
-      .max(MAX_SEATS_PER_REQUEST)
-      .openapi({ description: "How many the basket should hold of this ticket type; 0 removes them." }),
+    quantity: z.number().int().min(0).max(MAX_SEATS_PER_REQUEST).openapi({
+      description:
+        "How many tickets of this type the basket should hold; 0 removes them. A family ticket is one, and holds a place for each of its people.",
+    }),
   })
   .openapi("CartPlaces");
+
+const FlexPassBody = z
+  .object({
+    eventSlug: performanceAddress.eventSlug,
+    ticketTypeId: z.uuid(),
+    performanceSlugs: z.array(performanceAddress.performanceSlug).min(2).max(MAX_FLEX_DATES),
+  })
+  .openapi("CartFlexPassChoice");
+
+const SubscriptionBody = z
+  .object({
+    slug: z.string().regex(SLUG).openapi({ example: "seizoen-2027-2028" }),
+    seatKeys: z.array(z.string().regex(KEY)).max(MAX_SEATS_PER_REQUEST).openapi({
+      description: "All the seats the basket should hold, on every date; seats left out are given back.",
+    }),
+    renewalToken: z.string().regex(TOKEN_PATTERN).optional().openapi({
+      description: "The secret of a personal renewal link (`/s/<slug>/renew/<token>`): sells the seats kept for that subscriber.",
+    }),
+  })
+  .openapi("CartSubscriptionSeats");
+
+const subscriptionRoute = defineRoute({
+  auth: "public",
+  limit: limitPerIp("cart-write", PUBLIC_LIMITS.cartWrite),
+  tag: "Cart",
+  method: "put",
+  path: "/cart/subscription",
+  summary: "Hold seats of a subscription",
+  description:
+    "Sets which seats of a subscription the basket holds, on all its dates at once. The first ones start the basket (cookie) and " +
+    "its timer. All or nothing: a seat that is not free on every date gives `seat_taken` (`errors[].path` = seat key) and nothing changes.",
+  body: SubscriptionBody,
+  ok: [200, "The basket as it is now", CartSchema],
+  errors: [
+    "subscription_not_found",
+    "subscription_not_on_sale",
+    "renewal_not_found",
+    "renewal_closed",
+    "seat_not_found",
+    "seat_taken",
+    "seat_not_for_sale",
+    "cart_full",
+    "cart_other_event",
+    "cart_not_found",
+    "too_many_held",
+  ],
+});
 
 const getCartRoute = defineRoute({
   auth: "public",
@@ -153,7 +251,7 @@ const placesRoute = defineRoute({
   path: "/cart/places",
   summary: "Hold places without a seat",
   description:
-    "Sets how many places of a ticket type the basket holds at a performance with free seating (a capacity, no seating plan). " +
+    "Sets how many places of a ticket type the basket holds at a performance with free seating (no seating plan). " +
     "The first one starts the basket (cookie) and its timer, like seats. All or nothing: when fewer are left, " +
     "`places_not_available` says how many in `errors[0].message` and nothing changes.",
   body: PlacesBody,
@@ -171,6 +269,43 @@ const placesRoute = defineRoute({
   ],
 });
 
+const flexPassRoute = defineRoute({
+  auth: "public",
+  limit: limitPerIp("cart-write", PUBLIC_LIMITS.cartWrite),
+  tag: "Cart",
+  method: "post",
+  path: "/cart/flex-passes",
+  summary: "Add a flex pass",
+  description:
+    "Puts one flex pass in the basket, with a place on each of the chosen dates. All or nothing: `places_not_available` has the " +
+    "full dates (`errors[].path` = the performance's slug) and nothing changes.",
+  body: FlexPassBody,
+  ok: [200, "The basket as it is now", CartSchema],
+  errors: [
+    "performance_not_found",
+    "performance_not_on_sale",
+    "places_not_for_sale",
+    "places_not_available",
+    "ticket_type_not_found",
+    "flex_choice_invalid",
+    "cart_full",
+    "cart_other_event",
+    "too_many_held",
+  ],
+});
+
+const removeFlexPassRoute = defineRoute({
+  auth: "public",
+  limit: limitPerIp("cart-write", PUBLIC_LIMITS.cartWrite),
+  tag: "Cart",
+  method: "delete",
+  path: "/cart/flex-passes/{id}",
+  summary: "Take a flex pass out of the basket",
+  params: IdParams,
+  ok: [200, "The basket without it", CartSchema],
+  errors: ["cart_not_found"],
+});
+
 const releaseRoute = defineRoute({
   auth: "public",
   limit: limitPerIp("cart-write", PUBLIC_LIMITS.cartWrite),
@@ -181,7 +316,7 @@ const releaseRoute = defineRoute({
   description: "Gives seats of the basket back. The basket's timer does not change.",
   body: SeatsBody,
   ok: [200, "The basket without these seats", CartSchema],
-  errors: ["performance_not_found", "cart_not_found"],
+  errors: ["performance_not_found", "cart_not_found", "cart_other_event"],
 });
 
 /** New baskets per network (each holds seats for minutes): off in tests, where every request has one address. */
@@ -200,7 +335,7 @@ async function openTokenOf(c: Context): Promise<string | null> {
 }
 
 /** The basket token, over when the basket is: a cookie that outlives its basket is only a leftover. */
-function setCartCookie(c: Context, token: string, expires: Date) {
+export function setCartCookie(c: Context, token: string, expires: Date) {
   setCookie(c, CART_COOKIE, token, {
     httpOnly: true,
     sameSite: "Lax",
@@ -243,6 +378,36 @@ export const cartRoutes = new OpenAPIHono()
     const performanceId = await findPublicPerformanceId(eventSlug, performanceSlug);
     if (!performanceId) throw new DomainError("performance_not_found");
     return c.json(await fillCart(c, quantity, (token) => setPlaces({ token, performanceId, ticketTypeId, quantity })), 200);
+  })
+  .openapi(flexPassRoute, async (c) => {
+    const { eventSlug, performanceSlugs, ticketTypeId } = c.req.valid("json");
+    const slugs = new Map<string, string>();
+    for (const slug of performanceSlugs) {
+      const id = await findPublicPerformanceId(eventSlug, slug);
+      if (!id) throw new DomainError("performance_not_found");
+      slugs.set(id, slug);
+    }
+    if (slugs.size !== performanceSlugs.length) throw new DomainError("flex_choice_invalid");
+    try {
+      return c.json(await fillCart(c, 1, (token) => addFlexPass({ token, ticketTypeId, performanceIds: [...slugs.keys()] })), 200);
+    } catch (err) {
+      if (!(err instanceof DomainError) || err.code !== "places_not_available") throw err;
+      throw new DomainError(
+        err.code,
+        err.problems.map((p) => ({ ...p, path: slugs.get(p.path) ?? p.path })),
+      );
+    }
+  })
+  .openapi(removeFlexPassRoute, async (c) => {
+    const token = tokenOf(c);
+    if (!token) throw new DomainError("cart_not_found");
+    const cart = await removeFlexPass(token, c.req.valid("param").id);
+    networkHolds.record(c.req.raw.headers, token, cart);
+    return c.json(view(cart), 200);
+  })
+  .openapi(subscriptionRoute, async (c) => {
+    const { slug, seatKeys, renewalToken } = c.req.valid("json");
+    return c.json(await fillCart(c, seatKeys.length, (token) => holdSubscription({ token, slug, seatKeys, renewalToken })), 200);
   })
   .openapi(releaseRoute, async (c) => {
     const { eventSlug, performanceSlug, seatKeys } = c.req.valid("json");

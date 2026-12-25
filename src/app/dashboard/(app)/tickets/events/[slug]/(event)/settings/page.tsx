@@ -5,7 +5,7 @@ import { requireStaffPage } from "@/modules/auth/session";
 import { resolveText } from "@/core/text";
 import { CURRENCY } from "@/core/money";
 import { zonedParts } from "@/core/time";
-import { eventChoices } from "@/modules/events";
+import { eventChoices, listTicketLimits } from "@/modules/events";
 import { getLocaleSettings } from "@/modules/organization/request";
 import { DescriptionEditorLazy } from "../../description-editor-lazy";
 import { EventActions, SeasonHint, StatusActions } from "../../event-header";
@@ -13,6 +13,7 @@ import { EventForm } from "../../event-form";
 import { EventImage } from "../../event-image";
 import { loadEvent } from "../../load";
 import { PerformanceList } from "../../performances";
+import { TicketLimits } from "../../ticket-limits";
 import { TicketTypeList } from "../../ticket-types";
 
 // The settings of an event (only who manages events): publishing, its details, image and description, its dates and
@@ -25,10 +26,11 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function EventSettingsPage({ params }: PageProps<"/dashboard/tickets/events/[slug]/settings">) {
   const { role } = await requireStaffPage("events.manage");
   const found = await loadEvent((await params).slug);
-  const [locale, { enabled, fallback, timeZone }, { seasons, venues }] = await Promise.all([
+  const [locale, { enabled, fallback, timeZone }, { seasons, venues }, limits] = await Promise.all([
     getLocale(),
     getLocaleSettings(),
     eventChoices(),
+    listTicketLimits(found.id),
   ]);
   const name = (text: Parameters<typeof resolveText>[0]) => resolveText(text, locale, fallback);
   const first = found.performances[0];
@@ -83,11 +85,17 @@ export default async function EventSettingsPage({ params }: PageProps<"/dashboar
         eventId={found.id}
         isDraft={found.status === "draft"}
         ticketTypes={found.ticketTypes}
+        performances={found.performances}
         zones={found.zones}
         locales={enabled}
         defaultLocale={fallback}
         currency={CURRENCY}
+        timeZone={timeZone}
       />
+
+      {found.ticketTypes.length > 1 && (
+        <TicketLimits eventId={found.id} limits={limits} types={found.ticketTypes.map((tt) => ({ id: tt.id, name: name(tt.name) }))} />
+      )}
     </div>
   );
 }

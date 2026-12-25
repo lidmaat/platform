@@ -111,6 +111,8 @@ function CancelBody({
           </AlertDialogDescription>
         </AlertDialogHeader>
 
+        {!done && !!impact?.passes && <p className="text-sm">{t("passes", { count: impact.passes })}</p>}
+
         {!done && touches && money && (
           <div className="space-y-2 text-sm">
             <p>{t("money", { amount: euros(impact!.paidCents) })}</p>

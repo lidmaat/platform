@@ -62,7 +62,8 @@ export function ScanClient({ performances, initialPerformanceId }: ScanClientPro
         </h2>
         {performance && (
           <p className="text-lg">
-            {dates.day(performance.startsAt)} · {dates.time(performance.startsAt)}
+            {dates.day(performance.startsAt)} ·{" "}
+            {performance.slots ? ts("slots", { count: performance.slots }) : dates.time(performance.startsAt)}
             {performance.venueName && <span className="text-muted-foreground"> · {performance.venueName}</span>}
           </p>
         )}

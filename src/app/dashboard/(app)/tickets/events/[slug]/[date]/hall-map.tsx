@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { SeatMap } from "@/components/seating/seat-map";
+import { isRenewalBlock } from "@/core/subscriptions";
 import { ROUTES } from "@/core/constants";
 import { type SeatStatus } from "@/core/events";
 import { type Locale } from "@/core/locale";
@@ -132,7 +133,10 @@ function SeatDetails({
       </div>
     );
   }
-  if (state === "blocked") return <p className="rounded-lg border p-3">{reason ? t("blockedBecause", { reason }) : t("blocked")}</p>;
+  if (state === "blocked") {
+    const why = isRenewalBlock(reason) ? t("keptForRenewal") : reason;
+    return <p className="rounded-lg border p-3">{why ? t("blockedBecause", { reason: why }) : t("blocked")}</p>;
+  }
   // Sold a moment ago: the details follow when the page has read them again.
   return <p className="rounded-lg border p-3 text-muted-foreground">{t("justSold")}</p>;
 }

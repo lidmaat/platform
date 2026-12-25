@@ -44,6 +44,14 @@ export const SECURITY_CHANGES = ["twoFactorEnabled", "twoFactorDisabled", "backu
 /** Changes every admin hears about (src/modules/staff/alerts.ts). */
 export const ADMIN_ALERTS = ["paymentProvider", "roleChange", "adminInvited", "twoFactorDisabled"] as const;
 const token = z.string().min(1).max(200);
+const waitingData = z.object({
+  firstName: name,
+  eventTitle: z.string().max(300),
+  date: z.string().min(1).max(100),
+  count: z.number().int().positive(),
+  token,
+});
+const seatLabel = z.object({ groupKind: z.string(), groupLabel: z.string(), label: z.string() });
 const euros = (locale: Locale, cents: number) =>
   new Intl.NumberFormat(locale, { style: "currency", currency: CURRENCY }).format(cents / 100);
 
@@ -192,25 +200,41 @@ export const templates = {
     data: z.object({
       firstName: name,
       number: z.string().min(1).max(40),
-      count: z.number().int().positive(),
+      count: z.number().int().min(0),
+      /** Extras that were cancelled, with the tickets or on their own (`count` 0). */
+      extras: z.number().int().min(0).optional(),
       refundCents: z.number().int().positive().optional(),
       refundSoon: z.boolean().optional(),
       performanceCancelled: z.boolean().optional(),
       token: token.optional(),
     }),
     subject: ({ t, data }) =>
-      t(data.performanceCancelled ? "performanceCancelled.subject" : "ticketsCancelled.subject", { number: data.number }),
+      t(
+        data.performanceCancelled
+          ? "performanceCancelled.subject"
+          : data.count
+            ? "ticketsCancelled.subject"
+            : "ticketsCancelled.extrasSubject",
+        { number: data.number },
+      ),
     preview: ({ t, data }) =>
-      data.performanceCancelled ? t("performanceCancelled.preview") : t("ticketsCancelled.preview", { count: data.count }),
+      data.performanceCancelled
+        ? t("performanceCancelled.preview")
+        : data.count
+          ? t("ticketsCancelled.preview", { count: data.count })
+          : t("ticketsCancelled.extras", { number: data.number, count: data.extras ?? 0 }),
     body: ({ brand, t, data, locale, appUrl }) => (
       <>
-        <Heading>{t("ticketsCancelled.heading")}</Heading>
+        <Heading>{t(data.count ? "ticketsCancelled.heading" : "ticketsCancelled.extrasHeading")}</Heading>
         <Paragraph>{t("greeting", { name: data.firstName })}</Paragraph>
-        <Paragraph>
-          {data.performanceCancelled
-            ? t("performanceCancelled.partBody", { number: data.number, count: data.count })
-            : t("ticketsCancelled.body", { number: data.number, count: data.count })}
-        </Paragraph>
+        {data.count > 0 && (
+          <Paragraph>
+            {data.performanceCancelled
+              ? t("performanceCancelled.partBody", { number: data.number, count: data.count })
+              : t("ticketsCancelled.body", { number: data.number, count: data.count })}
+          </Paragraph>
+        )}
+        {!!data.extras && <Paragraph>{t("ticketsCancelled.extras", { number: data.number, count: data.extras })}</Paragraph>}
         <Paragraph>
           {data.refundCents
             ? t(data.refundSoon ? "refundSoon" : "refunded", { amount: euros(locale, data.refundCents) })
@@ -227,7 +251,12 @@ export const templates = {
 
   /** An order that was not paid in time (src/modules/orders/holds.ts, `expireCarts`). */
   orderExpired: define({
-    data: z.object({ firstName: name, number: z.string().min(1).max(40), eventSlug: z.string().min(1).max(100) }),
+    data: z.object({
+      firstName: name,
+      number: z.string().min(1).max(40),
+      eventSlug: z.string().min(1).max(100),
+      subscriptionSlug: z.string().max(100).optional(),
+    }),
     subject: ({ t, data }) => t("orderExpired.subject", { number: data.number }),
     preview: ({ t }) => t("orderExpired.preview"),
     body: ({ brand, t, data, appUrl }) => (
@@ -235,8 +264,94 @@ export const templates = {
         <Heading>{t("orderExpired.heading")}</Heading>
         <Paragraph>{t("greeting", { name: data.firstName })}</Paragraph>
         <Paragraph>{t("orderExpired.body", { number: data.number })}</Paragraph>
-        <Button brand={brand} href={`${appUrl}${ROUTES.publicEvent(data.eventSlug)}`}>
+        <Button
+          brand={brand}
+          href={`${appUrl}${data.subscriptionSlug ? ROUTES.publicSubscription(data.subscriptionSlug) : ROUTES.publicEvent(data.eventSlug)}`}
+        >
           {t("orderExpired.button")}
+        </Button>
+      </>
+    ),
+  }),
+
+  /** Last season's subscriber may keep their seats: the personal link (src/modules/subscriptions/renewals.ts). */
+  subscriptionRenewal: define({
+    data: z.object({ firstName: name, subscription: name, slug: z.string().min(1).max(100), until: z.string().min(1).max(100), token }),
+    subject: ({ t, data }) => t("subscriptionRenewal.subject", { subscription: data.subscription }),
+    preview: ({ t, data }) => t("subscriptionRenewal.preview", { until: data.until }),
+    body: ({ brand, t, data, appUrl }) => (
+      <>
+        <Heading>{t("subscriptionRenewal.heading")}</Heading>
+        <Paragraph>{t("greeting", { name: data.firstName })}</Paragraph>
+        <Paragraph>{t("subscriptionRenewal.body", { subscription: data.subscription, until: data.until })}</Paragraph>
+        <Button brand={brand} href={`${appUrl}${ROUTES.publicRenewal(data.slug, data.token)}`}>
+          {t("subscriptionRenewal.button")}
+        </Button>
+        <Paragraph>{t("subscriptionRenewal.after")}</Paragraph>
+      </>
+    ),
+  }),
+
+  /** On the waiting list of a sold-out date: the page to go off it again (src/modules/waiting-list). */
+  waitingJoined: define({
+    data: waitingData,
+    subject: ({ t, data }) => t("waitingJoined.subject", { event: data.eventTitle }),
+    preview: ({ t }) => t("waitingJoined.preview"),
+    body: ({ brand, t, data, appUrl }) => (
+      <>
+        <Heading>{t("waitingJoined.heading")}</Heading>
+        <Paragraph>{t("greeting", { name: data.firstName })}</Paragraph>
+        <Paragraph>{t("waitingJoined.body", { event: data.eventTitle, date: data.date, count: data.count })}</Paragraph>
+        <Button brand={brand} href={`${appUrl}${ROUTES.publicWaiting(data.token)}`}>
+          {t("waitingJoined.button")}
+        </Button>
+      </>
+    ),
+  }),
+
+  /** Places came free: they are kept for this person for a while. */
+  waitingOffer: define({
+    data: waitingData.extend({ until: z.string().min(1).max(100), seats: z.array(seatLabel).max(50) }),
+    subject: ({ t, data }) => t("waitingOffer.subject", { event: data.eventTitle }),
+    preview: ({ t, data }) => t("waitingOffer.preview", { until: data.until }),
+    body: ({ brand, t, data, appUrl }) => (
+      <>
+        <Heading>{t("waitingOffer.heading")}</Heading>
+        <Paragraph>{t("greeting", { name: data.firstName })}</Paragraph>
+        <Paragraph>{t("waitingOffer.body", { event: data.eventTitle, date: data.date, count: data.count, until: data.until })}</Paragraph>
+        {data.seats.length > 0 && (
+          <Paragraph>
+            {t("waitingOffer.seats", {
+              seats: data.seats
+                .map((s) =>
+                  s.groupKind === "table"
+                    ? t("waitingOffer.tableSeat", { table: s.groupLabel, seat: s.label })
+                    : t("waitingOffer.rowSeat", { row: s.groupLabel, seat: s.label }),
+                )
+                .join("; "),
+            })}
+          </Paragraph>
+        )}
+        <Button brand={brand} href={`${appUrl}${ROUTES.publicWaiting(data.token)}`}>
+          {t("waitingOffer.button")}
+        </Button>
+        <Paragraph>{t("waitingOffer.after")}</Paragraph>
+      </>
+    ),
+  }),
+
+  /** The offer was not taken in time: the places go to the next. */
+  waitingOver: define({
+    data: waitingData.omit({ token: true, count: true }).extend({ eventSlug: z.string().min(1).max(100) }),
+    subject: ({ t, data }) => t("waitingOver.subject", { event: data.eventTitle }),
+    preview: ({ t }) => t("waitingOver.preview"),
+    body: ({ brand, t, data, appUrl }) => (
+      <>
+        <Heading>{t("waitingOver.heading")}</Heading>
+        <Paragraph>{t("greeting", { name: data.firstName })}</Paragraph>
+        <Paragraph>{t("waitingOver.body", { event: data.eventTitle, date: data.date })}</Paragraph>
+        <Button brand={brand} href={`${appUrl}${ROUTES.publicEvent(data.eventSlug)}`}>
+          {t("waitingOver.button")}
         </Button>
       </>
     ),

@@ -1,18 +1,22 @@
-import { and, eq, inArray, isNotNull, ne, sql, asc } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, ne, notInArray, sql, asc } from "drizzle-orm";
 import { db } from "@/db";
-import { order, orderLine, payment, performance, performanceSeat, refund, ticket, event } from "@/db/schema";
+import { order, orderLine, payment, performance, performanceSeat, refund, ticket, ticketType, event } from "@/db/schema";
+import { listExtras } from "@/modules/events/extras";
 import { placesTaken } from "@/modules/events/places";
 import { type LocalizedText } from "@/core/text";
 import { countNeedingAttention } from "./admin";
-import { liveAround } from "./shared";
+import { liveAround, ticketCounts } from "./shared";
 
 // The numbers of an event for staff (design doc 05 §7): per performance what is sold, in and free, and for the event its
 // revenue, tickets and orders. Money is what came in less what went back.
 
-type PerformanceSales = { tickets: number; checkedIn: number; free: number };
+/** `free` is null when the places are unlimited. */
+type PerformanceSales = { tickets: number; checkedIn: number; free: number | null };
 
 export type EventSales = {
   revenueCents: number;
+  /** The part of it that is for extras. */
+  extrasCents: number;
   tickets: number;
   orders: number;
   performances: Map<string, PerformanceSales>;
@@ -20,27 +24,35 @@ export type EventSales = {
 
 export async function eventSales(eventId: string, now = new Date()): Promise<EventSales> {
   const performances = await db()
-    .select({ id: performance.id, capacity: performance.capacity, planned: isNotNull(performance.seatingPlanVersionId) })
+    .select({ id: performance.id, capacity: performance.capacity, planned: isNotNull(performance.seatingPlanId) })
     .from(performance)
     .where(eq(performance.eventId, eventId));
   const ids = performances.map((p) => p.id);
-  if (ids.length === 0) return { revenueCents: 0, tickets: 0, orders: 0, performances: new Map() };
+  if (ids.length === 0) return { revenueCents: 0, extrasCents: 0, tickets: 0, orders: 0, performances: new Map() };
 
-  // The orders of this event: an order holds one event (design doc 05 §3).
+  // The orders of this event: an order holds one event (design doc 05 §3), but one for a subscription may hold several.
   const ordersOfEvent = db().selectDistinct({ id: orderLine.orderId }).from(orderLine).where(inArray(orderLine.performanceId, ids));
 
-  const [tickets, freeSeats, taken, [orders], [paid], [back]] = await Promise.all([
+  const subscriptionRates = db().select({ id: ticketType.id }).from(ticketType).where(isNotNull(ticketType.subscriptionId));
+  const singleOrders = and(
+    inArray(payment.orderId, ordersOfEvent),
+    notInArray(
+      payment.orderId,
+      db()
+        .select({ id: orderLine.orderId })
+        .from(orderLine)
+        .where(and(inArray(orderLine.performanceId, ids), inArray(orderLine.ticketTypeId, subscriptionRates))),
+    ),
+  );
+
+  const [extras, ticketsOf, [tickets], freeSeats, taken, [orders], [paid], [back], [ofSubscriptions]] = await Promise.all([
+    listExtras(eventId),
+    ticketCounts(db(), ids),
+    // Not the sum of the dates: a pass is one ticket for several.
     db()
-      .select({
-        performanceId: ticket.performanceId,
-        tickets: sql<number>`count(*)::int`,
-        checkedIn: sql<number>`count(${ticket.firstCheckedInAt})::int`,
-      })
+      .select({ n: sql<number>`count(*)::int` })
       .from(ticket)
-      .innerJoin(orderLine, eq(orderLine.id, ticket.orderLineId))
-      .innerJoin(order, eq(order.id, orderLine.orderId))
-      .where(and(inArray(ticket.performanceId, ids), eq(ticket.status, "valid"), eq(order.status, "confirmed")))
-      .groupBy(ticket.performanceId),
+      .where(and(inArray(ticket.performanceId, ids), eq(ticket.status, "valid"))),
     db()
       .select({ performanceId: performanceSeat.performanceId, n: sql<number>`count(*)::int` })
       .from(performanceSeat)
@@ -63,26 +75,32 @@ export async function eventSales(eventId: string, now = new Date()): Promise<Eve
     db()
       .select({ cents: sql<number>`coalesce(sum(${payment.amountCents}), 0)::int` })
       .from(payment)
-      .where(and(inArray(payment.orderId, ordersOfEvent), eq(payment.status, "paid"))),
+      .where(and(singleOrders, eq(payment.status, "paid"))),
     db()
       .select({ cents: sql<number>`coalesce(sum(${refund.amountCents}), 0)::int` })
       .from(refund)
       .innerJoin(payment, eq(payment.id, refund.paymentId))
-      .where(and(inArray(payment.orderId, ordersOfEvent), ne(refund.status, "failed"))),
+      .where(and(singleOrders, ne(refund.status, "failed"))),
+    // Of a subscription only the share of these dates, as long as the ticket is valid (a cancelled one is paid back).
+    db()
+      .select({ cents: sql<number>`coalesce(sum(${orderLine.totalCents}), 0)::int` })
+      .from(ticket)
+      .innerJoin(orderLine, eq(orderLine.id, ticket.orderLineId))
+      .where(and(inArray(ticket.performanceId, ids), eq(ticket.status, "valid"), inArray(ticket.ticketTypeId, subscriptionRates))),
   ]);
 
-  const ticketsOf = new Map(tickets.map((r) => [r.performanceId, r]));
   const freeOf = new Map(freeSeats.map((r) => [r.performanceId, r.n]));
   const result = new Map<string, PerformanceSales>();
   for (const p of performances) {
     const t = ticketsOf.get(p.id);
     const places = taken.get(p.id) ?? { held: 0, sold: 0 };
-    const free = p.planned ? (freeOf.get(p.id) ?? 0) : Math.max(0, (p.capacity ?? 0) - places.held - places.sold);
-    result.set(p.id, { tickets: t?.tickets ?? 0, checkedIn: t?.checkedIn ?? 0, free });
+    const free = p.planned ? (freeOf.get(p.id) ?? 0) : p.capacity === null ? null : Math.max(0, p.capacity - places.held - places.sold);
+    result.set(p.id, { tickets: t?.valid ?? 0, checkedIn: t?.checkedIn ?? 0, free });
   }
   return {
-    revenueCents: (paid?.cents ?? 0) - (back?.cents ?? 0),
-    tickets: tickets.reduce((sum, r) => sum + r.tickets, 0),
+    revenueCents: (paid?.cents ?? 0) - (back?.cents ?? 0) + (ofSubscriptions?.cents ?? 0),
+    extrasCents: extras.reduce((sum, e) => sum + e.revenueCents, 0),
+    tickets: tickets?.n ?? 0,
     orders: orders?.n ?? 0,
     performances: result,
   };
@@ -96,7 +114,8 @@ type UpcomingDate = {
   date: string;
   startsAt: Date;
   tickets: number;
-  free: number;
+  /** Null when the places are unlimited. */
+  free: number | null;
 };
 
 export type TicketsDashboard = {
@@ -161,7 +180,7 @@ export async function ticketsDashboard(now = new Date()): Promise<TicketsDashboa
         date: p.slug,
         startsAt: p.startsAt,
         tickets: s?.tickets ?? 0,
-        free: s?.free ?? 0,
+        free: s ? s.free : 0,
       };
     }),
   };

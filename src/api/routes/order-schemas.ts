@@ -1,9 +1,41 @@
 import { z } from "@hono/zod-openapi";
 import { ORDER_CHANNELS, ORDER_STATUSES, TICKET_STATUSES } from "@/core/orders";
 import { PAYMENT_PROVIDERS, PAYMENT_STATUSES, REFUND_MODES, REFUND_STATUSES } from "@/core/payments";
-import { LocalizedTextSchema, orNull } from "../kit";
+import { type OrderPrice } from "@/modules/orders";
+import { GivenDiscountsSchema, LocalizedTextSchema, orNull, PassDatesSchema } from "../kit";
 
 export const SeatSchema = orNull(z.object({ groupKind: z.string(), groupLabel: z.string(), label: z.string() }));
+
+/** A card for a number of visits. */
+export const VisitsSchema = z.object({ total: z.number().int(), used: z.number().int() });
+
+/** The extras someone buys next to their tickets. */
+export const ExtraChoicesSchema = z
+  .array(z.object({ extraId: z.uuid(), quantity: z.number().int().min(0).max(100) }))
+  .max(50)
+  .default([])
+  .openapi({ description: "Extras of the event, next to the tickets. Not with a subscription." });
+
+/** What tickets cost before they are ordered or sold. */
+export const OrderPriceSchema = z
+  .object({
+    subtotalCents: z.number().int(),
+    discounts: GivenDiscountsSchema,
+    totalCents: z.number().int(),
+    code: orNull(z.string()).openapi({
+      description:
+        "What became of the code: `applied`, `not_better` (other discounts take off as much or more), or why it does not count: " +
+        "`not_found`, `not_yet`, `over`, `used_up`, `other_tickets`, `min_tickets:N`, `min_dates:N`. Null without a code.",
+    }),
+  })
+  .openapi("OrderPrice");
+
+export const priceView = (p: OrderPrice): z.infer<typeof OrderPriceSchema> => ({
+  subtotalCents: p.subtotalCents,
+  discounts: p.discounts.map(({ name, code, amountCents }) => ({ name, code, amountCents })),
+  totalCents: p.totalCents,
+  code: p.code,
+});
 
 export const OrderRowSchema = z
   .object({
@@ -31,6 +63,7 @@ export const OrderDetailSchema = z
     channel: z.enum(ORDER_CHANNELS),
     locale: z.string(),
     buyer: z.object({ firstName: z.string(), lastName: z.string(), email: z.string(), phone: orNull(z.string()) }),
+    discounts: GivenDiscountsSchema,
     totalCents: z.number().int(),
     createdAt: z.iso.datetime(),
     confirmedAt: orNull(z.iso.datetime()),
@@ -41,16 +74,31 @@ export const OrderDetailSchema = z
       description:
         "The buyer's own page (tickets, PDF, paying). It holds the order's secret: do not share it beyond the buyer. Null without `orders.create`.",
     }),
+    extras: z
+      .array(
+        z.object({
+          id: z.uuid(),
+          name: LocalizedTextSchema,
+          quantity: z.number().int(),
+          unitPriceCents: z.number().int(),
+          totalCents: z.number().int(),
+          items: z.array(z.object({ id: z.uuid(), status: z.enum(TICKET_STATUSES), handedOutAt: orNull(z.iso.datetime()) })),
+        }),
+      )
+      .openapi({ description: "Bought next to the tickets; `items` holds each one, once the order is confirmed." }),
     lines: z.array(
       z.object({
         id: z.uuid(),
         eventTitle: LocalizedTextSchema,
         eventSlug: z.string(),
         startsAt: z.iso.datetime(),
+        passDates: PassDatesSchema,
         ticketTypeName: LocalizedTextSchema,
-        quantity: z.number().int(),
+        quantity: z.number().int().openapi({ description: "Tickets; a family ticket for places without a seat is one." }),
+        persons: z.number().int().openapi({ description: "How many people one ticket of this type is for." }),
         seat: SeatSchema,
         unitPriceCents: z.number().int(),
+        discountCents: z.number().int().openapi({ description: "Its part of `discounts`; already off `totalCents`." }),
         totalCents: z.number().int(),
       }),
     ),
@@ -59,9 +107,16 @@ export const OrderDetailSchema = z
         id: z.uuid(),
         status: z.enum(TICKET_STATUSES),
         ticketTypeName: LocalizedTextSchema,
+        attendeeName: orNull(z.string()).openapi({ description: "Whose ticket it is; null = in the buyer's name." }),
+        asksName: z.boolean().openapi({ description: "The ticket type asks for a name per ticket." }),
         seat: SeatSchema,
         checkedInAt: orNull(z.iso.datetime()),
         priceCents: z.number().int().openapi({ description: "What the ticket cost: its share of its order line." }),
+        familyId: orNull(z.uuid()).openapi({
+          description: "The tickets of one family ticket, or of one flex pass (one per date), share it: they are only cancelled together.",
+        }),
+        startsAt: z.iso.datetime().openapi({ description: "The date it is for." }),
+        visits: orNull(VisitsSchema),
       }),
     ),
     payments: z.array(

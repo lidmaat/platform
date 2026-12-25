@@ -1,6 +1,7 @@
 import { OpenAPIHono, z } from "@hono/zod-openapi";
 import { ROUTES } from "@/core/constants";
 import { DomainError } from "@/core/errors";
+import { MAX_FLEX_DATES } from "@/core/events";
 import { can } from "@/core/security/permissions";
 import { MAX_PRICE_CENTS } from "@/core/money";
 import {
@@ -14,21 +15,26 @@ import {
   ORDER_PAGE_SIZE,
   recordRefund,
   refundViaProvider,
+  renameTicket,
   countFailedConfirmations,
   resendConfirmation,
   resendFailedConfirmations,
   resolveAttention,
   settleRefundByHand,
+  quoteBoxOffice,
   sellAtBoxOffice,
+  sellSubscription,
+  type BoxOfficeInput,
+  type BoxOfficeOrder,
   setOrderNote,
 } from "@/modules/orders";
 import { previewEmail } from "@/modules/mail";
 import { defaultProvider } from "@/modules/payments";
 import { KEY } from "@/seating/layout";
-import { actorOf, defineRoute, IdParams, iso, LocaleSchema, orNull, safeText } from "../kit";
+import { actorOf, AttendeeNameSchema, defineRoute, IdParams, iso, LocaleSchema, orNull, safeText, TypedCodeSchema } from "../kit";
 import { limitPerStaff, type StaffEnv } from "../middleware";
 import { PLACED_STATUSES } from "@/core/orders";
-import { OrderRowSchema, OrderDetailSchema } from "./order-schemas";
+import { ExtraChoicesSchema, OrderRowSchema, OrderDetailSchema, OrderPriceSchema, priceView } from "./order-schemas";
 
 // Orders for the staff (design doc 05 §5): finding, reading, cancelling, recording refunds, a note and sending the tickets again.
 // Reading needs orders.view; cancelling, refunds and settling late payments orders.refund (money is involved);
@@ -93,17 +99,27 @@ const cancelRoute = defineRoute({
   summary: "Cancel an order or some of its tickets",
   description:
     "For an order that is confirmed or waits for payment: its tickets stop being valid, its seats are free again and the buyer gets a mail. " +
-    "With `ticketIds` (a confirmed order) only those tickets; the order stays confirmed while it has valid tickets. " +
+    "With `ticketIds` and/or `extraItemIds` (a confirmed order) only those; the order stays confirmed while something of it is valid. A family ticket goes as a whole. " +
     "With `refund`, money paid back is recorded with it; with `refund.viaProvider` Lidmaat asks the payment provider to pay it back once the cancelling is done " +
     "(what the provider cannot pay back stays due on the order, see POST /orders/{id}/refunds).",
   params: IdParams,
-  body: z.object({
-    ticketIds: z.array(z.uuid()).min(1).max(500).optional(),
-    refund: CancelRefundBody.optional(),
-  }),
+  body: z
+    .object({
+      ticketIds: z.array(z.uuid()).max(500).optional(),
+      extraItemIds: z.array(z.uuid()).max(500).optional(),
+      refund: CancelRefundBody.optional(),
+    })
+    .refine((b) => (!b.ticketIds && !b.extraItemIds) || !!b.ticketIds?.length || !!b.extraItemIds?.length, "Nothing is chosen"),
   bodyOptional: true,
   ok: [204, "Cancelled"],
-  errors: ["invalid_request", "order_not_found", "order_not_cancellable", "ticket_not_cancellable", "refund_too_high"],
+  errors: [
+    "invalid_request",
+    "order_not_found",
+    "order_not_cancellable",
+    "ticket_not_cancellable",
+    "family_ticket_whole",
+    "refund_too_high",
+  ],
 });
 
 const PerformanceIdParams = IdParams;
@@ -127,6 +143,7 @@ const cancelImpactRoute = defineRoute({
         canRefundViaProvider: z
           .boolean()
           .openapi({ description: "Some of that money was paid with a provider that Lidmaat can pay back through." }),
+        passes: z.int().openapi({ description: "Passes that stay valid, for their other dates. Not in the numbers above." }),
       })
       .openapi("PerformanceCancelImpact"),
   ],
@@ -140,7 +157,7 @@ const cancelPerformanceRoute = defineRoute({
   path: "/performances/{id}/cancel",
   summary: "Cancel a performance and its orders",
   description:
-    "Sets the performance to `cancelled` and cancels every order's valid tickets for it (the whole order when it has no others); each buyer gets a mail. " +
+    "Sets the performance to `cancelled` and cancels every order's valid tickets for it (the whole order when it has no others); a pass stays valid while another of its dates goes on. Each buyer gets a mail. " +
     "With `refund` the paid money goes back through the payment provider as far as it can (also needs the permission `orders.refund`); the rest stays due on the order. " +
     "One order failing does not stop the others: `failed` says how many were left as they were.",
   params: PerformanceIdParams,
@@ -191,6 +208,79 @@ const refundRoute = defineRoute({
   errors: ["invalid_request", "order_not_found", "payment_not_found", "refund_too_high", "payment_provider_error"],
 });
 
+const boxOfficeSeats = z
+  .array(z.object({ seatKey: z.string().regex(KEY), ticketTypeId: z.uuid(), attendeeName: AttendeeNameSchema.optional() }))
+  .max(MAX_BOX_OFFICE_TICKETS);
+
+const boxOfficeFlexPasses = z
+  .array(
+    z.object({
+      ticketTypeId: z.uuid(),
+      performanceIds: z.array(z.uuid()).max(MAX_FLEX_DATES),
+      attendeeName: AttendeeNameSchema.optional(),
+    }),
+  )
+  .max(20)
+  .default([])
+  .openapi({ description: "Flex passes, each with its chosen dates of the event (as many as the ticket type's `flexDates`)." });
+
+/** Who buys at the desk and how they pay. */
+const boxOfficeBuyer = {
+  buyer: z.object({
+    firstName: safeText(80).default(""),
+    lastName: safeText(80).default(""),
+    email: orNull(z.string().trim().pipe(z.email().max(254))).default(null),
+    phone: orNull(safeText(30).min(1)).default(null),
+  }),
+  locale: LocaleSchema,
+  payment: z.enum(BOX_OFFICE_PAYMENTS),
+  discountCode: TypedCodeSchema.default(null),
+  expectedTotalCents: z.number().int().min(0).optional().openapi({
+    description: "The total on the screen at the desk. When it is another one now, nothing is sold: `price_changed`.",
+  }),
+};
+
+const boxOfficePriceRoute = defineRoute({
+  perm: "orders.create",
+  tag: "Orders",
+  method: "post",
+  path: "/box-office/price",
+  summary: "What a sale at the box office costs",
+  description: "The total with its discounts, before selling. Of a performance or a subscription. Changes nothing.",
+  body: z
+    .object({
+      performanceId: z.uuid().optional(),
+      subscriptionId: z.uuid().optional(),
+      seats: boxOfficeSeats.default([]),
+      places: z
+        .array(z.object({ ticketTypeId: z.uuid(), quantity: z.number().int().min(0).max(MAX_BOX_OFFICE_TICKETS) }))
+        .max(20)
+        .default([]),
+      flexPasses: boxOfficeFlexPasses,
+      extras: ExtraChoicesSchema,
+      discountCode: TypedCodeSchema.default(null),
+    })
+    .refine((b) => !b.performanceId !== !b.subscriptionId, "Give `performanceId` or `subscriptionId`"),
+  ok: [200, "The price", OrderPriceSchema],
+  errors: [
+    "invalid_request",
+    "performance_not_found",
+    "subscription_not_on_sale",
+    "ticket_type_not_available",
+    "flex_choice_invalid",
+    "family_ticket_incomplete",
+    "extra_not_available",
+  ],
+});
+
+const SoldSchema = z.object({
+  id: z.uuid(),
+  number: z.string(),
+  status: z.enum(["pending_payment", "confirmed"]),
+  totalCents: z.number().int(),
+  orderPage: z.string().openapi({ description: "The buyer's page: the tickets, and where they pay online while the order waits." }),
+});
+
 const sellRoute = defineRoute({
   perm: "orders.create",
   tag: "Orders",
@@ -204,35 +294,26 @@ const sellRoute = defineRoute({
     "Without an e-mail address no mail is sent. A choice that leaves a single seat answers `single_seat` until `allowSingles` is true.",
   body: z.object({
     performanceId: z.uuid(),
-    seats: z
-      .array(z.object({ seatKey: z.string().regex(KEY), ticketTypeId: z.uuid() }))
-      .max(MAX_BOX_OFFICE_TICKETS)
-      .default([]),
+    seats: boxOfficeSeats.default([]),
     places: z
-      .array(z.object({ ticketTypeId: z.uuid(), quantity: z.number().int().min(0).max(MAX_BOX_OFFICE_TICKETS) }))
+      .array(
+        z.object({
+          ticketTypeId: z.uuid(),
+          quantity: z.number().int().min(0).max(MAX_BOX_OFFICE_TICKETS),
+          attendeeNames: z.array(AttendeeNameSchema).max(MAX_BOX_OFFICE_TICKETS).optional().openapi({
+            description:
+              "A name per ticket (for a family ticket one per person), for ticket types that ask for it. Empty or left out: in the buyer's name.",
+          }),
+        }),
+      )
       .max(20)
       .default([]),
-    buyer: z.object({
-      firstName: safeText(80).default(""),
-      lastName: safeText(80).default(""),
-      email: orNull(z.string().trim().pipe(z.email().max(254))).default(null),
-      phone: orNull(safeText(30).min(1)).default(null),
-    }),
-    locale: LocaleSchema,
-    payment: z.enum(BOX_OFFICE_PAYMENTS),
+    flexPasses: boxOfficeFlexPasses,
+    extras: ExtraChoicesSchema,
+    ...boxOfficeBuyer,
     allowSingles: z.boolean().default(false),
   }),
-  ok: [
-    201,
-    "Sold (or waiting for payment)",
-    z.object({
-      id: z.uuid(),
-      number: z.string(),
-      status: z.enum(["pending_payment", "confirmed"]),
-      totalCents: z.number().int(),
-      orderPage: z.string().openapi({ description: "The buyer's page: the tickets, and where they pay online while the order waits." }),
-    }),
-  ],
+  ok: [201, "Sold (or waiting for payment)", SoldSchema],
   errors: [
     "invalid_request",
     "performance_not_found",
@@ -244,9 +325,62 @@ const sellRoute = defineRoute({
     "places_not_for_sale",
     "places_not_available",
     "ticket_type_not_available",
+    "flex_choice_invalid",
     "ticket_type_limit",
+    "family_ticket_incomplete",
+    "extra_not_available",
+    "price_changed",
+    "discount_code_rejected",
     "payments_unavailable",
   ],
+});
+
+const sellSubscriptionRoute = defineRoute({
+  perm: "orders.create",
+  tag: "Orders",
+  method: "post",
+  path: "/box-office/subscriptions",
+  summary: "Sell a subscription at the box office",
+  description:
+    "Like `POST /box-office/orders`: every seat is sold on all dates of the subscription. Staff may sell blocked seats and " +
+    "box-office-only rates, also outside the sales period, until the first date starts.",
+  body: z.object({ subscriptionId: z.uuid(), seats: boxOfficeSeats.min(1), ...boxOfficeBuyer }),
+  ok: [201, "Sold (or waiting for payment)", SoldSchema],
+  errors: [
+    "invalid_request",
+    "subscription_not_found",
+    "subscription_not_on_sale",
+    "seat_not_found",
+    "seat_taken",
+    "ticket_type_not_available",
+    "price_changed",
+    "discount_code_rejected",
+    "payments_unavailable",
+  ],
+});
+
+/** Checks who a sale at the desk is for, and that it can be paid. */
+async function checkBoxOfficeBuyer(body: Pick<BoxOfficeInput, "buyer" | "payment">): Promise<void> {
+  // A name is only needed when there is somebody to write to or to pay later: cash at the door can do without.
+  const named = body.buyer.firstName.trim() !== "" && body.buyer.lastName.trim() !== "";
+  if (!named && (body.payment === "online" || body.buyer.email)) {
+    const missing = [body.buyer.firstName.trim() ? null : "buyer.firstName", body.buyer.lastName.trim() ? null : "buyer.lastName"];
+    throw new DomainError(
+      "invalid_request",
+      missing.filter((path): path is string => !!path).map((path) => ({ path, message: "required" })),
+    );
+  }
+  if (!named) body.buyer = { ...body.buyer, ...ANONYMOUS_BUYER };
+  // Paying online needs a provider; better to hear it now than when the buyer stands at the desk.
+  if (body.payment === "online" && !(await defaultProvider())) throw new DomainError("payments_unavailable");
+}
+
+const soldView = (sold: BoxOfficeOrder) => ({
+  id: sold.id,
+  number: sold.number,
+  status: sold.status,
+  totalCents: sold.totalCents,
+  orderPage: ROUTES.order(sold.token),
 });
 
 const noteRoute = defineRoute({
@@ -260,6 +394,19 @@ const noteRoute = defineRoute({
   body: z.object({ note: orNull(z.string().max(MAX_NOTE_LENGTH)) }),
   ok: [204, "Saved"],
   errors: ["invalid_request", "order_not_found"],
+});
+
+const renameRoute = defineRoute({
+  perm: "orders.create",
+  tag: "Orders",
+  method: "put",
+  path: "/tickets/{id}/name",
+  summary: "Change the name on a ticket",
+  description: "Any valid ticket. Its QR code stays the same.",
+  params: IdParams,
+  body: z.object({ name: AttendeeNameSchema.min(1) }),
+  ok: [204, "Changed"],
+  errors: ["invalid_request", "ticket_not_renameable"],
 });
 
 const attentionRoute = defineRoute({
@@ -341,6 +488,19 @@ const resendFailedRoute = defineRoute({
   ok: [202, "Queued", z.object({ resent: z.number().int(), skipped: z.number().int() })],
 });
 
+export const boxOfficeRoutes = new OpenAPIHono<StaffEnv>()
+  .openapi(boxOfficePriceRoute, async (c) => c.json(priceView(await quoteBoxOffice(c.req.valid("json"))), 200))
+  .openapi(sellRoute, async (c) => {
+    const body = c.req.valid("json");
+    await checkBoxOfficeBuyer(body);
+    return c.json(soldView(await sellAtBoxOffice(body, actorOf(c))), 201);
+  })
+  .openapi(sellSubscriptionRoute, async (c) => {
+    const body = c.req.valid("json");
+    await checkBoxOfficeBuyer(body);
+    return c.json(soldView(await sellSubscription(body, actorOf(c))), 201);
+  });
+
 export const ordersRoutes = new OpenAPIHono<StaffEnv>()
   .openapi(failedMailsRoute, async (c) => c.json({ count: await countFailedConfirmations() }, 200))
   .openapi(resendFailedRoute, async (c) => c.json(await resendFailedConfirmations(actorOf(c)), 202))
@@ -362,8 +522,13 @@ export const ordersRoutes = new OpenAPIHono<StaffEnv>()
         confirmedAt: found.confirmedAt ? iso(found.confirmedAt) : null,
         cancelledAt: found.cancelledAt ? iso(found.cancelledAt) : null,
         expiresAt: found.expiresAt ? iso(found.expiresAt) : null,
-        lines: found.lines.map((l) => ({ ...l, startsAt: iso(l.startsAt) })),
-        tickets: found.tickets.map((t) => ({ ...t, checkedInAt: t.checkedInAt ? iso(t.checkedInAt) : null })),
+        lines: found.lines.map((l) => ({
+          ...l,
+          startsAt: iso(l.startsAt),
+          passDates: l.passDates && l.passDates.map((d) => ({ ...d, startsAt: iso(d.startsAt) })),
+        })),
+        tickets: found.tickets.map((t) => ({ ...t, startsAt: iso(t.startsAt), checkedInAt: t.checkedInAt ? iso(t.checkedInAt) : null })),
+        extras: found.extras.map((e) => ({ ...e, items: e.items.map((i) => ({ ...i, handedOutAt: iso(i.handedOutAt) })) })),
         payments: found.payments.map((p) => ({
           ...p,
           createdAt: iso(p.createdAt),
@@ -394,28 +559,12 @@ export const ordersRoutes = new OpenAPIHono<StaffEnv>()
       : { id: await recordRefund(id, body, actorOf(c)), status: "done" as const };
     return c.json(result, 201);
   })
-  .openapi(sellRoute, async (c) => {
-    const body = c.req.valid("json");
-    // A name is only needed when there is somebody to write to or to pay later: cash at the door can do without.
-    const named = body.buyer.firstName.trim() !== "" && body.buyer.lastName.trim() !== "";
-    if (!named && (body.payment === "online" || body.buyer.email)) {
-      const missing = [body.buyer.firstName.trim() ? null : "buyer.firstName", body.buyer.lastName.trim() ? null : "buyer.lastName"];
-      throw new DomainError(
-        "invalid_request",
-        missing.filter((path): path is string => !!path).map((path) => ({ path, message: "required" })),
-      );
-    }
-    if (!named) body.buyer = { ...body.buyer, firstName: ANONYMOUS_BUYER.firstName, lastName: ANONYMOUS_BUYER.lastName };
-    // Paying online needs a provider; better to hear it now than when the buyer stands at the desk.
-    if (body.payment === "online" && !(await defaultProvider())) throw new DomainError("payments_unavailable");
-    const sold = await sellAtBoxOffice(body, actorOf(c));
-    return c.json(
-      { id: sold.id, number: sold.number, status: sold.status, totalCents: sold.totalCents, orderPage: ROUTES.order(sold.token) },
-      201,
-    );
-  })
   .openapi(noteRoute, async (c) => {
     await setOrderNote(c.req.valid("param").id, c.req.valid("json").note, actorOf(c));
+    return c.body(null, 204);
+  })
+  .openapi(renameRoute, async (c) => {
+    await renameTicket(c.req.valid("param").id, c.req.valid("json").name, actorOf(c));
     return c.body(null, 204);
   })
   .openapi(attentionRoute, async (c) => {
