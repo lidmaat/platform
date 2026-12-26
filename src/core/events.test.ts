@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  buyersCanOpen,
   atPriceNow,
   chooseSeatType,
   earlyPriceOn,
@@ -20,6 +21,15 @@ import {
   saleEndOf,
   timeSlots,
 } from "./events";
+
+describe("buyersCanOpen", () => {
+  it("opens published and closed events, by link too, never private ones", () => {
+    const open = (status: Parameters<typeof buyersCanOpen>[0]["status"], visibility: "public" | "unlisted" | "private" = "public") =>
+      buyersCanOpen({ status, visibility });
+    expect([open("published"), open("closed"), open("published", "unlisted")]).toEqual([true, true, true]);
+    expect([open("draft"), open("archived"), open("published", "private")]).toEqual([false, false, false]);
+  });
+});
 
 describe("performanceSlug", () => {
   it("uses the start on the organization's clocks", () => {

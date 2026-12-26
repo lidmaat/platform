@@ -65,6 +65,22 @@ describe("events", () => {
       expect(await findEventBySlug("peter-pan-2027")).toEqual({ redirect: "peter-pan" });
     });
 
+    it("tell whether a slug is free for an event", async () => {
+      const ev = await createEvent("Peter Pan");
+      await call("PATCH", `/events/${ev.id}`, admin, { slug: "peter-pan-2027" });
+      const other = await createEvent("Assepoester");
+      const check = (id: string, slug: string, cookie = admin) => call("GET", `/events/${id}/slug-check?slug=${slug}`, cookie);
+
+      expect(await (await check(other.id, "sneeuwwitje")).json()).toEqual({ available: true });
+      expect(await (await check(other.id, "peter-pan-2027")).json()).toEqual({ available: false });
+      // An earlier slug stays reserved, but not for the event that had it.
+      expect(await (await check(other.id, "peter-pan")).json()).toEqual({ available: false });
+      expect(await (await check(ev.id, "peter-pan")).json()).toEqual({ available: true });
+      expect(await (await check(ev.id, "peter-pan-2027")).json()).toEqual({ available: true });
+      expect((await check(ev.id, "peter_pan")).status).toBe(400);
+      expect((await check(ev.id, "vrij", await signInAs("board"))).status).toBe(403);
+    });
+
     it("refuse an invalid slug", async () => {
       const ev = await createEvent();
       for (const slug of ["Peter Pan", "peter_pan", "-peter", ""]) {
@@ -133,6 +149,7 @@ describe("events", () => {
         ["nieuw", 1],
         ["oud", 2],
       ]);
+      expect(all.events[0]).toMatchObject({ status: "draft", visibility: "public" });
       expect(all.events[1]!.firstStartsAt).toBe("2027-01-10T19:00:00.000Z");
       const inSeason = await json<{ events: { slug: string }[] }>(await call("GET", `/events?season=${season.id}`, admin));
       expect(inSeason.events.map((e) => e.slug)).toEqual(["oud"]);

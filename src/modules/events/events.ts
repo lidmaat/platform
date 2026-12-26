@@ -29,6 +29,7 @@ export type EventSummary = {
   slug: string;
   title: LocalizedText;
   status: EventStatus;
+  visibility: EventVisibility;
   seasonId: string | null;
   performanceCount: number;
   firstStartsAt: Date | null;
@@ -150,7 +151,7 @@ export async function orgSettings(q: Reader): Promise<{ timezone: string; defaul
   return { timezone, defaultLocale };
 }
 
-async function takenSlugs(tx: Tx, exceptEventId?: string): Promise<Set<string>> {
+async function takenSlugs(tx: Reader, exceptEventId?: string): Promise<Set<string>> {
   const current = await tx
     .select({ slug: event.slug })
     .from(event)
@@ -161,6 +162,9 @@ async function takenSlugs(tx: Tx, exceptEventId?: string): Promise<Set<string>> 
     .where(exceptEventId ? ne(eventSlug.eventId, exceptEventId) : undefined);
   return new Set([...current, ...earlier].map((r) => r.slug));
 }
+
+/** Whether the event can take this slug: no other event uses it, or used it before. */
+export const slugAvailable = async (id: string, slug: string): Promise<boolean> => !(await takenSlugs(db(), id)).has(slug);
 
 export const eventLabel = (row: Pick<EventRow, "slug">) => row.slug;
 
@@ -211,6 +215,7 @@ export async function listEvents(filter: { seasonId?: string | null } = {}): Pro
       slug: event.slug,
       title: event.title,
       status: event.status,
+      visibility: event.visibility,
       seasonId: event.seasonId,
       performanceCount: count(performance.id),
       firstStartsAt: min(performance.startsAt),

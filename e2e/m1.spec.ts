@@ -91,7 +91,7 @@ test("an event on that plan, with a price per zone, published", async ({ page })
 
 test("seats blocked for the performance, and released again", async ({ page }) => {
   await page.goto("/dashboard/tickets/events");
-  await page.getByRole("link", { name: EVENT }).click();
+  await page.getByRole("link", { name: EVENT, exact: true }).click();
   await page.getByRole("navigation", { name: "Onderdelen" }).getByRole("link", { name: "Instellingen" }).click();
   await page.getByRole("link", { name: /^Plaatsen:/ }).click();
   await expect(page.getByRole("link", { name: "Plaatsen blokkeren" })).toHaveAttribute("aria-current", "page");
@@ -110,9 +110,50 @@ test("seats blocked for the performance, and released again", async ({ page }) =
   await expect(page.getByText("2 plaatsen vrijgegeven.")).toBeVisible();
 });
 
+test("the list opens on the current season, its rows are links, and the web address is checked while typing", async ({ page, baseURL }) => {
+  const headers = { origin: baseURL! };
+  const season = await page.request.post("/api/v1/seasons", {
+    headers,
+    data: { name: { nl: "Nu" }, startsOn: `${new Date().getFullYear()}-01-01`, endsOn: `${new Date().getFullYear()}-12-31` },
+  });
+  expect(season.status()).toBe(201);
+  const { id } = (await season.json()) as { id: string };
+
+  // The event has no season.
+  await page.goto("/dashboard/tickets/events");
+  await expect(page.getByLabel("Seizoen")).toHaveValue(id);
+  await expect(page.getByText("Geen evenementen in deze selectie.")).toBeVisible();
+  await page.getByLabel("Seizoen").selectOption("all");
+  await expect(page).toHaveURL(/season=all/);
+  const row = page.getByRole("row").filter({ hasText: EVENT });
+  await expect(row.getByRole("link", { name: "Pagina voor kopers" })).toHaveAttribute("href", "/e/pinokkio");
+  const popup = page.waitForEvent("popup");
+  await row.getByRole("link", { name: "Pagina voor kopers" }).click();
+  await expect((await popup).getByRole("heading", { name: EVENT, level: 1 })).toBeVisible();
+  // Anywhere else in the row opens the event.
+  await row.click();
+  await expect(page).toHaveURL(/\/events\/pinokkio$/);
+  await expect(page.getByRole("link", { name: "Pagina voor kopers" })).toHaveAttribute("href", "/e/pinokkio");
+
+  const other = await page.request.post("/api/v1/events", { headers, data: { title: { nl: "Bezet" } } });
+  const { id: otherId } = (await other.json()) as { id: string };
+  await page.getByRole("navigation", { name: "Onderdelen" }).getByRole("link", { name: "Instellingen" }).click();
+  const slug = page.getByLabel("Webadres");
+  await slug.fill("bezet");
+  await expect(page.getByText(/^Dit webadres is al in gebruik/)).toBeVisible();
+  await expect(slug).toHaveAttribute("aria-invalid", "true");
+  await slug.fill("vrij-adres");
+  await expect(page.getByText("Dit webadres is beschikbaar.")).toBeVisible();
+  await slug.fill("Niet goed");
+  await expect(page.getByText(/^Gebruik enkel kleine letters/)).toBeVisible();
+
+  expect((await page.request.delete(`/api/v1/events/${otherId}`, { headers })).status()).toBe(204);
+  expect((await page.request.delete(`/api/v1/seasons/${id}`, { headers })).status()).toBe(204);
+});
+
 test("taking the event off sale asks first", async ({ page }) => {
   await page.goto("/dashboard/tickets/events");
-  await page.getByRole("link", { name: EVENT }).click();
+  await page.getByRole("link", { name: EVENT, exact: true }).click();
   await page.getByRole("navigation", { name: "Onderdelen" }).getByRole("link", { name: "Instellingen" }).click();
   await page.getByRole("button", { name: "Terug naar concept" }).click();
   const dialog = page.getByRole("alertdialog");
@@ -127,7 +168,7 @@ const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 
 test("the description editor: one tab stop for the toolbar, and a new photo asks for its description", async ({ page }) => {
   await page.goto("/dashboard/tickets/events");
-  await page.getByRole("link", { name: EVENT }).click();
+  await page.getByRole("link", { name: EVENT, exact: true }).click();
   await page.getByRole("navigation", { name: "Onderdelen" }).getByRole("link", { name: "Instellingen" }).click();
   const toolbar = page.getByRole("toolbar", { name: "Opmaak" }).first();
   const text = page.getByRole("textbox", { name: /^Beschrijving \(/ }).first();
@@ -202,7 +243,7 @@ test("a form error is told at its field", async ({ page }) => {
 
   // Checked before sending: doors after the start.
   await page.goto("/dashboard/tickets/events");
-  await page.getByRole("link", { name: EVENT }).click();
+  await page.getByRole("link", { name: EVENT, exact: true }).click();
   await page.getByRole("navigation", { name: "Onderdelen" }).getByRole("link", { name: "Instellingen" }).click();
   await page.getByRole("button", { name: "Voorstelling toevoegen" }).click();
   const perf = page.getByRole("dialog");
@@ -264,7 +305,7 @@ test("admin pages give a visitor without a session nothing but a redirect", asyn
   await expect(page.getByRole("heading", { name: PLAN })).toBeVisible();
   const planPath = new URL(page.url()).pathname;
   await page.goto("/dashboard/tickets/events");
-  await page.getByRole("link", { name: EVENT }).click();
+  await page.getByRole("link", { name: EVENT, exact: true }).click();
   await expect(page.getByRole("heading", { name: EVENT })).toBeVisible();
   const eventPath = new URL(page.url()).pathname;
 

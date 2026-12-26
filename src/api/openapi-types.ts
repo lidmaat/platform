@@ -6154,6 +6154,74 @@ export interface paths {
         };
         trace?: never;
     };
+    "/api/v1/events/{id}/slug-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Whether the event can take a slug
+         * @description Not when another event uses it or used it before; the event's own earlier slugs are free to take back.
+         *
+         *     Needs the permission `events.manage`.
+         */
+        get: {
+            parameters: {
+                query: {
+                    slug: string;
+                };
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The answer now; saving checks again */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            available: boolean;
+                        };
+                    };
+                };
+                /** @description `not_signed_in`: Sign in first. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /**
+                 * @description `not_staff`: This account has no access to the admin.
+                 *     `missing_permission`: You do not have the permission for this.
+                 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/events/{id}/duplicate": {
         parameters: {
             query?: never;
@@ -11540,6 +11608,8 @@ export interface components {
             };
             /** @enum {string} */
             status: "draft" | "published" | "closed" | "archived";
+            /** @enum {string} */
+            visibility: "public" | "unlisted" | "private";
             /** Format: uuid */
             seasonId: string | null;
             performanceCount: number;
