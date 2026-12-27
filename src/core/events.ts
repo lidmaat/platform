@@ -11,6 +11,11 @@ export type EventStatus = (typeof EVENT_STATUSES)[number];
 export const EVENT_VISIBILITIES = ["public", "unlisted", "private"] as const;
 export type EventVisibility = (typeof EVENT_VISIBILITIES)[number];
 
+export const BUYER_STATUSES = ["published", "closed"] as const satisfies readonly EventStatus[];
+/** Whether the event's public page opens for buyers. */
+export const buyersCanOpen = (e: { status: EventStatus; visibility: EventVisibility }): boolean =>
+  (BUYER_STATUSES as readonly EventStatus[]).includes(e.status) && e.visibility !== "private";
+
 /** Only `cancelled` is stored; on sale / sold out / closed are derived (design doc 08, 2026-11-14). */
 export const PERFORMANCE_STATUSES = ["scheduled", "cancelled"] as const;
 

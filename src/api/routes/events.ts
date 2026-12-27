@@ -23,6 +23,7 @@ import {
   getEvent,
   getPublishCheck,
   listEvents,
+  slugAvailable,
   type EventDetail,
   type Performance,
   updateEvent,
@@ -129,6 +130,7 @@ const EventSummarySchema = z
     slug: z.string(),
     title: LocalizedTextSchema,
     status: z.enum(EVENT_STATUSES),
+    visibility: z.enum(EVENT_VISIBILITIES),
     seasonId: z.uuid().nullable(),
     performanceCount: z.number().int(),
     firstStartsAt: z.iso.datetime().nullable(),
@@ -138,17 +140,13 @@ const EventSummarySchema = z
 
 const CreateEventSchema = z.object({ title: RequiredLocalizedTextSchema, seasonId: z.uuid().nullable().optional() }).openapi("CreateEvent");
 
+const SlugSchema = z.string().trim().toLowerCase().max(MAX_SLUG_LENGTH).regex(SLUG, "Use lowercase letters, digits and dashes");
+
 const EventPatchSchema = z
   .object({
     title: RequiredLocalizedTextSchema,
     subtitle: optionalText,
-    slug: z
-      .string()
-      .trim()
-      .toLowerCase()
-      .max(MAX_SLUG_LENGTH)
-      .regex(SLUG, "Use lowercase letters, digits and dashes")
-      .openapi({ description: "The old slug keeps redirecting." }),
+    slug: SlugSchema.openapi({ description: "The old slug keeps redirecting." }),
     seasonId: z.uuid().nullable(),
     visibility: z.enum(EVENT_VISIBILITIES),
     preventSingleSeats: z.boolean(),
@@ -287,6 +285,18 @@ const patchEventRoute = defineRoute({
   body: EventPatchSchema,
   ok: [200, "Saved", EventSchema],
   errors: [...WRITE_ERRORS, "event_not_found"],
+});
+
+const slugCheckRoute = defineRoute({
+  perm: "events.manage",
+  tag: "Events",
+  method: "get",
+  path: "/events/{id}/slug-check",
+  summary: "Whether the event can take a slug",
+  description: "Not when another event uses it or used it before; the event's own earlier slugs are free to take back.",
+  params: IdParams,
+  query: z.object({ slug: SlugSchema }),
+  ok: [200, "The answer now; saving checks again", z.object({ available: z.boolean() })],
 });
 
 const deleteEventRoute = defineRoute({
@@ -436,6 +446,7 @@ export const eventsRoutes = new OpenAPIHono<StaffEnv>()
     const { id } = c.req.valid("param");
     return c.json(eventJson(await updateEvent(id, c.req.valid("json"), actorOf(c))), 200);
   })
+  .openapi(slugCheckRoute, async (c) => c.json({ available: await slugAvailable(c.req.valid("param").id, c.req.valid("query").slug) }, 200))
   .openapi(deleteEventRoute, async (c) => {
     await deleteEvent(c.req.valid("param").id, actorOf(c));
     return c.body(null, 204);

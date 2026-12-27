@@ -12,6 +12,8 @@ import { extrasForSale, type ExtraForSale } from "./extras";
 import { atCurrentPrice, ticketTypesByEvent } from "./ticket-types";
 import {
   type AtPriceNow,
+  BUYER_STATUSES,
+  buyersCanOpen,
   type EarlyInfo,
   type EntryTimes,
   entryTimesOf,
@@ -91,8 +93,6 @@ export type PublicEventSummary = Pick<PublicEvent, "slug" | "title" | "subtitle"
   performanceCount: number;
   sale: "open" | "sold_out" | "closed" | "ended";
 };
-
-const visibleStatuses = ["published", "closed"] as const;
 
 type CurrentType = AtPriceNow<EventDetail["ticketTypes"][number]>;
 
@@ -224,7 +224,7 @@ export async function listPublicEvents(now = new Date()): Promise<PublicEventSum
   const rows = await db()
     .select()
     .from(event)
-    .where(and(inArray(event.status, visibleStatuses), eq(event.visibility, "public")));
+    .where(and(inArray(event.status, BUYER_STATUSES), eq(event.visibility, "public")));
   if (rows.length === 0) return [];
   const ids = rows.map((r) => r.id);
   const imageIds = rows.flatMap((r) => (r.imageFileId ? [r.imageFileId] : []));
@@ -284,15 +284,14 @@ export async function listPublicEvents(now = new Date()): Promise<PublicEventSum
  * archived or private event is not found. `unlisted` opens (it is only left out of the list).
  */
 export async function visibleEventRow(slug: string): Promise<EventRow | { redirect: string } | null> {
-  const visible = (r: EventRow) => (visibleStatuses as readonly string[]).includes(r.status) && r.visibility !== "private";
   const [row] = await db().select().from(event).where(eq(event.slug, slug));
-  if (row) return visible(row) ? row : null;
+  if (row) return buyersCanOpen(row) ? row : null;
   const [old] = await db()
     .select({ row: event })
     .from(eventSlug)
     .innerJoin(event, eq(event.id, eventSlug.eventId))
     .where(eq(eventSlug.slug, slug));
-  return old && visible(old.row) ? { redirect: old.row.slug } : null;
+  return old && buyersCanOpen(old.row) ? { redirect: old.row.slug } : null;
 }
 
 /** An event by slug for a buyer, see `visibleEventRow`. */
