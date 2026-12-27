@@ -79,6 +79,7 @@ describe("events", () => {
       expect(await (await check(ev.id, "peter-pan-2027")).json()).toEqual({ available: true });
       expect((await check(ev.id, "peter_pan")).status).toBe(400);
       expect((await check(ev.id, "vrij", await signInAs("board"))).status).toBe(403);
+      expect(await json(await check(crypto.randomUUID(), "vrij"))).toMatchObject({ code: "event_not_found", status: 404 });
     });
 
     it("refuse an invalid slug", async () => {

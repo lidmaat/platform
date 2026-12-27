@@ -16333,6 +16333,16 @@
                 }
               }
             }
+          },
+          "404": {
+            "description": "`event_not_found`: No such event.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
