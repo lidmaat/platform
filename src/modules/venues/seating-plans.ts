@@ -93,6 +93,8 @@ export async function importSeatingPlan(venueId: string, input: { name?: string;
   let imported: ReturnType<typeof importGridLayout>;
   try {
     imported = importGridLayout(input.data);
+    // It may still be more than a plan can hold (size, seats).
+    readLayout(imported.layout);
   } catch (err) {
     if (err instanceof GridImportFailed) {
       throw new DomainError(

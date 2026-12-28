@@ -96,6 +96,10 @@ describe("seating plans", () => {
         { message: "table_incomplete", path: JSON.stringify({ table: "A" }) },
       ],
     });
+    // Cells that can be read, but a hall far larger than a plan can be.
+    const huge = { info: {}, TLayout: Array.from({ length: 200 }, () => Array.from({ length: 20 }, () => Array(100).fill(""))) };
+    const refused = await call("POST", `/venues/${venueId}/seating-plans/import`, admin, { format: "grid-v1", data: huge });
+    expect(await refused.json()).toMatchObject({ code: "import_failed" });
     expect(
       await (await call("POST", `/venues/${venueId}/seating-plans/import`, admin, { format: "grid-v1", data: "nope" })).json(),
     ).toMatchObject({
