@@ -23,6 +23,11 @@ describe("the Caddyfile access log filter", () => {
     expect(pattern).toBeDefined();
   });
 
+  it("filters both logs: the access log, and what Caddy itself reports (a 502 holds the address too)", () => {
+    expect(caddyfile.match(/^\tlog \{\n\t\timport private_log$/gm)).toHaveLength(2);
+    expect(caddyfile).toMatch(/\n\{\n[^}]*log \{\n\t\timport private_log/);
+  });
+
   it("leaves no token of a link sent to a person in the log", () => {
     for (const uri of [
       ROUTES.order(SECRET),

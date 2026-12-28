@@ -1,5 +1,27 @@
 # Used by compose.prod.yaml. Caddy gets a certificate for DOMAIN and forwards everything to
 # the app, with the client address in X-Forwarded-For (what the client sent is dropped).
+
+# Logs as JSON on stdout. Caddy leaves cookies and authorization headers out. Links can carry a
+# secret too (a ticket, an order, an invite, a password reset, ?room=order:…): the token in the
+# path becomes …, the query string ?…, and the Referer and Location headers (which hold such
+# links) are dropped.
+(private_log) {
+	output stdout
+	format filter {
+		wrap json
+		request>uri regexp `(/(?:t|w|s/[^/]+/renew|dashboard/auth/invite|dashboard/auth/reset-password|api/auth/reset-password|api/v1/invites|api/v1/orders)/)[^/?]+|([?]).+` "$1$2…"
+		request>headers>Referer delete
+		resp_headers>Location delete
+	}
+}
+
+{
+	# Also what Caddy itself reports, such as a 502 while the app restarts: that holds the address too.
+	log {
+		import private_log
+	}
+}
+
 {$DOMAIN} {
 	# The largest upload is 10 MB (MAX_UPLOAD_BYTES in src/core/files.ts), plus form overhead.
 	request_body {
@@ -10,18 +32,9 @@
 	@compress not path /api/v1/realtime/*
 	encode @compress zstd gzip
 
-	# Access log as JSON on stdout (docker compose logs caddy). Caddy leaves cookies and
-	# authorization headers out. Links can carry a secret too (a ticket, an order, an invite, a
-	# password reset, ?room=order:…): the token in the path becomes …, the query string ?…, and the
-	# Referer and Location headers (which hold such links) are dropped.
+	# The access log, on stdout (docker compose logs caddy).
 	log {
-		output stdout
-		format filter {
-			wrap json
-			request>uri regexp `(/(?:t|w|s/[^/]+/renew|dashboard/auth/invite|dashboard/auth/reset-password|api/auth/reset-password|api/v1/invites|api/v1/orders)/)[^/?]+|([?]).+` "$1$2…"
-			request>headers>Referer delete
-			resp_headers>Location delete
-		}
+		import private_log
 	}
 
 	# The app's fixed address on the edge network (compose.prod.yaml), over IPv4: the one TRUSTED_PROXIES trusts.
