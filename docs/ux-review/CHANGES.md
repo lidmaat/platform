@@ -50,7 +50,7 @@ Starts at the same left edge as the other pages. Screen readers hear full weekda
 
 ### Choosing seats
 
-New button "Kies uit een lijst": the free seats per row, with a heading per row, price and number of free seats. After a poor choice the better seat is named in words. "geblokkeerd" is now "niet beschikbaar" for buyers. Plan rounding 8 to 14 px, zoom bar 10 px, right column 320 px.
+"Kies uit een lijst" (hidden on screen since 2026-12-28; it appears with the Tab key and for screen readers, so the images still show it): the free seats per row, with a heading per row, price and number of free seats. After a poor choice the better seat is named in words. "geblokkeerd" is now "niet beschikbaar" for buyers. Plan rounding 8 to 14 px, zoom bar 10 px, right column 320 px.
 
 | State | Before | After |
 |---|---|---|
@@ -78,6 +78,10 @@ No longer shows free places, ticket counters or prices, only that nothing can be
 | State | Before | After |
 |---|---|---|
 | performance-cancelled | [desktop](before/performance-cancelled-desktop.jpg) · [mobile](before/performance-cancelled-mobile.jpg) | [desktop](after/performance-cancelled-desktop.jpg) · [mobile](after/performance-cancelled-mobile.jpg) |
+
+### Scanned tickets (added 2026-12-28, no images)
+
+On the order page the QR code of a ticket is blurred as soon as it is scanned at the door, live, with "Gescand" below it. An eye button shows it again and hides it; screen readers hear the change. A pass or a card for visits is blurred only when all its entries are used.
 
 ### Waiting list
 
@@ -188,8 +192,8 @@ Login, forgot password, reset password, invite and setup now have a main heading
 |---|---|---|
 | Dates | {from} t.e.m. {to} | {from} tot en met {to} |
 | Seat advice | De gestippelde plaatsen zijn een betere keuze voor jullie groep. | Een betere keuze in de buurt: Rij G, stoel 7. Op het plan zijn betere plaatsen gestippeld. |
-| Empty basket, seats | Klik op een vrije plaats om ze voor je vast te houden. | Kies een vrije plaats op het plan of in de lijst. We houden ze een tijdje voor je vast. |
-| Empty basket, subscription | Klik op een vrije plaats. Ze wordt op alle datums tegelijk voor je vastgehouden. | Kies een vrije plaats op het plan of in de lijst. We houden ze op alle datums tegelijk voor je vast. |
+| Empty basket, seats | Klik op een vrije plaats om ze voor je vast te houden. | Kies een vrije plaats op het plan. We houden ze een tijdje voor je vast. |
+| Empty basket, subscription | Klik op een vrije plaats. Ze wordt op alle datums tegelijk voor je vastgehouden. | Kies een vrije plaats op het plan. We houden ze op alle datums tegelijk voor je vast. |
 | No seats side by side | … of klik zelf op het plan. | … of kies zelf plaatsen. |
 | Waiting for payment | In afwachting van betaling. | We wachten op je betaling. |
 | Flex pass, full date | volzet | uitverkocht |

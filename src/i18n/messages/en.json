@@ -89,7 +89,7 @@
       "singleAdviceNone": "{seat} is not a good choice: taking it would leave {left} alone.",
       "chooseAnyway": "Choose this seat anyway",
       "title": "Your seats",
-      "empty": "Choose a free seat on the plan or in the list. We hold it for you for a while.",
+      "empty": "Choose a free seat on the plan. We hold it for you for a while.",
       "cannotOrder": "You cannot choose seats for this performance right now.",
       "timer": "Your seats stay reserved for you for another {time}",
       "timerMinutes": "{count, plural, one {# minute} other {# minutes}} left to order",
@@ -116,7 +116,7 @@
         "none": "There are not enough free seats side by side for {count, plural, one {# person} other {# people}}. Choose fewer seats, another zone, or choose seats yourself."
       },
       "subscriptionOf": "{name} · {count, plural, one {# performance} other {# performances}}",
-      "subscriptionEmpty": "Choose a free seat on the plan or in the list. We hold it for you on all dates at once.",
+      "subscriptionEmpty": "Choose a free seat on the plan. We hold it for you on all dates at once.",
       "subscriptionCannotOrder": "You cannot choose seats for this subscription now.",
       "timerHours": "{count, plural, one {# hour} other {# hours}} left to order"
     },
@@ -204,7 +204,10 @@
       "extraCancelled": "Cancelled",
       "extraHandedOut": "Already collected",
       "ticketOf": "Ticket {number} of {count}",
-      "toTickets": "Go to your tickets"
+      "toTickets": "Go to your tickets",
+      "scanned": "Scanned",
+      "showQr": "Show the QR code of ticket {number} of {count}",
+      "hideQr": "Hide the QR code of ticket {number} of {count}"
     },
     "passes": {
       "title": "Passes",

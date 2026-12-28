@@ -89,7 +89,7 @@
       "singleAdviceNone": "{seat} is geen goede keuze: daardoor blijft {left} alleen over.",
       "chooseAnyway": "Toch deze plaats kiezen",
       "title": "Jouw plaatsen",
-      "empty": "Kies een vrije plaats op het plan of in de lijst. We houden ze een tijdje voor je vast.",
+      "empty": "Kies een vrije plaats op het plan. We houden ze een tijdje voor je vast.",
       "cannotOrder": "Voor deze voorstelling kan je nu geen plaatsen kiezen.",
       "timer": "Je plaatsen blijven nog {time} voor je gereserveerd",
       "timerMinutes": "Nog {count, plural, one {# minuut} other {# minuten}} om te bestellen",
@@ -116,7 +116,7 @@
         "none": "Er zijn niet genoeg vrije plaatsen naast elkaar voor {count, plural, one {# persoon} other {# personen}}. Kies minder plaatsen, een andere zone, of kies zelf plaatsen."
       },
       "subscriptionOf": "{name} · {count, plural, one {# voorstelling} other {# voorstellingen}}",
-      "subscriptionEmpty": "Kies een vrije plaats op het plan of in de lijst. We houden ze op alle datums tegelijk voor je vast.",
+      "subscriptionEmpty": "Kies een vrije plaats op het plan. We houden ze op alle datums tegelijk voor je vast.",
       "subscriptionCannotOrder": "Je kan nu geen plaatsen kiezen voor dit abonnement.",
       "timerHours": "Nog {count, plural, one {# uur} other {# uur}} om te bestellen"
     },
@@ -204,7 +204,10 @@
       "extraCancelled": "Geannuleerd",
       "extraHandedOut": "Al opgehaald",
       "ticketOf": "Ticket {number} van {count}",
-      "toTickets": "Naar je tickets"
+      "toTickets": "Naar je tickets",
+      "scanned": "Gescand",
+      "showQr": "Toon de QR-code van ticket {number} van {count}",
+      "hideQr": "Verberg de QR-code van ticket {number} van {count}"
     },
     "passes": {
       "title": "Passen",

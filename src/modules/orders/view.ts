@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, sql } from "drizzle-orm";
-import { type EntryTimes, type PassDate, renameUntil } from "@/core/events";
+import { type EntryTimes, type PassDate, renameUntil, ticketUsedUp } from "@/core/events";
 import { passDatesOfTypes, shownPassDates } from "@/modules/events/places";
 import { type Locale } from "@/core/locale";
 import { type OrderStatus } from "@/core/orders";
@@ -62,6 +62,8 @@ export type OrderTicketView = {
   /** A pass: all the dates it is for; `startsAt` is then only the one it was chosen on. */
   passDates: PassDate[] | null;
   ticketTypeName: LocalizedText;
+  /** It went in and does not go in again: the page blurs its QR code. */
+  usedUp: boolean;
   /** A card for a number of visits: how many, and how many were used. */
   visits: { total: number; used: number } | null;
   seat: SeatLabel;
@@ -143,6 +145,7 @@ export async function findOrder(token: string, now = new Date()): Promise<OrderV
             ticketTypeName: ticketType.name,
             entryFrom: ticketTypePerformance.entryFrom,
             entryUntil: ticketTypePerformance.entryUntil,
+            passScan: ticketType.passScan,
             visits: ticketType.visits,
             visited: visitsOf,
             ...seatColumns,
@@ -212,6 +215,7 @@ export async function findOrder(token: string, now = new Date()): Promise<OrderV
       startsAt: t.startsAt,
       passDates: shownPassDates(passes.get(t.ticketTypeId)),
       ticketTypeName: t.ticketTypeName,
+      usedUp: ticketUsedUp({ ...t, timesIn: t.visited, dates: shownPassDates(passes.get(t.ticketTypeId)) }, timezone),
       visits: t.visits === null ? null : { total: t.visits, used: t.visited },
       entryFrom: t.entryFrom,
       entryUntil: t.entryUntil,

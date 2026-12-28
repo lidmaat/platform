@@ -278,7 +278,14 @@ export function SeatMap({
       <div className="mb-2 flex flex-wrap items-center justify-end gap-2">
         {actions}
         {forBuyer && onSeatClick && (
-          <Button type="button" variant="outline" size="sm" onClick={() => setAsList(!asList)}>
+          // For screen readers and the Tab key; on screen the plan is enough. The way back always shows.
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className={asList ? undefined : "not-focus:sr-only"}
+            onClick={() => setAsList(!asList)}
+          >
             {asList ? <MapIcon /> : <ListIcon />}
             {t(asList ? "list.toPlan" : "list.toList")}
           </Button>

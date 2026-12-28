@@ -119,6 +119,27 @@ export const placesPerTicket = (t: { persons: number; flexDates: number | null }
 export const PASS_SALES = ["first_date", "last_date"] as const;
 export type PassSale = (typeof PASS_SALES)[number];
 
+/**
+ * Whether a ticket has nothing left to go in with (coming back in with re-entry aside). `timesIn`: how often it went in;
+ * `dates`: those of a pass, which goes in once on each date or day.
+ */
+export function ticketUsedUp(
+  t: {
+    passScan: PassScan | null;
+    visits: number | null;
+    firstCheckedInAt: Date | null;
+    timesIn: number;
+    dates: readonly { startsAt: Date }[] | null;
+  },
+  timeZone: string,
+): boolean {
+  if (t.visits !== null) return t.timesIn >= t.visits;
+  if (t.firstCheckedInAt === null) return false;
+  if (!t.dates || t.passScan === null || t.passScan === "once") return true;
+  const times = t.passScan === "per_day" ? new Set(t.dates.map((d) => zonedParts(d.startsAt, timeZone).day)).size : t.dates.length;
+  return t.timesIn >= times;
+}
+
 /** A date of a pass, for who holds it. */
 export type PassDate = { startsAt: Date } & EntryTimes;
 

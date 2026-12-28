@@ -3,7 +3,7 @@ import { createApi } from "@/api/app";
 import { randomUUID } from "node:crypto";
 import { asc, eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { performanceRoom } from "@/core/security/realtime-rooms";
+import { orderRoom, performanceRoom } from "@/core/security/realtime-rooms";
 import { db, one, pool } from "@/db";
 import { checkIn, orderLine, performance, seat, ticket, user } from "@/db/schema";
 import { SYSTEM_ACTOR } from "@/modules/audit";
@@ -24,6 +24,8 @@ let performanceId: string;
 let typeIds: string[];
 
 beforeEach(async () => {
+  // A listener left open by the test before would also hear the sale that sets up this one.
+  await stopRealtime();
   await resetDatabase();
   await seedOrg();
   admin = await signInAs("admin");
@@ -253,6 +255,25 @@ describe("scanQr", () => {
   it("refuses an unknown chosen performance", async () => {
     const { rows } = await sellSeats();
     await expect(scan(rows[0]!, new Date(), randomUUID())).rejects.toMatchObject({ code: "performance_not_found" });
+  });
+
+  it("tells the buyer's open order page about an ok scan, not about a duplicate", async () => {
+    const { sale, rows } = await sellSeats();
+    const sub = { message: vi.fn(), resync: vi.fn() } satisfies Subscriber;
+    const stop = await subscribe(orderRoom(sale.id), sub);
+    try {
+      expect((await scan(rows[0]!, new Date("2026-03-14T19:45:00.000Z"))).result).toBe("ok");
+      expect((await scan(rows[0]!, new Date("2026-03-14T19:46:00.000Z"))).result).toBe("duplicate");
+      expect((await scan(rows[1]!, new Date("2026-03-14T19:47:00.000Z"))).result).toBe("ok");
+      // Messages come in order: the duplicate between them would have been the second.
+      await vi.waitFor(() => expect(sub.message.mock.calls.length).toBeGreaterThanOrEqual(2));
+      expect(sub.message.mock.calls.map(([data]) => JSON.parse(data as string) as unknown)).toEqual([
+        { status: "confirmed" },
+        { status: "confirmed" },
+      ]);
+    } finally {
+      stop();
+    }
   });
 
   it("publishes only ids and the time to the performance room on ok, and the hall row flips (design doc 12 M5.4)", async () => {
