@@ -180,9 +180,9 @@ services:
     volumes:
       - ./backups:/backups
       - app-storage:/storage:ro
-    # Root without privileges: writing ./backups, reading the uploads.
+    # Root without privileges: writing ./backups (also when it belongs to the user who made it), reading the uploads.
     cap_drop: [ALL]
-    cap_add: [DAC_READ_SEARCH]
+    cap_add: [DAC_OVERRIDE]
     security_opt: ["no-new-privileges:true"]
     # pg_dump and tar gzip can use memory; bound the container so a large database
     # does not take the host down with it.
@@ -192,24 +192,36 @@ services:
       - sh
       - -c
       - |
-        set -eu
+        set -u
+        wait=0
+        started=0
         while true; do
           # What a run that failed halfway left behind.
           find /backups -name '*.part' -delete
+          sleep $$wait
           # With the time: a second run on one day (a restart, a new empty database) never replaces a good backup.
-          day=$$(date +%Y-%m-%d-%H%M)
-          pg_dump -Fc lidmaat > /backups/lidmaat-$$day.dump.part
-          mv /backups/lidmaat-$$day.dump.part /backups/lidmaat-$$day.dump
-          # Ends with 1 when a file changed while it was read: still a good archive.
-          tar -czf /backups/storage-$$day.tar.gz.part -C /storage . || [ $$? -eq 1 ]
-          mv /backups/storage-$$day.tar.gz.part /backups/storage-$$day.tar.gz
+          # A new name once a day: a retry makes only what is missing, or failing uploads would fill the disk with dumps.
+          if [ $$(($$(date +%s) - started)) -ge 82800 ]; then
+            started=$$(date +%s)
+            day=$$(date +%Y-%m-%d-%H%M)
+          fi
+          dump=/backups/lidmaat-$$day.dump
+          uploads=/backups/storage-$$day.tar.gz
+          # Tar ends with 1 when a file changed while it was read: still a good archive.
+          if { [ -e $$dump ] || { pg_dump -Fc lidmaat > $$dump.part && mv $$dump.part $$dump; }; } &&
+            { tar -czf $$uploads.part -C /storage . || [ $$? -eq 1 ]; } && mv $$uploads.part $$uploads; then
+            wait=86400
+          else
+            echo "backup $$day FAILED, trying again in an hour" >&2
+            wait=3600
+            continue
+          fi
           find /backups -name 'lidmaat-*.dump' -mtime +$$BACKUP_KEEP_DAYS -delete
           find /backups -name 'storage-*.tar.gz' -mtime +$$BACKUP_KEEP_DAYS -delete
           echo "backup $$day done"
-          sleep 86400
         done
     # Unhealthy (docker compose ps) when the last dump or the last copy of the uploaded files is older than 25 hours:
-    # one of them fails (a full disk, a wrong password) and the container restarts over and over.
+    # one of them fails (a full disk, a wrong password); the log says why.
     healthcheck:
       test:
         [

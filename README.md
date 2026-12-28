@@ -21,11 +21,12 @@ youth groups. Seat maps with live seat selection, free and paid tickets, online 
 Requirements: a server with Docker, a domain pointing to it, and an SMTP account for mail.
 [`compose.prod.yaml`](compose.prod.yaml) runs Lidmaat, its background worker, PostgreSQL, Caddy (automatic HTTPS)
 and a daily backup, each with a memory limit you can raise in `.env`.
-It needs the `Caddyfile` and `docker/postgres-init/` next to it, so start from a clone of
-this repository. The app connects as its own database role, not as the PostgreSQL superuser.
+It needs the `Caddyfile` and `docker/postgres-init/` next to it, so start from a clone of the
+[release](https://github.com/lidmaat/platform/releases) you run. The app connects as its own database role, not as the PostgreSQL superuser.
 
 ```bash
-cp .env.example .env        # fill in DOMAIN, APP_URL=https://DOMAIN, LIDMAAT_VERSION,
+git clone --branch vX.Y.Z https://github.com/lidmaat/platform.git lidmaat && cd lidmaat
+cp .env.example .env        # fill in DOMAIN, APP_URL=https://DOMAIN, LIDMAAT_VERSION (X.Y.Z),
                             # POSTGRES_PASSWORD and LIDMAAT_DB_PASSWORD (two different ones),
                             # BETTER_AUTH_SECRET (openssl rand -base64 32), SMTP_URL, MAIL_FROM
 docker compose -f compose.prod.yaml up -d
@@ -100,7 +101,9 @@ that scan as genuine tickets. So:
    in the scanner's manual search.
 4. **Queued mails** with a one-time link (an invitation, a password reset) are not sent: ask for them again.
 
-Restoring a backup (replace `DATE`; this overwrites what is there now). After losing the database, the newest dump is
+Restoring a backup (replace `DATE`; this overwrites what is there now). To go back to an older version of Lidmaat,
+first set the old `LIDMAAT_VERSION` in `.env` and `git checkout` its tag: a newer version changes the restored database again as
+soon as it starts. After losing the database, the newest dump is
 a nearly empty one, made when the new stack started: take the last one from before the loss.
 
 ```bash
@@ -111,14 +114,21 @@ $C exec -T postgres createdb -U postgres -O lidmaat lidmaat
 $C exec -T postgres pg_restore -U postgres -d lidmaat --no-owner --role=lidmaat < backups/lidmaat-DATE.dump
 $C run --rm --no-deps --entrypoint sh -v ./backups:/backups:ro app \
   -c "find /app/storage -mindepth 1 -delete && tar -xzf /backups/storage-DATE.tar.gz -C /app/storage"
-$C start app worker
+$C up -d
 ```
 
-Upgrading: read the release notes, make a backup now
-(`docker compose -f compose.prod.yaml restart backup` makes one), then set the new
-`LIDMAAT_VERSION` in `.env` and run `docker compose -f compose.prod.yaml up -d`. Migrations run when
-the app starts and only go forward: to go back to the previous version, restore the backup from
-before the upgrade, then set the old `LIDMAAT_VERSION` again. Images are only published per release, never as `latest`:
+Upgrading: read the release notes, then:
+
+```bash
+C="docker compose -f compose.prod.yaml"
+$C restart backup && $C logs -f --since 1m backup   # wait for "backup DATE done", then Ctrl+C
+git fetch --tags && git checkout vX.Y.Z             # the compose file and Caddyfile of that version
+# set LIDMAAT_VERSION=X.Y.Z in .env
+$C pull && $C up -d
+```
+
+Migrations run when the app starts and only go forward: to go back to the previous version, set the old
+`LIDMAAT_VERSION` (and check out its tag), then restore the backup from before the upgrade. Images are only published per release, never as `latest`:
 nothing updates by itself. The sidebar of the dashboard shows the version, and tells an administrator when a newer release exists,
 with these steps (`UPDATE_CHECK=off` in `.env` stops that hourly check of GitHub).
 
