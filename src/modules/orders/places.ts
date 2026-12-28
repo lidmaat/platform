@@ -12,7 +12,7 @@ import { atCurrentPrice, ticketTypesForSale } from "@/modules/events/ticket-type
 import { getRegional } from "@/modules/organization";
 import { sellablePerformance } from "./holds";
 import { overLimit } from "./limits";
-import { openCart, recalculate, restartIfEmpty, refuseOtherEvent, startCart, ticketsInCart, toCart, type Cart } from "./cart";
+import { endOfferTime, openCart, recalculate, restartIfEmpty, refuseOtherEvent, startCart, ticketsInCart, toCart, type Cart } from "./cart";
 
 // Places without a seat (free seating, design doc 05 §3): the buyer says how many of a ticket type they
 // want, and that many places of the performance's capacity (none = unlimited) are held in the basket, with the same
@@ -126,6 +126,7 @@ export async function setPlaces(input: PlacesInput, now = new Date()): Promise<C
 
       // What others hold or bought, and what this basket already has in its other lines.
       const more = places > (line?.quantity ?? 0);
+      if (more && !input.forWaiting) cart = await endOfferTime(tx, cart, now);
       const kept =
         more &&
         !type.visits &&

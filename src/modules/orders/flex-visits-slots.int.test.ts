@@ -16,7 +16,9 @@ import {
   type CheckoutInput,
   findOrder,
   getOrderDetail,
+  holdSeats,
   listScannablePerformances,
+  quoteCheckout,
   removeFlexPass,
   scanQr,
   searchScanTickets,
@@ -24,6 +26,7 @@ import {
   setPlaces,
 } from "./index";
 import { listGuests } from "./guests";
+import { publishedRowEvent, rowPlan, seatKeysOf } from "@test/shop";
 
 // Flex passes (the buyer chooses the dates), cards for a number of visits, and time slots: from the basket to the door.
 
@@ -254,4 +257,32 @@ it("keeps the orders of all this whole", async () => {
   expect(both.totalCents).toBe(3000);
   await buy(cart.token!, { expectedTotalCents: 3000 });
   expect(await db().select({ total: order.totalCents }).from(order)).toEqual([{ total: 3000 }]);
+});
+
+describe("a flex pass next to numbered seats", () => {
+  it("never pays for a seat, online or as the type a seat starts with", async () => {
+    const { eventId, performanceId, typeIds } = await publishedRowEvent(admin);
+    const flexId = (
+      await json<{ id: string }>(
+        call("POST", `/events/${eventId}/ticket-types`, { name: { nl: "Flex" }, pricing: "fixed", priceCents: 2000, flexDates: 2 }),
+      )
+    ).id;
+    const keys = (await seatKeysOf(performanceId)).slice(0, 3);
+    const cart = await holdSeats({ token: null, performanceId, seatKeys: keys });
+    const choices = keys.map((seatKey) => ({ performanceId, seatKey, ticketTypeId: flexId }));
+    expect((await failure(quoteCheckout({ token: cart.token!, choices }))).code).toBe("ticket_type_not_available");
+    expect((await failure(buy(cart.token!, { choices }))).code).toBe("ticket_type_not_available");
+    expect((await call("PATCH", `/ticket-types/${typeIds[0]!}`, { visibility: "box_office_only" })).status).toBe(200);
+    const more = holdSeats({ token: null, performanceId, seatKeys: [(await seatKeysOf(performanceId))[4]!], allowSingles: true });
+    expect((await failure(more)).code).toBe("seat_not_for_sale");
+  });
+
+  it("keeps its dates without a seating plan", async () => {
+    const { ids } = await week((dates) => ({ priceCents: 2000, flexDates: 2, dates: all(dates.slice(0, 3)) }));
+    const venueId = (await json<{ id: string }>(call("POST", "/venues", { name: "Zaal" }))).id;
+    const seatingPlanId = await rowPlan(admin, venueId);
+    const plan = (id: string) => call("PATCH", `/performances/${id}`, { venueId, seatingPlanId });
+    expect(await json<{ code: string }>(plan(ids[0]!))).toMatchObject({ code: "performance_in_pass" });
+    expect((await plan(ids[3]!)).status).toBe(200);
+  });
 });

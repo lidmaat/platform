@@ -10,7 +10,7 @@ import { announcePlaces } from "@/modules/events/live-seats";
 import { PERFORMANCE_LOCK } from "@/modules/events/locks";
 import { atCurrentPrice, type TicketType, ticketTypesForSale } from "@/modules/events/ticket-types";
 import { getRegional } from "@/modules/organization";
-import { type Cart, openCart, recalculate, refuseOtherEvent, restartIfEmpty, startCart, ticketsInCart, toCart } from "./cart";
+import { type Cart, endOfferTime, openCart, recalculate, refuseOtherEvent, restartIfEmpty, startCart, ticketsInCart, toCart } from "./cart";
 import { sellablePerformance } from "./holds";
 import { overLimit } from "./limits";
 import { anyKept, placesLeft } from "./places";
@@ -63,7 +63,7 @@ export async function addFlexPass(
     let token: string | undefined;
     if (!cart) ({ cart, token } = await startCart(tx, now));
     else {
-      cart = await restartIfEmpty(tx, cart, now);
+      cart = await endOfferTime(tx, await restartIfEmpty(tx, cart, now), now);
       await refuseOtherEvent(tx, cart.id, owner.eventId);
     }
 

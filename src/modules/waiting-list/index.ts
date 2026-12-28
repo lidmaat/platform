@@ -10,7 +10,7 @@ import { db, lockRow, one, type Reader, type Tx } from "@/db";
 import { event, order, orderLine, performance, performanceSeat, seat, waitingListEntry } from "@/db/schema";
 import { recordChange } from "@/modules/audit";
 import { frozenLayout } from "@/modules/events/frozen-layout";
-import { liveStatus, placesOf, salesEnds } from "@/modules/events/places";
+import { liveStatus, placesOf, salesEnds, zonesNotForSale } from "@/modules/events/places";
 import { listTicketTypes } from "@/modules/events/ticket-types";
 import { queueEmail } from "@/modules/mail/send";
 import { type Cart, holdSeats, setPlaces } from "@/modules/orders";
@@ -298,12 +298,13 @@ async function endOffers(): Promise<number> {
 /** The free seats for an offer: next to each other when there are, else the first ones of the plan. */
 async function seatsToOffer(p: typeof performance.$inferSelect, quantity: number, now: Date): Promise<string[]> {
   const rows = await db()
-    .select({ key: seat.seatKey, status: liveStatus(now) })
+    .select({ key: seat.seatKey, zone: seat.zoneKey, status: liveStatus(now) })
     .from(performanceSeat)
     .innerJoin(seat, eq(seat.id, performanceSeat.seatId))
     .where(eq(performanceSeat.performanceId, p.id))
     .orderBy(asc(seat.sortOrder), asc(seat.id));
-  const free = rows.filter((r) => r.status === ("available" satisfies SeatStatus)).map((r) => r.key);
+  const offSale = (await zonesNotForSale(db(), [p.id])).get(p.id) ?? [];
+  const free = rows.filter((r) => r.status === ("available" satisfies SeatStatus) && !offSale.includes(r.zone ?? "")).map((r) => r.key);
   const layout = p.seatingPlanVersionId ? await frozenLayout(db(), p.seatingPlanVersionId) : null;
   return (layout && bestSeats(layout, quantity, (key) => free.includes(key))) ?? free.slice(0, quantity);
 }
@@ -324,7 +325,9 @@ async function holdFor(p: typeof performance.$inferSelect, entry: Entry, now: Da
     if (token) await dropHold(token, now);
     throw err;
   }
-  return token!;
+  // Joined while the date had seats, so no ticket types were asked for.
+  if (!token) throw new DomainError("ticket_type_not_found");
+  return token;
 }
 
 const dropHold = (cartToken: string, now: Date) =>
@@ -407,8 +410,12 @@ export async function offerFreePlaces(now = new Date()): Promise<{ offered: numb
         const cartToken = await holdFor(p, next, now);
         if (await sendOffer(next.id, cartToken, e.settings.offerHours ?? DEFAULT_OFFER_HOURS, salesEnd, now)) offered++;
       } catch (err) {
-        if (!(err instanceof DomainError)) throw err;
-        logger.info({ code: err.code, performanceId: p.id }, "could not offer places to someone on the waiting list");
+        const code = err instanceof DomainError ? err.code : null;
+        if (code) logger.info({ code, performanceId: p.id }, "could not offer places to someone on the waiting list");
+        else logger.error({ err, performanceId: p.id }, "offering places to someone on the waiting list failed");
+        // Someone was faster (the box office): no reason to lose their turn. Not when a ticket type's own limit is full.
+        const lost = code === "seat_taken" || (await placesOf(db(), [p], now)).get(p.id)!.free < next.quantity;
+        if (lost) continue;
         await db()
           .update(waitingListEntry)
           .set({ skippedAt: now })

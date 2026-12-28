@@ -135,7 +135,8 @@ async function priceTickets(tx: Tx, cartId: string, lines: Lines, input: Checkou
     const type = typeId ? types.get(typeId) : undefined;
     const date = { id: l.line.performanceId!, startsAt: l.startsAt, endsAt: l.endsAt, timeSlot: l.timeSlot };
     const onSale = type?.passScan ? passOnSale(type, passes.get(type.id) ?? [], now) : !!type && soldUntil(type, date, timeZone) > now;
-    if (!type || !onSale || type.visibility !== "public" || !soldOn(type, date.id))
+    // A flex pass is for free places on dates of the buyer's choice: seats would share the price of one pass.
+    if (!type || !onSale || type.visibility !== "public" || !soldOn(type, date.id) || (l.seatKey && type.flexDates))
       throw new DomainError("ticket_type_not_available", [{ path: l.seatKey ?? typeId ?? "", message: "not_for_sale" }]);
     // A name per ticket, only when the ticket type asks for them.
     const given = l.seatKey
@@ -262,7 +263,7 @@ export async function quoteCheckout(
       ? input.subscriptionSeats?.find((c) => c.seatKey === l.seatKey)
       : input.choices.find((c) => c.performanceId === l.line.performanceId && c.seatKey === l.seatKey);
     const type = types.find((t) => t.id === (choice?.ticketTypeId ?? l.line.ticketTypeId));
-    if (type?.visibility !== "public")
+    if (type?.visibility !== "public" || (l.seatKey && type.flexDates))
       throw new DomainError("ticket_type_not_available", [{ path: l.seatKey ?? type?.id ?? "", message: "not_for_sale" }]);
     return { ...l, type };
   });

@@ -8,7 +8,7 @@ import { performance, season, seatingPlan, venue } from "@/db/schema";
 import { freezePerformances, planOfVenue, siblingPlan, unfreezePerformance } from "./seating";
 import { type EventRow, orgSettings, type Performance, type PerformanceInput, type PerformanceRow, toPerformance, write } from "./events";
 import { lockEvent, lockPerformance, PERFORMANCE_LOCK } from "./locks";
-import { passesOn, placesTaken, performancesHaveOrders, refuseInSubscription } from "./places";
+import { datesInPass, placesTaken, performancesHaveOrders, refuseInSubscription } from "./places";
 
 // Performances of an event (design doc 03 §performance): dates, venue, free places or a seating
 // plan. Once the event is published, a plan is frozen as soon as a performance gets it.
@@ -126,7 +126,7 @@ export async function updatePerformance(id: string, patch: Partial<PerformanceIn
       else if (patch.capacity === undefined && place.capacity === null && (current.capacity !== null || current.seatingPlanId !== null))
         throw new DomainError("capacity_required");
       await checkPlan(tx, seatingPlanId, place.venueId);
-      if (newPlan && (await passesOn(tx, [id])).length > 0) throw new DomainError("performance_in_pass");
+      if (newPlan && (await datesInPass(tx, [id])).size > 0) throw new DomainError("performance_in_pass");
       // Free places that are taken have no seat: with a plan every seat would be for sale on top of them.
       if (newPlan && (await withPlacesTaken(tx, [id])).size > 0) throw new DomainError("performance_places_sold");
       else if (!newPlan) await checkCapacityCoversTaken(tx, id, current.capacity, place.capacity);
@@ -211,7 +211,7 @@ async function adoptPlan(tx: Tx, parent: EventRow, from: PerformanceRow, actor: 
     .for(PERFORMANCE_LOCK);
   const candidateIds = candidates.map((c) => c.id);
   const taken = await withPlacesTaken(tx, candidateIds);
-  for (const p of await passesOn(tx, candidateIds)) taken.add(p.performanceId);
+  for (const p of await datesInPass(tx, candidateIds)) taken.add(p);
   const ids = candidateIds.filter((id) => !taken.has(id));
   if (ids.length === 0) return [];
   const rows = await tx
