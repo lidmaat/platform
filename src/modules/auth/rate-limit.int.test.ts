@@ -42,6 +42,11 @@ describe("rate limit", () => {
       const res = await post("/update-user", { name: "x".repeat(10_000), image: "https://evil.example" }, "192.0.2.1");
       expect(res.status).toBe(404);
     });
+
+    it("has no other endpoint that says whether a password is right: only those that count wrong ones", async () => {
+      for (const path of ["/verify-password", "/two-factor/get-totp-uri"])
+        expect((await post(path, { password: "wrong-password-123" }, "192.0.2.2")).status).toBe(404);
+    });
   });
 });
 
