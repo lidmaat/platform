@@ -45,6 +45,7 @@ export function PayButton({ token, live }: { token: string; /** The payment that
       ) : (
         <Button
           type="button"
+          className="h-11 px-4 text-base"
           disabled={pending}
           onClick={() =>
             void submit(async () => {

@@ -112,10 +112,12 @@ describe("findPublicEvent", () => {
       performances: { availability: string; numbered: boolean }[];
     };
     expect(found.performances[0]).toMatchObject({ availability: "all_held", numbered: true });
+    expect(found).toMatchObject({ sale: "open" });
 
     await takeSeats(perf.id, "sold");
     const sold = (await findPublicEvent(slug)) as typeof found;
     expect(sold.performances[0]!.availability).toBe("sold_out");
+    expect(sold).toMatchObject({ sale: "sold_out", waitingList: false });
   });
 });
 

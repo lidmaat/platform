@@ -49,12 +49,14 @@ export function Section({ title, description, children }: { title: string; descr
   );
 }
 
-/** A card that only says something, with optional buttons or links under it. */
+/** A page that only says something, with optional buttons or links under it. */
 export function MessageCard({ title, description, children }: { title: string; description: string; children?: ReactNode }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{title}</CardTitle>
+        <CardTitle>
+          <h1>{title}</h1>
+        </CardTitle>
         <CardDescription>{description}</CardDescription>
       </CardHeader>
       {children && <CardContent className="flex gap-2">{children}</CardContent>}

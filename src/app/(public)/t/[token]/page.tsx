@@ -94,6 +94,11 @@ export default async function OrderPage({ params }: PageProps<"/t/[token]">) {
           {order.status === "confirmed" && order.buyerEmail && (
             <p className="text-sm text-muted-foreground">{t("mailed", { email: order.buyerEmail })}</p>
           )}
+          {order.tickets.length > 0 && (
+            <a href="#tickets" className="inline-block py-0.5 text-sm underline underline-offset-2">
+              {t("toTickets")}
+            </a>
+          )}
           {(order.status === "expired" || order.status === "cancelled") && page && (
             <Link href={page} className={buttonVariants({ variant: "outline" })}>
               {t(line.subscriptionSlug ? "backToSubscription" : "backToEvent")}
@@ -115,7 +120,7 @@ export default async function OrderPage({ params }: PageProps<"/t/[token]">) {
         {order.lines.length > 0 && (
           <ul className="divide-y rounded-xl border bg-card text-sm">
             {order.lines.map((l, i) => (
-              <li key={i} className="flex justify-between gap-3 p-3">
+              <li key={i} className="flex justify-between gap-3 px-4 py-3">
                 <span>
                   {name(l.eventTitle)}
                   <span className="block text-muted-foreground">{dateOf(l)}</span>
@@ -128,7 +133,7 @@ export default async function OrderPage({ params }: PageProps<"/t/[token]">) {
               </li>
             ))}
             {order.extras.map((e, i) => (
-              <li key={`extra-${i}`} className="flex justify-between gap-3 p-3">
+              <li key={`extra-${i}`} className="flex justify-between gap-3 px-4 py-3">
                 <span>
                   {e.quantity} × {name(e.name)}
                 </span>
@@ -136,7 +141,7 @@ export default async function OrderPage({ params }: PageProps<"/t/[token]">) {
               </li>
             ))}
             {order.discounts.map((d, i) => (
-              <li key={`discount-${i}`} className="flex justify-between gap-3 p-3">
+              <li key={`discount-${i}`} className="flex justify-between gap-3 px-4 py-3">
                 <span>
                   {name(d.name)}
                   {d.code && <span className="text-muted-foreground"> ({d.code})</span>}
@@ -144,34 +149,37 @@ export default async function OrderPage({ params }: PageProps<"/t/[token]">) {
                 <span>{euros(-d.amountCents)}</span>
               </li>
             ))}
+            {order.status !== "expired" && (
+              <li className="flex justify-between gap-3 px-4 py-3 text-base font-semibold">
+                <span>{t("total")}</span>
+                <span>{euros(order.totalCents)}</span>
+              </li>
+            )}
           </ul>
-        )}
-        {order.status !== "expired" && (
-          <p className="flex justify-between font-semibold">
-            <span>{t("total")}</span>
-            <span>{euros(order.totalCents)}</span>
-          </p>
         )}
 
         {order.tickets.length > 0 && (
           <section aria-labelledby="tickets" className="space-y-3">
-            <h2 id="tickets" className="text-xl font-semibold">
-              {t("tickets")}
-            </h2>
-            <a href={ROUTES.orderTicketsPdf(token)} className={buttonVariants({ variant: "outline" })}>
-              {t("downloadPdf")}
-            </a>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 id="tickets" className="text-xl font-semibold">
+                {t("tickets")}
+              </h2>
+              <a href={ROUTES.orderTicketsPdf(token)} className={buttonVariants({ variant: "outline" })}>
+                {t("downloadPdf")}
+              </a>
+            </div>
             <ul className="grid gap-3 sm:grid-cols-2">
-              {order.tickets.map((ticket) => (
+              {order.tickets.map((ticket, i) => (
                 <li
                   key={ticket.code}
                   className={cn("space-y-1 rounded-xl border bg-card p-4 text-sm", !ticket.valid && "text-muted-foreground")}
                 >
+                  <h3 className="font-semibold">{t("ticketOf", { number: i + 1, count: order.tickets.length })}</h3>
                   {ticket.valid ? (
                     // eslint-disable-next-line @next/next/no-img-element -- a data: URL, nothing to optimize
                     <img
                       src={qrImage(ticket.qr)}
-                      alt={t("ticketQr")}
+                      alt={t("ticketQr", { number: i + 1, count: order.tickets.length })}
                       width={160}
                       height={160}
                       className="mx-auto mb-2 size-40 rounded bg-white"

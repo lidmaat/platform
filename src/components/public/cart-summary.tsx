@@ -200,8 +200,6 @@ export function CartSummary({
   const seats = seatsIn(cart);
   const subscription = cart?.subscription;
   const places = cart?.places ?? [];
-  // Nothing chosen yet: the total stays, the order button is grayed out.
-  const empty = ticketCount(cart) === 0;
   const when = (slug: string, startsAt: string) =>
     slug !== performanceSlug && (
       <span className="block text-sm text-muted-foreground">
@@ -309,16 +307,26 @@ export function CartSummary({
           <span>{t("total")}</span>
           <span>{euros(cart?.totalCents ?? 0)}</span>
         </p>
-        <Link
-          href={checkoutOf(cart) ?? ""}
-          aria-disabled={empty || undefined}
-          tabIndex={empty ? -1 : undefined}
-          className={cn(buttonVariants(), "w-full", "aria-disabled:pointer-events-none aria-disabled:opacity-50")}
-        >
-          {t("placeOrder")}
-        </Link>
+        <CheckoutLink href={checkoutOf(cart)} className="h-11 w-full text-base" />
       </div>
     </>
+  );
+}
+
+/** The way to checkout; while the basket is empty a grayed out link without an address, so nothing can follow it. */
+function CheckoutLink({ href, className }: { href: string | null; className: string }) {
+  const t = useTranslations("public.cart");
+  const style = cn(buttonVariants(), className);
+  if (!href)
+    return (
+      <span role="link" aria-disabled="true" className={cn(style, "opacity-50")}>
+        {t("placeOrder")}
+      </span>
+    );
+  return (
+    <Link href={href} className={style}>
+      {t("placeOrder")}
+    </Link>
   );
 }
 
@@ -334,23 +342,18 @@ export function BasketBar({ cart, left }: { cart: Cart | null; left: number | nu
   const count = ticketCount(cart);
   // The time is up: the basket is being cleared, the panel in the page says so.
   if (left === 0) return null;
-  const empty = count === 0;
   return (
-    <div className="sticky bottom-0 z-10 -mx-4 flex items-center justify-between gap-3 border-t bg-background px-4 py-3 shadow-lift lg:hidden">
+    <div
+      data-basket-bar
+      className="sticky bottom-0 z-10 -mx-4 flex items-center justify-between gap-3 border-t bg-background px-4 py-3 shadow-lift lg:hidden"
+    >
       <p aria-hidden className="text-sm">
         <span className="block font-semibold tabular-nums">
           {t("barSummary", { count, total: format.number((cart?.totalCents ?? 0) / 100, { style: "currency", currency: "EUR" }) })}
         </span>
         {left !== null && <span className="tabular-nums text-muted-foreground">{t("barTimer", { time: clock(left) })}</span>}
       </p>
-      <Link
-        href={checkoutOf(cart) ?? ""}
-        aria-disabled={empty || undefined}
-        tabIndex={empty ? -1 : undefined}
-        className={cn(buttonVariants({ size: "sm" }), "aria-disabled:pointer-events-none aria-disabled:opacity-50")}
-      >
-        {t("placeOrder")}
-      </Link>
+      <CheckoutLink href={checkoutOf(cart)} className="h-11 px-4" />
     </div>
   );
 }

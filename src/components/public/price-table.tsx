@@ -13,9 +13,9 @@ export function PriceTable({
   const t = useTranslations("public");
   if (zones.length === 0) {
     return (
-      <ul className="divide-y rounded-xl border bg-card">
+      <ul className="divide-y rounded-xl lg:mr-86 border bg-card">
         {types.map((type) => (
-          <li key={type.id} className="flex justify-between gap-4 p-3 text-sm">
+          <li key={type.id} className="flex justify-between gap-4 px-4 py-3 text-sm">
             <span>
               {type.name}
               {type.entry && <span className="block">{type.entry}</span>}
@@ -28,15 +28,15 @@ export function PriceTable({
     );
   }
   return (
-    <div className="overflow-x-auto rounded-xl border bg-card">
+    <div className="overflow-x-auto rounded-xl lg:mr-86 border bg-card">
       <table className="w-full text-sm">
         <thead>
           <tr className="border-b text-left">
-            <th scope="col" className="p-3 font-medium">
+            <th scope="col" className="px-4 py-3 font-medium">
               {t("zone")}
             </th>
             {types.map((type) => (
-              <th key={type.id} scope="col" className="p-3 font-medium">
+              <th key={type.id} scope="col" className="px-4 py-3 font-medium">
                 {type.name}
                 {type.entry && <span className="block font-normal">{type.entry}</span>}
               </th>
@@ -46,12 +46,12 @@ export function PriceTable({
         <tbody>
           {zones.map((z) => (
             <tr key={z.key} className="border-b last:border-0">
-              <th scope="row" className="p-3 text-left font-normal">
+              <th scope="row" className="px-4 py-3 text-left font-normal">
                 <span className="mr-2 inline-block size-3 rounded-full align-middle" style={{ backgroundColor: z.color }} aria-hidden />
                 {z.name}
               </th>
               {z.prices.map((price, i) => (
-                <td key={types[i]!.id} className="p-3 tabular-nums">
+                <td key={types[i]!.id} className="px-4 py-3 tabular-nums">
                   {price}
                 </td>
               ))}

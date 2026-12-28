@@ -21,7 +21,9 @@
     "description": "Er ging iets mis bij het ophalen. Probeer het opnieuw; lukt het niet, kijk dan in de serverlog.",
     "retry": "Opnieuw proberen",
     "reference": "Referentie voor de serverlog: {digest}",
-    "loading": "Laden…"
+    "loading": "Laden…",
+    "buyerDescription": "Er ging iets mis. Probeer het opnieuw. Lukt het niet, neem dan contact op met de organisatie.",
+    "buyerReference": "Referentie voor de organisatie: {digest}"
   },
   "notFound": {
     "title": "Deze pagina bestaat niet",
@@ -32,7 +34,7 @@
   "public": {
     "whatsOn": "Wat is er te doen?",
     "nothingYet": "Er staan momenteel geen evenementen op het programma. Kom binnenkort nog eens kijken.",
-    "fromTo": "{from} t.e.m. {to}",
+    "fromTo": "{from} tot en met {to}",
     "fromPrice": "vanaf {price}",
     "free": "Gratis",
     "route": "Route",
@@ -83,11 +85,11 @@
       "empty": "Kies hoeveel tickets je wil. Ze zijn dan een tijdje voor jou gereserveerd."
     },
     "cart": {
-      "singleAdvice": "{seat} is geen goede keuze: daardoor blijft {left} alleen over. De gestippelde plaatsen zijn een betere keuze voor jullie groep.",
+      "singleAdvice": "{seat} is geen goede keuze: daardoor blijft {left} alleen over. Een betere keuze in de buurt: {better}. Op het plan zijn betere plaatsen gestippeld.",
       "singleAdviceNone": "{seat} is geen goede keuze: daardoor blijft {left} alleen over.",
       "chooseAnyway": "Toch deze plaats kiezen",
       "title": "Jouw plaatsen",
-      "empty": "Klik op een vrije plaats om ze voor je vast te houden.",
+      "empty": "Kies een vrije plaats op het plan of in de lijst. We houden ze een tijdje voor je vast.",
       "cannotOrder": "Voor deze voorstelling kan je nu geen plaatsen kiezen.",
       "timer": "Je plaatsen blijven nog {time} voor je gereserveerd",
       "timerMinutes": "Nog {count, plural, one {# minuut} other {# minuten}} om te bestellen",
@@ -111,10 +113,10 @@
         "zone": "Zone",
         "anyZone": "Elke zone",
         "submit": "Plaatsen zoeken",
-        "none": "Er zijn niet genoeg vrije plaatsen naast elkaar voor {count, plural, one {# persoon} other {# personen}}. Kies minder plaatsen, een andere zone, of klik zelf op het plan."
+        "none": "Er zijn niet genoeg vrije plaatsen naast elkaar voor {count, plural, one {# persoon} other {# personen}}. Kies minder plaatsen, een andere zone, of kies zelf plaatsen."
       },
       "subscriptionOf": "{name} · {count, plural, one {# voorstelling} other {# voorstellingen}}",
-      "subscriptionEmpty": "Klik op een vrije plaats. Ze wordt op alle datums tegelijk voor je vastgehouden.",
+      "subscriptionEmpty": "Kies een vrije plaats op het plan of in de lijst. We houden ze op alle datums tegelijk voor je vast.",
       "subscriptionCannotOrder": "Je kan nu geen plaatsen kiezen voor dit abonnement.",
       "timerHours": "Nog {count, plural, one {# uur} other {# uur}} om te bestellen"
     },
@@ -168,7 +170,7 @@
       "title": "Bestelling {number}",
       "orderedBy": "Besteld door {name} ({email})",
       "total": "Totaal",
-      "pendingPayment": "In afwachting van betaling. Betaal binnen de tijd om je plaatsen te houden.",
+      "pendingPayment": "We wachten op je betaling. Betaal binnen de tijd om je plaatsen te houden.",
       "tickets": "Tickets",
       "code": "Code {code}",
       "pay": "Betalen",
@@ -186,9 +188,9 @@
       "cancelled": "Deze bestelling is geannuleerd.",
       "free": "Gratis",
       "downloadPdf": "Tickets downloaden (PDF)",
-      "ticketQr": "QR-code van het ticket",
+      "ticketQr": "QR-code van ticket {number} van {count}",
       "ticketCancelled": "Geannuleerd: dit ticket is niet meer geldig.",
-      "pendingPaymentUntil": "In afwachting van betaling. Betaal vóór {time} om je plaatsen te houden.",
+      "pendingPaymentUntil": "We wachten op je betaling. Betaal vóór {time} om je plaatsen te houden.",
       "mailed": "We hebben je tickets ook gemaild naar {email}. Bewaar deze pagina: via deze link vind je ze altijd terug.",
       "rename": "Naam wijzigen",
       "renameOf": "Naam wijzigen: {name}",
@@ -200,7 +202,9 @@
       "extrasHint": "Toon de code om je extra op te halen. Elke code werkt één keer.",
       "extraQr": "QR-code van {name}",
       "extraCancelled": "Geannuleerd",
-      "extraHandedOut": "Al opgehaald"
+      "extraHandedOut": "Al opgehaald",
+      "ticketOf": "Ticket {number} van {count}",
+      "toTickets": "Naar je tickets"
     },
     "passes": {
       "title": "Passen",
@@ -261,7 +265,7 @@
     "flex": {
       "title": "Kies zelf je datums",
       "choose": "Kies {count} van de {total} datums.",
-      "full": "volzet",
+      "full": "uitverkocht",
       "add": "In mijn mandje",
       "chosen": "{count} van {total} datums gekozen"
     },
@@ -284,7 +288,8 @@
         "expired": "De tijd om te bestellen is voorbij. Je staat niet meer op de wachtlijst.",
         "left": "Je staat niet meer op de wachtlijst."
       }
-    }
+    },
+    "toWaitingList": "Naar de wachtlijst"
   },
   "testPayment": {
     "title": "Testbetaling",
@@ -1823,7 +1828,8 @@
       "held": "gereserveerd",
       "sold": "verkocht",
       "blocked": "geblokkeerd",
-      "checked_in": "binnen"
+      "checked_in": "binnen",
+      "unavailable": "niet beschikbaar"
     },
     "zoomIn": "Inzoomen",
     "zoomOut": "Uitzoomen",
@@ -1832,7 +1838,16 @@
     "helpInteractive": "Pijltjestoetsen: naar de volgende plaats, Enter of spatie: kiezen. + en −: zoomen. Slepen: verschuiven.",
     "legend": "Legende",
     "noZone": "Geen zone",
-    "stage": "Podium"
+    "stage": "Podium",
+    "list": {
+      "toList": "Kies uit een lijst",
+      "toPlan": "Toon het zaalplan",
+      "help": "Liever een lijst per rij? Gebruik de knop “Kies uit een lijst”.",
+      "row": "Rij {label}",
+      "table": "Tafel {label}",
+      "free": "{count} vrij",
+      "none": "Er zijn geen vrije plaatsen."
+    }
   },
   "seatingPlans": {
     "backToVenues": "Alle zalen",

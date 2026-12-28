@@ -15,7 +15,9 @@ import { organizationName } from "@/modules/organization";
 export async function generateMetadata(): Promise<Metadata> {
   await connection();
   const org = await getOrganization();
-  return { title: org ? organizationName(org, await getLocale()) : undefined };
+  if (!org) return {};
+  const t = await getTranslations("public");
+  return { title: { absolute: `${t("whatsOn")} · ${organizationName(org, await getLocale())}` } };
 }
 
 // The front page: what is on, soonest first.

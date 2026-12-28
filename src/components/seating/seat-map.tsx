@@ -1,13 +1,16 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import { ListIcon, MapIcon } from "lucide-react";
 import { type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject, useEffect, useId, useMemo, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
 import { resolveText } from "@/core/text";
 import { type Locale } from "@/core/locale";
 import { type Layout, listSeats, type SeatInfo } from "@/seating/layout";
 import { type Direction, type Frame, fullView, nearestSeat, panBy, revealPoint, type View, zoomAt, zoomLevel } from "@/seating/geometry";
 import { type SeatStatus } from "@/core/events";
 import { contentFrame } from "@/seating/items";
+import { SeatList } from "./seat-list";
 import { PlanBase, RowLetters, SEAT_RADIUS, SeatGlyph, seatFill, seatLook } from "./plan-drawing";
 import { ZoomControls, SeatTooltip, Legend } from "./seat-map-parts";
 
@@ -77,6 +80,7 @@ export function SeatMap({
   seatPrices,
   className,
   actions,
+  forBuyer = false,
 }: {
   layout: Layout;
   locale: Locale;
@@ -109,6 +113,8 @@ export function SeatMap({
   seatPrices?: Readonly<Record<string, string>>;
   /** Extra controls in the top right corner of the canvas, next to the zoom buttons (e.g. "choose seats for me"). */
   actions?: ReactNode;
+  /** For buyers: the seats can also be chosen from a list, and a blocked seat is simply not available. */
+  forBuyer?: boolean;
   className?: string;
 }) {
   const t = useTranslations("seatMap");
@@ -122,6 +128,7 @@ export function SeatMap({
   const { view, setView, toPlan } = usePlanView(size, svg, "modifier");
   const [focusedKey, setFocusedKey] = useState<string | null>(() => topLeft(seats));
   const [hasFocus, setHasFocus] = useState(false);
+  const [asList, setAsList] = useState(false);
   // The seat under the pointer (not on touch: there a tap is a click), for the price label above it.
   const [hovered, setHovered] = useState<string | null>(null);
   const pointers = useRef(new Map<number, { x: number; y: number }>());
@@ -236,7 +243,7 @@ export function SeatMap({
       if (zone) parts.push(t("zone", { zone: resolveText(zone.name, locale, fallback) }));
       for (const tag of seat.tags) parts.push(t(`tags.${tag}`));
       const state = checkedIn?.has(seat.key) ? "checked_in" : states?.[seat.key];
-      if (state && state !== "available") parts.push(t(`states.${state}`));
+      if (state && state !== "available") parts.push(t(forBuyer && state === "blocked" ? "states.unavailable" : `states.${state}`));
       // What the seat costs, when the page says it: read out with the rest of the label.
       const price = seatPrices?.[seat.zone ?? ""];
       if (price) parts.push(t("price", { price }));
@@ -247,7 +254,7 @@ export function SeatMap({
       result.set(seat.key, parts.join(", "));
     }
     return result;
-  }, [seats, zones, states, selected, suggested, refused, checkedIn, seatPrices, interactive, t, locale, fallback]);
+  }, [seats, zones, states, selected, suggested, refused, checkedIn, seatPrices, interactive, forBuyer, t, locale, fallback]);
 
   // The label shown while hovering over a seat: its name and what it costs, e.g. "Row F, seat 12 · € 25,00".
   const tips = useMemo(() => {
@@ -268,11 +275,32 @@ export function SeatMap({
   return (
     <div className={className}>
       {/* Above the canvas, not over it: on a plan whose stage sits at the top edge, controls on top of the canvas hid it. */}
-      <div className="mb-2 flex flex-wrap items-center justify-end gap-1">
+      <div className="mb-2 flex flex-wrap items-center justify-end gap-2">
         {actions}
-        <ZoomControls zoomed={zoomed} onZoom={zoom} onReset={() => setView(fullView(size))} />
+        {forBuyer && onSeatClick && (
+          <Button type="button" variant="outline" size="sm" onClick={() => setAsList(!asList)}>
+            {asList ? <MapIcon /> : <ListIcon />}
+            {t(asList ? "list.toPlan" : "list.toList")}
+          </Button>
+        )}
+        {!asList && <ZoomControls zoomed={zoomed} onZoom={zoom} onReset={() => setView(fullView(size))} />}
       </div>
-      <div className="relative overflow-hidden rounded-md border bg-card">
+      {asList && onSeatClick && (
+        <SeatList
+          seats={seats}
+          labels={labels}
+          states={states}
+          selected={selected}
+          zoneText={(seat) =>
+            [seat.zone && zones.has(seat.zone) ? text(zones.get(seat.zone)!.name) : "", seatPrices?.[seat.zone ?? ""]]
+              .filter(Boolean)
+              .join(" ")
+          }
+          onSeatClick={onSeatClick}
+        />
+      )}
+      {/* Hidden, not removed: the zoom listener stays on the drawing. */}
+      <div hidden={asList} className="relative overflow-hidden rounded-xl border bg-card">
         <svg
           ref={svg}
           viewBox={`${view.x} ${view.y} ${view.width} ${view.height}`}
@@ -342,18 +370,22 @@ export function SeatMap({
         </svg>
       </div>
       {/* Buyers do not need the keys on screen; screen readers still hear them. */}
-      <p id={helpId} className={onSeatClick ? "sr-only" : "mt-2 text-sm text-muted-foreground"}>
+      <p id={helpId} hidden={asList} className={onSeatClick ? "sr-only" : "mt-2 text-sm text-muted-foreground"}>
         {onSeatClick ? t("helpInteractive") : t("help")}
+        {forBuyer && onSeatClick && ` ${t("list.help")}`}
       </p>
-      <Legend
-        layout={layout}
-        seats={seats}
-        text={text}
-        showStates={!!states}
-        showCheckedIn={!!checkedIn}
-        showZones={showZones}
-        zoneNotes={zoneNotes}
-      />
+      {!asList && (
+        <Legend
+          layout={layout}
+          seats={seats}
+          text={text}
+          showStates={!!states}
+          showCheckedIn={!!checkedIn}
+          showZones={showZones}
+          zoneNotes={zoneNotes}
+          blockedLabel={forBuyer ? t("states.unavailable") : t("states.blocked")}
+        />
+      )}
     </div>
   );
 }

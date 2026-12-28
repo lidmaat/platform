@@ -23,14 +23,14 @@ async function load(slug: string): Promise<PublicEvent> {
   return found;
 }
 
-export async function generateMetadata({ params }: PageProps<"/e/[slug]/calendar">): Promise<Metadata> {
+export async function generateMetadata({ params, searchParams }: PageProps<"/e/[slug]/calendar">): Promise<Metadata> {
   const [event, locale, { fallback }, t] = await Promise.all([
     params.then((p) => load(p.slug)),
     getLocale(),
     getLocaleSettings(),
     getTranslations("public"),
   ]);
-  return { title: `${t("chooseDate")} · ${resolveText(event.title, locale, fallback)}` };
+  return { title: `${t((await searchParams).day ? "chooseTime" : "chooseDate")} · ${resolveText(event.title, locale, fallback)}` };
 }
 
 // "Choose a date" (design doc 05 §3): the performances of the event on a calendar, a month at a time.
@@ -60,11 +60,11 @@ export default async function CalendarPage({ params, searchParams }: PageProps<"
     const others = days.some((d) => d !== wanted);
     const day = byDay.get(wanted)!;
     return (
-      <div className="mx-auto max-w-3xl space-y-6">
+      <div className="max-w-3xl space-y-8">
         <header className="space-y-2">
-          <Link href={others ? ROUTES.publicCalendar(event.slug) : ROUTES.publicEvent(event.slug)} className="text-sm underline">
+          <BackLink href={others ? ROUTES.publicCalendar(event.slug) : ROUTES.publicEvent(event.slug)}>
             {t(others ? "otherDay" : "backToEvent")}
-          </Link>
+          </BackLink>
           <h1 className="text-3xl font-bold text-brand-dark">{t("chooseTime")}</h1>
           <p className="text-muted-foreground">
             {resolveText(event.title, locale, fallback)} · {format.dateTime(day[0]!.startsAt, { dateStyle: "full", timeZone })}
@@ -82,7 +82,7 @@ export default async function CalendarPage({ params, searchParams }: PageProps<"
                   {p.sale === "open" ? (
                     <Link
                       href={ROUTES.publicPerformance(event.slug, p.slug)}
-                      className={cn(buttonVariants({ variant: full ? "outline" : "default" }), "w-full tabular-nums")}
+                      className={cn(buttonVariants({ variant: full ? "outline" : "default" }), "h-11 w-full tabular-nums")}
                     >
                       {label}
                     </Link>
@@ -104,7 +104,7 @@ export default async function CalendarPage({ params, searchParams }: PageProps<"
   const title = resolveText(event.title, locale, fallback);
 
   return (
-    <div className="mx-auto max-w-3xl space-y-8">
+    <div className="max-w-3xl space-y-8">
       <header className="space-y-2">
         <BackLink href={ROUTES.publicEvent(event.slug)}>{t("backToEvent")}</BackLink>
         <h1 className="text-3xl font-bold text-brand-dark">{t("chooseDate")}</h1>
@@ -124,9 +124,8 @@ export default async function CalendarPage({ params, searchParams }: PageProps<"
             <tr>
               {weekdays.map((d) => (
                 <th key={d.getTime()} scope="col" className="border-b p-1 text-center text-xs font-medium text-muted-foreground">
-                  <abbr title={format.dateTime(d, { weekday: "long", timeZone: "UTC" })} className="no-underline">
-                    {format.dateTime(d, { weekday: "short", timeZone: "UTC" })}
-                  </abbr>
+                  <span aria-hidden>{format.dateTime(d, { weekday: "short", timeZone: "UTC" })}</span>
+                  <span className="sr-only">{format.dateTime(d, { weekday: "long", timeZone: "UTC" })}</span>
                 </th>
               ))}
             </tr>
@@ -137,42 +136,44 @@ export default async function CalendarPage({ params, searchParams }: PageProps<"
                 {week.map((day, i) => {
                   const performances = day ? (byDay.get(day) ?? []) : [];
                   return (
-                    <td key={day ?? `empty-${i}`} className="h-20 border align-top p-1">
+                    <td key={day ?? `empty-${i}`} className="h-20 border align-top p-1 max-sm:px-0.5">
                       {day && (
                         <>
                           <span className={performances.length ? "font-semibold" : "text-muted-foreground"}>{Number(day.slice(8))}</span>
-                          <ul className="mt-1 space-y-1">
-                            {slotDays(performances, timeZone).map((slots) => {
-                              const p =
-                                slots.find((s) => s.availability === "available") ?? slots.find((s) => s.sale === "open") ?? slots[0]!;
-                              const last = slots.at(-1)!;
-                              const clock = (at: Date) => format.dateTime(at, { timeStyle: "short", timeZone });
-                              const time =
-                                p.timeSlot && last.endsAt ? `${clock(slots[0]!.startsAt)}–${clock(last.endsAt)}` : clock(p.startsAt);
-                              return (
-                                <li key={p.id}>
-                                  {p.sale === "open" ? (
-                                    <Link
-                                      href={
-                                        p.timeSlot ? ROUTES.publicCalendar(event.slug, day) : ROUTES.publicPerformance(event.slug, p.slug)
-                                      }
-                                      className="block rounded bg-primary px-1 py-0.5 text-center text-xs text-primary-foreground hover:underline"
-                                    >
-                                      {time}
-                                      <span className="sr-only"> {format.dateTime(p.startsAt, { dateStyle: "full", timeZone })}</span>
-                                    </Link>
-                                  ) : (
-                                    <span className="block text-center text-xs text-muted-foreground line-through">{time}</span>
-                                  )}
-                                  {(p.sale !== "open" || p.availability !== "available") && (
-                                    <span className="mt-0.5 block text-center">
-                                      <SaleBadge sale={p.sale} availability={p.availability} />
-                                    </span>
-                                  )}
-                                </li>
-                              );
-                            })}
-                          </ul>
+                          {performances.length > 0 && (
+                            <ul className="mt-1 space-y-1">
+                              {slotDays(performances, timeZone).map((slots) => {
+                                const p =
+                                  slots.find((s) => s.availability === "available") ?? slots.find((s) => s.sale === "open") ?? slots[0]!;
+                                const last = slots.at(-1)!;
+                                const clock = (at: Date) => format.dateTime(at, { timeStyle: "short", timeZone });
+                                const time =
+                                  p.timeSlot && last.endsAt ? `${clock(slots[0]!.startsAt)}–${clock(last.endsAt)}` : clock(p.startsAt);
+                                return (
+                                  <li key={p.id}>
+                                    {p.sale === "open" ? (
+                                      <Link
+                                        href={
+                                          p.timeSlot ? ROUTES.publicCalendar(event.slug, day) : ROUTES.publicPerformance(event.slug, p.slug)
+                                        }
+                                        className="block rounded-sm bg-primary px-1 py-0.5 text-center text-xs text-primary-foreground hover:underline"
+                                      >
+                                        {time}
+                                        <span className="sr-only"> {format.dateTime(p.startsAt, { dateStyle: "full", timeZone })}</span>
+                                      </Link>
+                                    ) : (
+                                      <span className="block text-center text-xs text-muted-foreground line-through">{time}</span>
+                                    )}
+                                    {(p.sale !== "open" || p.availability !== "available") && (
+                                      <span className="mt-0.5 block text-center max-sm:*:h-auto max-sm:*:w-full max-sm:*:border-0 max-sm:*:p-0 max-sm:*:text-[0.625rem] max-sm:*:whitespace-normal max-sm:*:hyphens-auto">
+                                        <SaleBadge sale={p.sale} availability={p.availability} />
+                                      </span>
+                                    )}
+                                  </li>
+                                );
+                              })}
+                            </ul>
+                          )}
                         </>
                       )}
                     </td>

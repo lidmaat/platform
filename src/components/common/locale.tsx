@@ -128,8 +128,9 @@ export function LocaleRadioGroup({
 export function LocaleSelect({ locales, current, label }: { locales: readonly Locale[]; current: Locale; label: string }) {
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label={label} title={label} />}>
+      <DropdownMenuTrigger render={<Button variant="ghost" />}>
         <LanguagesIcon />
+        {label}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-auto">
         <LocaleRadioGroup locales={locales} current={current} />

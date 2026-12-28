@@ -11,7 +11,7 @@ export default async function PublicLoading() {
       </span>
       <Skeleton className="h-9 w-72 max-w-full" />
       <Skeleton className="h-4 w-96 max-w-full" />
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <Skeleton className="h-72 w-full" />
         <Skeleton className="h-40 w-full" />
       </div>

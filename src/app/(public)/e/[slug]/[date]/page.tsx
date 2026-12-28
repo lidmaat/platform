@@ -26,8 +26,14 @@ async function load(slug: string, date: string): Promise<PublicPerformancePage> 
 
 export async function generateMetadata({ params }: PageProps<"/e/[slug]/[date]">): Promise<Metadata> {
   const { slug, date } = await params;
-  const [page, locale, { fallback }] = await Promise.all([load(slug, date), getLocale(), getLocaleSettings()]);
-  return { title: resolveText(page.event.title, locale, fallback) };
+  const [page, locale, format, { fallback, timeZone }] = await Promise.all([
+    load(slug, date),
+    getLocale(),
+    getFormatter(),
+    getLocaleSettings(),
+  ]);
+  const when = format.dateTime(page.performance.startsAt, { dateStyle: "full", timeStyle: "short", timeZone });
+  return { title: `${resolveText(page.event.title, locale, fallback)} · ${when}` };
 }
 
 export default async function PerformancePage({ params }: PageProps<"/e/[slug]/[date]">) {
@@ -52,7 +58,9 @@ export default async function PerformancePage({ params }: PageProps<"/e/[slug]/[
     value === "unavailable" ? t("notForSale") : value === null ? t("free") : euros(value);
   // A price per person first: a family ticket is chosen at checkout, for seats that were held at another price (holds.ts).
   const single = ticketTypes.some((tt) => tt.persons === 1) ? ticketTypes.map((tt) => tt.persons === 1) : ticketTypes.map(() => true);
-  const showPrices = ticketTypes.length > 0;
+  // A date that is cancelled or over has nothing to choose or to pay.
+  const past = p.sale === "cancelled" || p.sale === "ended";
+  const showPrices = ticketTypes.length > 0 && !past;
   const canOrder = p.sale === "open" && showPrices;
   const canWait = canOrder && page.waitingList && (p.availability === "sold_out" || p.availability === "all_held");
   // Per zone, what the cheapest ticket costs: for the "choose seats for me" dialog on the plan.
@@ -100,6 +108,8 @@ export default async function PerformancePage({ params }: PageProps<"/e/[slug]/[
         {(p.sale !== "open" || p.availability !== "available") && <SaleBadge sale={p.sale} availability={p.availability} />}
       </header>
 
+      {past && <p>{t("cart.cannotOrder")}</p>}
+
       {p.sale === "open" && !showPrices && <p>{t("noTicketTypes")}</p>}
 
       {canWait && (
@@ -112,7 +122,7 @@ export default async function PerformancePage({ params }: PageProps<"/e/[slug]/[
         />
       )}
 
-      {plan && (
+      {plan && !past && (
         <section aria-label={t("seatingPlan")}>
           <SeatPicker
             eventSlug={page.event.slug}
@@ -131,7 +141,7 @@ export default async function PerformancePage({ params }: PageProps<"/e/[slug]/[
         </section>
       )}
 
-      {!p.numbered && ticketTypes.length > 0 && (
+      {!p.numbered && showPrices && (
         <section aria-labelledby="tickets" className="space-y-3">
           <h2 id="tickets" className="text-xl font-semibold">
             {t("places.title")}
@@ -173,7 +183,7 @@ export default async function PerformancePage({ params }: PageProps<"/e/[slug]/[
         </section>
       )}
 
-      {!p.numbered && <p className="text-sm text-muted-foreground">{t("freePlaces")}</p>}
+      {!p.numbered && !past && <p className="text-sm text-muted-foreground">{t("freePlaces")}</p>}
     </div>
   );
 }

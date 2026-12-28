@@ -92,6 +92,8 @@ export function SeatPicker({
   const [advisedAgainst, setAdvisedAgainst] = useState<string | null>(null);
   // The seats the refused choice would have left alone (the server says which).
   const [advisedLeft, setAdvisedLeft] = useState<readonly string[]>([]);
+  // The nearest better choice, said in words: the dashed seats of the plan cannot be heard.
+  const [advisedBetter, setAdvisedBetter] = useState<readonly string[]>([]);
   const refused = useMemo(() => (advisedAgainst ? new Set([advisedAgainst]) : new Set<string>()), [advisedAgainst]);
   const { announce, region } = useAnnouncer();
   const seatName = useSeatName();
@@ -165,6 +167,7 @@ export function SeatPicker({
     setSuggested(new Set());
     setAdvisedAgainst(null);
     setAdvisedLeft([]);
+    setAdvisedBetter([]);
     clearError();
   }
 
@@ -194,15 +197,20 @@ export function SeatPicker({
       const singles = pathsOf(result.problem);
       // Where the whole party (the seats in the basket and this one) fits without leaving a seat alone:
       // our own seats count as free, they could be moved.
-      const better = new Set(rule.suggest(mine.size + 1, (key) => mine.has(key) || !(key in unavailable), seatKey));
+      const canTake = (key: string) => mine.has(key) || !(key in unavailable);
+      const better = new Set(rule.suggest(mine.size + 1, canTake, seatKey));
+      // Next to the seats already chosen if there are any, and without naming those again.
+      const nearest = rule.suggest(mine.size + 1, canTake, [...mine][0] ?? seatKey, 1).filter((key) => !mine.has(key));
       setAdvisedAgainst(seatKey);
       setAdvisedLeft(singles);
       setSuggested(better);
+      setAdvisedBetter(nearest);
       // The alert says it in words; a screen reader hears it here.
       announce(
         t(better.size > 0 ? "singleAdvice" : "singleAdviceNone", {
           seat: seatNameOf(seatKey),
           left: singles.map(seatNameOf).join(", "),
+          better: nearest.map(seatNameOf).join(", "),
         }),
       );
     } else if (result?.problem.code === "seat_taken") markHeld(pathsOf(result.problem));
@@ -260,7 +268,7 @@ export function SeatPicker({
   }
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
+    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
       {region}
       {/* Drawn in the browser only: a big hall is a few hundred kB of svg and the main cost of this page on
           the server, at the moment a sale opens (scripts/load). It cannot be used before it hydrates anyway. */}
@@ -277,13 +285,14 @@ export function SeatPicker({
           showZones={layout.zones.length > 0}
           zoneNotes={zoneNamesOnly}
           seatPrices={seatPriceLabels}
+          forBuyer
           onSeatClick={canOrder ? (key) => void toggle(key, key === advisedAgainst) : undefined}
           actions={canFind ? <SeatFinder zones={finderZones} pending={pending} onFind={(count, zone) => find(count, zone)} /> : undefined}
         />
       ) : (
         <div
           aria-hidden
-          className="max-h-[70vh] w-full rounded-md border bg-card"
+          className="max-h-[70vh] w-full rounded-xl border bg-card"
           style={{ aspectRatio: `${layout.width} / ${layout.height}` }}
         />
       )}
@@ -307,6 +316,7 @@ export function SeatPicker({
                 {t(suggested.size > 0 ? "singleAdvice" : "singleAdviceNone", {
                   seat: seatNameOf(advisedAgainst),
                   left: advisedLeft.map(seatNameOf).join(", "),
+                  better: advisedBetter.map(seatNameOf).join(", "),
                 })}
               </p>
               <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => void toggle(advisedAgainst, true)}>

@@ -73,7 +73,7 @@ export function FlexPasses({
   const euros = (cents: number) => format.number(cents / 100, { style: "currency", currency: "EUR" });
 
   return (
-    <section aria-labelledby="flex" className="space-y-5 rounded-xl border bg-card p-5 text-sm shadow-sm">
+    <section aria-labelledby="flex" className="space-y-5 rounded-xl border bg-card p-4 text-sm">
       {region}
       <h2 id="flex" className="font-semibold text-muted-foreground">
         {t("title")}

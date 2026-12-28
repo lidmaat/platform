@@ -51,7 +51,7 @@ export function RenewalForm({
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       )}
-      <Button type="submit" disabled={pending} aria-busy={pending}>
+      <Button type="submit" className="h-11 px-4 text-base" disabled={pending} aria-busy={pending}>
         {t("submit")}
       </Button>
     </form>

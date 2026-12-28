@@ -19,11 +19,11 @@ export function SubscriptionDates({ dates, fallback, timeZone }: { dates: Subscr
       <h2 id="dates" className="text-xl font-semibold">
         {t("subscription.dates", { count: dates.filter((d) => d.status === "scheduled").length })}
       </h2>
-      <ul className="divide-y rounded-xl border bg-card text-sm">
+      <ul className="divide-y rounded-xl lg:mr-86 border bg-card text-sm">
         {dates.map((d) => {
           const title = resolveText(d.eventTitle, locale, fallback);
           return (
-            <li key={d.performanceId} className="flex flex-wrap items-center gap-x-4 gap-y-1 p-3">
+            <li key={d.performanceId} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3">
               <span className="min-w-56">{format.dateTime(d.startsAt, { dateStyle: "full", timeStyle: "short", timeZone })}</span>
               {d.live ? (
                 <Link href={ROUTES.publicEvent(d.eventSlug)} className="font-medium underline">

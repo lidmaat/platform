@@ -155,7 +155,7 @@ export function SubscriptionPicker({
   }
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
+    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
       {region}
       <SeatMap
         layout={layout}
@@ -166,6 +166,7 @@ export function SubscriptionPicker({
         selected={chosen}
         seatPrices={seatPrices}
         zoneNotes={Object.fromEntries(layout.zones.map((z) => [z.key, null]))}
+        forBuyer
         onSeatClick={canOrder ? (key) => void toggle(key) : undefined}
       />
       <aside aria-label={t("title")} className="flex flex-col gap-3 self-start rounded-xl border bg-card p-4 lg:sticky lg:top-4">

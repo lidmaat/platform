@@ -59,7 +59,7 @@ export function WaitingForm({
   );
 
   return (
-    <section aria-labelledby="waiting" className="max-w-xl space-y-4 rounded-xl border bg-card p-5">
+    <section aria-labelledby="waiting" className="max-w-xl space-y-4 rounded-xl border bg-card p-4">
       <h2 id="waiting" className="text-xl font-semibold">
         {t("title")}
       </h2>
@@ -70,9 +70,14 @@ export function WaitingForm({
             ? ticketTypes.map((type, i) =>
                 number(
                   `n-${type.id}`,
-                  [resolveText(type.name, locale, fallback), type.persons > 1 && `(${tPublic("persons", { count: type.persons })})`]
-                    .filter(Boolean)
-                    .join(" "),
+                  tPublic("places.quantity", {
+                    ticket: [
+                      resolveText(type.name, locale, fallback),
+                      type.persons > 1 && `(${tPublic("persons", { count: type.persons })})`,
+                    ]
+                      .filter(Boolean)
+                      .join(" "),
+                  }),
                   Math.min(type.maxPerOrder ?? ticketLimit, ticketLimit),
                   0,
                   i === 0 ? 1 : 0,
@@ -99,7 +104,7 @@ export function WaitingForm({
               <AlertDescription>{error}</AlertDescription>
             </Alert>
           )}
-          <Button type="submit" disabled={pending} aria-busy={pending}>
+          <Button type="submit" className="h-11 px-4 text-base" disabled={pending} aria-busy={pending}>
             {t("join")}
           </Button>
         </form>

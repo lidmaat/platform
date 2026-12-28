@@ -63,6 +63,9 @@ export type PublicEvent = {
   flexPasses: PublicFlexPass[];
   /** The passes buyers can choose now. Not filled in for one performance's page. */
   passes: PublicPass[];
+  /** Whether anything can still be ordered, over all its performances. */
+  sale: "open" | "sold_out" | "closed";
+  waitingList: boolean;
 };
 
 /** One ticket for several dates, on the event's page. */
@@ -201,6 +204,8 @@ export async function toPublic(row: EventRow, now: Date, q: Reader, full?: Event
     image: full.image,
     status,
     performances,
+    sale: summarySale(performances),
+    waitingList: full.waitingList,
     ...cheapestPublic(types),
     passes: onlySlug === undefined ? publicPasses(full, types, performances, now) : [],
     flexPasses: onlySlug === undefined ? publicFlexPasses(full, types, performances, (await getRegional(q)).timezone, now) : [],
@@ -208,7 +213,7 @@ export async function toPublic(row: EventRow, now: Date, q: Reader, full?: Event
 }
 
 /** For a list: still orderable, sold out everywhere there is sales, or no sales going on. */
-function summarySale(performances: Pick<PublicPerformance, "sale" | "availability">[]): PublicEventSummary["sale"] {
+function summarySale(performances: Pick<PublicPerformance, "sale" | "availability">[]): PublicEvent["sale"] {
   const selling = performances.filter((p) => p.sale === "open");
   if (selling.length === 0) return "closed";
   return selling.some((p) => p.availability !== "sold_out") ? "open" : "sold_out";
