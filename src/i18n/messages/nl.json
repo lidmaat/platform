@@ -2859,7 +2859,7 @@
   },
   "twoFactorReminder": {
     "title": "Zet tweestapsverificatie aan",
-    "description": "Met je rol kun je accounts en instellingen beheren. We raden sterk aan om tweestapsverificatie (2FA) te gebruiken: met één gelekt wachtwoord kan iemand anders anders alles overnemen.",
+    "description": "Met je rol kun je accounts en instellingen beheren. We raden sterk aan om tweestapsverificatie (2FA) te gebruiken: met één gelekt wachtwoord kan iemand anders alles overnemen.",
     "action": "2FA instellen",
     "dismiss": "Verberg voor vandaag"
   },
@@ -2878,11 +2878,12 @@
     "title": "Lidmaat {version} is beschikbaar",
     "running": "Je draait {current}.",
     "notes": "Wat is er nieuw?",
-    "stepBackup": "Maak eerst een back-up:",
+    "stepBackup": "Maak eerst een back-up en wacht tot er \"backup … done\" staat (stop met Ctrl+C):",
     "stepVersion": "Zet de versie in het .env-bestand naast compose.prod.yaml:",
     "stepPull": "Haal de nieuwe versie op en start opnieuw:",
     "hosted": "Je instantie wordt gehost door Lidmaat. Bijwerken doe je in het Lidmaat-dashboard: nu meteen, of automatisch 's nachts.",
-    "toDashboard": "Naar het dashboard"
+    "toDashboard": "Naar het dashboard",
+    "stepFiles": "Haal de bestanden van die versie op, in de map met compose.prod.yaml:"
   },
   "subscriptions": {
     "title": "Abonnementen",

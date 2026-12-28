@@ -2878,11 +2878,12 @@
     "title": "Lidmaat {version} is available",
     "running": "You run {current}.",
     "notes": "What's new?",
-    "stepBackup": "Make a backup first:",
+    "stepBackup": "Make a backup first and wait until it says \"backup … done\" (stop with Ctrl+C):",
     "stepVersion": "Set the version in the .env file next to compose.prod.yaml:",
     "stepPull": "Pull the new version and restart:",
     "hosted": "Your instance is hosted by Lidmaat. You update it from the Lidmaat dashboard: right away, or automatically at night.",
-    "toDashboard": "Go to the dashboard"
+    "toDashboard": "Go to the dashboard",
+    "stepFiles": "Get the files of that version, in the folder with compose.prod.yaml:"
   },
   "subscriptions": {
     "title": "Subscriptions",

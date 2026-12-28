@@ -308,7 +308,13 @@ function VersionFooter({ current, update }: { current: string; update: Available
                   <li>
                     {t("stepBackup")}
                     <pre className="mt-1 overflow-x-auto rounded-md bg-muted px-3 py-2 font-mono text-xs select-all">
-                      docker compose -f compose.prod.yaml restart backup
+                      docker compose -f compose.prod.yaml restart backup && docker compose -f compose.prod.yaml logs -f --since 1m backup
+                    </pre>
+                  </li>
+                  <li>
+                    {t("stepFiles")}
+                    <pre className="mt-1 overflow-x-auto rounded-md bg-muted px-3 py-2 font-mono text-xs select-all">
+                      git fetch --tags && git checkout v{update.version}
                     </pre>
                   </li>
                   <li>
