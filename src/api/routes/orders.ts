@@ -332,6 +332,7 @@ const sellRoute = defineRoute({
     "price_changed",
     "discount_code_rejected",
     "payments_unavailable",
+    "amount_too_low",
   ],
 });
 
@@ -356,6 +357,7 @@ const sellSubscriptionRoute = defineRoute({
     "price_changed",
     "discount_code_rejected",
     "payments_unavailable",
+    "amount_too_low",
   ],
 });
 

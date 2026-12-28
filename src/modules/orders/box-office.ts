@@ -23,6 +23,7 @@ import { announcePlaces, announceSeatChanges } from "@/modules/events/live-seats
 import { PERFORMANCE_LOCK } from "@/modules/events/locks";
 import { datesOfLines, passDatesOfTypes, placesTaken, shownPassDates } from "@/modules/events/places";
 import { atCurrentPrice, listTicketTypes, subscriptionRates, type TicketType, ticketTypesForSale } from "@/modules/events/ticket-types";
+import { refuseTooLittle } from "@/modules/payments/registry";
 import { datesToSell, subscriptionDates } from "@/modules/subscriptions/read";
 import { seal, hashToken, newToken } from "@/server/seal";
 import { describe, nextOrderNumber, refuseIncomplete } from "./checkout";
@@ -319,6 +320,7 @@ async function placeOrder(
   refuseBadCode(price);
   refuseOtherTotal(input.expectedTotalCents, price);
   const total = price.totalCents;
+  if (input.payment === "online") await refuseTooLittle(tx, total);
   const token = newToken();
   const expiresAt = holdDeadline(now, await seatHoldMinutes(tx));
   const created = one(

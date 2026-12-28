@@ -11,6 +11,7 @@ import { order, orderLine, organization, performance, sequenceCounter, seat } fr
 import { PERFORMANCE_LOCK } from "@/modules/events/locks";
 import { datesOfLines, passDatesOfTypes } from "@/modules/events/places";
 import { atCurrentPrice, listTicketTypes, subscriptionRates, type TicketType } from "@/modules/events/ticket-types";
+import { refuseTooLittle } from "@/modules/payments/registry";
 import { hashToken, seal } from "@/server/seal";
 import { type ExtraChoice, extrasTotal, priceExtras, saveExtras } from "./extras";
 import { sellablePerformance } from "./holds";
@@ -321,6 +322,7 @@ export async function checkout(input: CheckoutInput, now = new Date()): Promise<
     // The lines, with their snapshots.
     const vatRate = org?.vatLiable ? String(org.settings.defaultVatRate ?? 6) : null;
     const total = price.totalCents;
+    await refuseTooLittle(tx, total);
     const familyIds = new Map(priced.map((p) => [p.family, randomUUID()]));
     for (const [i, p] of priced.entries()) {
       await tx

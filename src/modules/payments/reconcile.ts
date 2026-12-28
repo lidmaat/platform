@@ -2,6 +2,7 @@ import { and, asc, count, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, or }
 import { db } from "@/db";
 import { payment, webhookEvent } from "@/db/schema";
 import { logger } from "@/server/logger";
+import { processState } from "@/server/process-state";
 import { refreshPayment } from "./payments";
 
 // Catching up on provider messages that never arrived (design doc 02 §2.10): the job runs every minute on its
@@ -16,6 +17,9 @@ export const RECONCILE_BATCH = 20;
 const RECONCILE_CONCURRENCY = 3;
 /** Stop asking this long after the payment's end, and warn: the provider will not say more. */
 const RECONCILE_WINDOW_MS = 24 * 60 * 60_000;
+
+/** How many were left alone when it was last logged: the job runs every minute, and they stay. */
+const logged = processState("payments-left-alone", () => ({ leftAlone: 0 }));
 
 /**
  * Asks about one batch of payments, oldest first. A payment can stay a candidate after it was asked (the
@@ -43,8 +47,9 @@ export async function reconcilePayments(
   if (after === null) {
     const [old] = await db().select({ n: count() }).from(payment).where(and(unsettled, tooOld));
     leftAlone = old?.n ?? 0;
-    if (leftAlone > 0)
+    if (leftAlone > logged.leftAlone)
       logger.warn({ leftAlone }, "payments more than a day past their end without the provider's final word are left alone");
+    logged.leftAlone = leftAlone;
   }
 
   const due = await db()

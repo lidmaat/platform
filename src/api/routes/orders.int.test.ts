@@ -1,8 +1,8 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApi } from "@/api/app";
 import { db } from "@/db";
-import { auditLog, emailLog, order, payment, performanceSeat, refund, ticket } from "@/db/schema";
+import { auditLog, emailLog, order, payment, paymentProviderAccount, performanceSeat, refund, ticket } from "@/db/schema";
 import { deleteOldMailLogs } from "@/modules/mail/log";
 import { checkout, expireCarts, findOrder, holdSeats, reconcileRefunds } from "@/modules/orders";
 import { ProviderRefusedError, simulateTestOutcome, startPayment } from "@/modules/payments";
@@ -466,6 +466,61 @@ describe("POST /orders/{id}/refunds", () => {
       expect(await detailOf(id)).toMatchObject({ refundableCents: 2500, refunds: [{ status: "failed" }] });
       // Settled: the reconcile job leaves it alone.
       expect(await reconcileRefunds(later(5))).toEqual({ checked: 0, failed: 0 });
+    });
+
+    describe("together with cancelling", () => {
+      const cancelAndRefund = (id: string) =>
+        call(admin, "POST", `/orders/${id}/cancel`, { refund: { amountCents: 2500, viaProvider: true } });
+      const flagged = async () => (await (await call(admin, "GET", "/orders?attention=true")).json()).total;
+
+      it("writes the refund down in the same transaction, so the promise in the mail is never lost", async () => {
+        await paidOrder();
+        const id = await orderId();
+        providerRefund.mockRejectedValueOnce(new Error("timed out"));
+        expect((await cancelAndRefund(id)).status).toBe(204);
+        const { rows } = await db().execute<{ same: boolean }>(
+          sql`select o.xmin::text = r.xmin::text as same from "order" o, refund r where o.id = ${id}`,
+        );
+        expect(rows).toEqual([{ same: true }]);
+      });
+
+      it("flags the order when it turns out later that no money went back", async () => {
+        await paidOrder();
+        const id = await orderId();
+        providerRefund.mockRejectedValueOnce(new Error("timed out"));
+        await cancelAndRefund(id);
+        expect(await flagged()).toBe(0);
+        providerFind.mockResolvedValueOnce(null);
+        await reconcileRefunds(later(5));
+        expect(await detailOf(id)).toMatchObject({ refundableCents: 2500, refunds: [{ status: "failed" }] });
+        expect(await flagged()).toBe(1);
+      });
+
+      it("notices within a day that a refund that was done came back", async () => {
+        await paidOrder();
+        const id = await orderId();
+        providerRefund.mockResolvedValueOnce({ providerRefundId: "re_1", state: "done" });
+        await cancelAndRefund(id);
+        providerGet.mockClear();
+        await reconcileRefunds(later(60));
+        expect(providerGet).not.toHaveBeenCalled();
+        providerGet.mockResolvedValueOnce({ providerRefundId: "re_1", state: "failed" });
+        await reconcileRefunds(later(25 * 60));
+        expect(await detailOf(id)).toMatchObject({ refundableCents: 2500, refunds: [{ status: "failed" }] });
+        expect(await flagged()).toBe(1);
+      });
+
+      it("leaves the money due when the provider's keys can no longer be read", async () => {
+        await paidOrder();
+        const id = await orderId();
+        await db().insert(paymentProviderAccount).values({ provider: "stripe", mode: "test", enabled: true, credentialsSealed: "a.b.c" });
+        await db().update(payment).set({ provider: "stripe" });
+        expect((await cancelAndRefund(id)).status).toBe(204);
+        expect(await (await call(admin, "GET", `/orders/${id}`)).json()).toMatchObject({
+          status: "cancelled",
+          payments: [{ refundableCents: 2500 }],
+        });
+      });
     });
 
     describe("that cannot be asked any more", () => {

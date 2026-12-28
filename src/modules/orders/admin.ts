@@ -20,7 +20,15 @@ import { mailConfirmation } from "./confirm";
 import { discountsOfOrder } from "./discounts";
 import { extrasOfOrder } from "./extras";
 import { unsealOrNull } from "@/server/seal";
-import { addRefund, listRefunds, type OrderRefundResult, refundOrderViaProvider, refundState, type RefundView } from "./refunds";
+import {
+  addRefund,
+  listRefunds,
+  type OrderRefundResult,
+  payReservedRefunds,
+  refundState,
+  type RefundView,
+  reserveOrderRefund,
+} from "./refunds";
 import { announceOrder, fullName, ORDER_TOKEN_PURPOSE, seatColumns, type SeatLabel, seatOf, visitsOf } from "./shared";
 
 // Orders as staff see and handle them (design doc 05 §5, page /dashboard/tickets/orders): finding one, reading it,
@@ -342,7 +350,7 @@ export type CancelInput = {
   extraItemIds?: string[];
   /**
    * Money paid back for this. By default it was paid back outside Lidmaat and is only recorded (see addRefund). With
-   * `viaProvider` Lidmaat pays it back through the payment provider once the cancelling is done (refundOrderViaProvider);
+   * `viaProvider` Lidmaat pays it back through the payment provider once the cancelling is done (payReservedRefunds);
    * `"all"` is then everything that can go back after the cancelling.
    */
   refund?: { amountCents: number | "all"; reason?: string | null; viaProvider?: boolean };
@@ -358,9 +366,7 @@ export type CancelInput = {
  * gives up a payment still open. Money is only recorded as paid back when `refund` says so: a person pays it back.
  */
 export async function cancelOrder(orderId: string, input: CancelInput, actor: Actor, now = new Date()): Promise<OrderRefundResult | null> {
-  // What goes back through the provider, known inside the transaction (after the cancelling): see below.
-  let viaProviderCents = 0;
-  await db().transaction(async (tx) => {
+  const reserved = await db().transaction(async (tx) => {
     const row = await lockRow(tx, order, orderId, "order_not_found");
     if (row.status !== "pending_payment" && (row.status !== "confirmed" || input.onlyUnpaid))
       throw new DomainError("order_not_cancellable");
@@ -446,16 +452,14 @@ export async function cancelOrder(orderId: string, input: CancelInput, actor: Ac
     for (const performanceId of await datesOfLines(tx, lines)) await announcePlaces(tx, performanceId, now);
     await announceOrder(tx, orderId, whole ? "cancelled" : row.status);
 
-    if (input.refund?.viaProvider) {
-      // Refused here, before the cancelling is committed: not after it, when the money cannot be paid back anymore.
-      const most = [...(await refundState(tx, orderId)).values()].reduce((sum, m) => sum + m.refundableCents, 0);
-      if (input.refund.amountCents !== "all" && input.refund.amountCents > most)
-        throw new DomainError("refund_too_high", [{ path: "amountCents", message: String(most) }]);
-      viaProviderCents = input.refund.amountCents === "all" ? most : input.refund.amountCents;
-    } else if (input.refund && input.refund.amountCents !== "all")
+    // Written down with the cancelling, so what the mail promises is never lost; the providers are asked after it.
+    const viaProvider = input.refund?.viaProvider
+      ? await reserveOrderRefund(tx, orderId, input.refund.amountCents, input.refund.reason?.trim() || null, actor)
+      : null;
+    if (!viaProvider && input.refund && input.refund.amountCents !== "all")
       await addRefund(tx, orderId, { ...input.refund, amountCents: input.refund.amountCents }, actor);
-    const refundCents = input.refund?.viaProvider
-      ? viaProviderCents || undefined
+    const refundCents = viaProvider
+      ? viaProvider.amountCents || undefined
       : typeof input.refund?.amountCents === "number"
         ? input.refund.amountCents
         : undefined;
@@ -465,7 +469,7 @@ export async function cancelOrder(orderId: string, input: CancelInput, actor: Ac
         firstName: row.buyerFirstName,
         number: row.number,
         refundCents,
-        ...(input.refund?.viaProvider && refundCents ? { refundSoon: true } : {}),
+        ...(viaProvider && refundCents ? { refundSoon: true } : {}),
         ...(input.because ? { performanceCancelled: true } : {}),
       };
       if (whole) await queueEmail({ ...mail, template: "orderCancelled", data }, tx);
@@ -495,9 +499,9 @@ export async function cancelOrder(orderId: string, input: CancelInput, actor: Ac
             },
           },
     );
+    return viaProvider;
   });
-  if (!input.refund?.viaProvider || viaProviderCents <= 0) return null;
-  return refundOrderViaProvider(orderId, viaProviderCents, input.refund.reason?.trim() || null, actor);
+  return reserved && reserved.amountCents > 0 ? payReservedRefunds(reserved) : null;
 }
 
 /** The staff's own note on an order (never shown to the buyer); empty removes it. */

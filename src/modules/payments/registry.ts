@@ -1,10 +1,11 @@
 import { eq } from "drizzle-orm";
+import { DomainError } from "@/core/errors";
 import { isPublicWebsiteUrl } from "@/core/organization";
 import { PROVIDER_PREFERENCE, type PaymentProvider } from "@/core/payments";
 import { db, type Reader } from "@/db";
 import { paymentProviderAccount } from "@/db/schema";
 import { env } from "@/env";
-import { unseal } from "@/server/seal";
+import { unsealOrNull } from "@/server/seal";
 import { bancontactPay } from "./providers/bancontact-pay";
 import { stripeProvider } from "./providers/stripe";
 import { testProvider } from "./providers/test";
@@ -39,7 +40,7 @@ export type ConfiguredProvider = { provider: PaymentProviderModule; ctx: Provide
 
 /**
  * A provider with what it needs to run: the organization's account for it (its settings, secrets
- * unsealed), or null when there is none, it is incomplete, or `onlyEnabled` and it is switched off. A
+ * unsealed), or null when there is none, it is incomplete, its secrets can no longer be opened (another BETTER_AUTH_SECRET), or `onlyEnabled` and it is switched off. A
  * switched-off account still serves the payments it already has (callbacks, status), so that is the default.
  */
 export async function configuredProvider(
@@ -52,7 +53,10 @@ export async function configuredProvider(
   if (provider.id === "test") return { provider, ctx: { mode: "test", config: {} } };
   const [account] = await q.select().from(paymentProviderAccount).where(eq(paymentProviderAccount.provider, provider.id));
   if (!account || (options.onlyEnabled && !account.enabled)) return null;
-  const secrets = account.credentialsSealed ? (unseal(account.credentialsSealed, sealPurpose(provider.id)) as Record<string, string>) : {};
+  const secrets = account.credentialsSealed
+    ? (unsealOrNull(account.credentialsSealed, sealPurpose(provider.id)) as Record<string, string> | null)
+    : {};
+  if (!secrets) return null;
   const config = { ...account.settings, ...secrets };
   if (provider.checkConfig(account.mode, config) !== null) return null;
   return { provider, ctx: { mode: account.mode, config } };
@@ -68,6 +72,12 @@ export async function defaultProvider(q: Reader = db()): Promise<ConfiguredProvi
     if (configured) return configured;
   }
   return configuredProvider("test");
+}
+
+/** Refuses an online order whose total is less than the provider takes: it could never be paid. */
+export async function refuseTooLittle(q: Reader, totalCents: number): Promise<void> {
+  const least = (await defaultProvider(q))?.provider.minAmountCents ?? 0;
+  if (totalCents > 0 && totalCents < least) throw new DomainError("amount_too_low", [{ path: "totalCents", message: String(least) }]);
 }
 
 /**

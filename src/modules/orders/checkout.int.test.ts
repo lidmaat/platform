@@ -3,9 +3,10 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createApi } from "@/api/app";
 import { DomainError } from "@/core/errors";
 import { db } from "@/db";
-import { order, orderLine, performanceSeat, ticket, ticketType } from "@/db/schema";
+import { order, orderLine, paymentProviderAccount, performanceSeat, ticket, ticketType } from "@/db/schema";
 import { stopRealtime } from "@/modules/realtime/hub";
 import { stopQueue } from "@/server/queue";
+import { seal } from "@/server/seal";
 import { resetDatabase, seedOrg, signInAs, failure } from "@test/helpers";
 import { checkout, expireCarts, findOrder, getCart, holdSeats, releaseSeats, type CheckoutInput } from "./index";
 import { publishedRowEvent, seatKeysOf, type TicketTypeBody } from "@test/shop";
@@ -100,6 +101,20 @@ describe("checkout", () => {
     expect(await db().select().from(order).where(eq(order.status, "pending_payment"))).toHaveLength(0);
 
     expect(await checkout(input(cart.token!, { expectedTotalCents: 3000 }))).toMatchObject({ totalCents: 3000 });
+  });
+
+  it("refuses a total the payment provider does not take, before it becomes an order", async () => {
+    const { performanceId } = await publishedEvent([{ name: { nl: "Symbolisch" }, pricing: "fixed", priceCents: 30 }]);
+    const keys = { apiKey: "rk_test_x", webhookSecret: "whsec_x" };
+    await db()
+      .insert(paymentProviderAccount)
+      .values({ provider: "stripe", mode: "test", enabled: true, credentialsSealed: seal(keys, "payment-provider:stripe") });
+    const [a, b] = (await seatKeysOf(performanceId)) as [string, string];
+    const cart = await holdSeats({ token: null, performanceId, seatKeys: [a] });
+    const err = await checkout(input(cart.token!)).catch((e: DomainError) => e);
+    expect(err).toMatchObject({ code: "amount_too_low", problems: [{ message: "50" }] });
+    await holdSeats({ token: cart.token!, performanceId, seatKeys: [b] });
+    expect(await checkout(input(cart.token!))).toMatchObject({ totalCents: 60 });
   });
 
   it("confirms a free order at once: tickets made, seats sold", async () => {

@@ -84,6 +84,8 @@ export interface PaymentProviderModule {
   id: PaymentProvider;
   /** The settings this provider needs, so the settings screen is built from them. */
   settings: readonly ProviderSetting[];
+  /** The least it takes for one payment; left out: one cent. */
+  minAmountCents?: number;
   /** Whether these settings are complete and well-formed for this `mode`: what is wrong when not (shown to the organization). */
   checkConfig(mode: PaymentMode, config: Readonly<Record<string, string>>): ConfigProblem | null;
   createPayment(ctx: ProviderContext, input: CreatePaymentInput): Promise<CreatedPayment>;
