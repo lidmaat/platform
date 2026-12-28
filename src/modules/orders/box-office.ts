@@ -16,7 +16,7 @@ import { type Locale } from "@/core/locale";
 import { type LocalizedText } from "@/core/text";
 import { holdDeadline, seatFree } from "@/core/orders";
 import { splitCents } from "@/core/money";
-import { db, one, type Tx } from "@/db";
+import { ADVISORY_LOCKS, advisoryLock, db, one, type Tx } from "@/db";
 import { event, order, orderLine, organization, payment, performance, performanceSeat, seat, venue } from "@/db/schema";
 import { recordChange } from "@/modules/audit";
 import { announcePlaces, announceSeatChanges } from "@/modules/events/live-seats";
@@ -25,7 +25,7 @@ import { datesOfLines, passDatesOfTypes, placesTaken, shownPassDates } from "@/m
 import { atCurrentPrice, listTicketTypes, subscriptionRates, type TicketType, ticketTypesForSale } from "@/modules/events/ticket-types";
 import { refuseTooLittle } from "@/modules/payments/registry";
 import { datesToSell, subscriptionDates } from "@/modules/subscriptions/read";
-import { seal, hashToken, newToken } from "@/server/seal";
+import { derivedToken, seal, hashToken, newToken } from "@/server/seal";
 import { describe, nextOrderNumber, refuseIncomplete } from "./checkout";
 import { confirmOrder } from "./confirm";
 import { type ExtraChoice, extrasTotal, priceExtras, saveExtras } from "./extras";
@@ -69,6 +69,8 @@ export type BoxOfficeInput = {
   expectedTotalCents?: number;
   /** Staff saw the warning about single seats and chose anyway. */
   allowSingles?: boolean;
+  /** Made up by the desk per sale: the same one again (its answer got lost) gives back the sale that was made. */
+  requestId?: string;
 };
 
 export type BoxOfficeOrder = { id: string; number: string; status: "pending_payment" | "confirmed"; totalCents: number; token: string };
@@ -84,6 +86,8 @@ export async function sellAtBoxOffice(input: BoxOfficeInput, actor: Actor, now =
   if (keys.length === 0 && places.length === 0 && flexPasses.length === 0) throw new DomainError("no_seats_chosen");
 
   return db().transaction(async (tx) => {
+    const before = await soldBefore(tx, input.requestId);
+    if (before) return before;
     const [found] = await tx
       .select({ performance, event })
       .from(performance)
@@ -282,7 +286,7 @@ export async function sellAtBoxOffice(input: BoxOfficeInput, actor: Actor, now =
 }
 
 /** What every sale at the desk has. */
-type DeskInput = Pick<BoxOfficeInput, "buyer" | "locale" | "payment" | "extras" | "discountCode" | "expectedTotalCents">;
+type DeskInput = Pick<BoxOfficeInput, "buyer" | "locale" | "payment" | "extras" | "discountCode" | "expectedTotalCents" | "requestId">;
 
 type SoldLine = {
   performanceId: string;
@@ -295,6 +299,19 @@ type SoldLine = {
   quantity: number;
   names: readonly string[];
 };
+
+/** The sale made for this `requestId`, if any. Its order is found by its secret, which follows from the id. */
+async function soldBefore(tx: Tx, requestId: string | undefined): Promise<BoxOfficeOrder | null> {
+  if (!requestId) return null;
+  const token = derivedToken(`box-office:${requestId}`);
+  const hash = hashToken(token);
+  // The first attempt may still be busy.
+  await advisoryLock(tx, ADVISORY_LOCKS.boxOfficeSale, hash);
+  const [made] = await tx.select().from(order).where(eq(order.accessTokenHash, hash));
+  if (!made) return null;
+  const status = made.status === "pending_payment" ? "pending_payment" : "confirmed";
+  return { id: made.id, number: made.number!, status, totalCents: made.totalCents, token };
+}
 
 /** Makes the order of a sale at the desk: `holdFor` gives it its seats; paid in cash (or free) it is confirmed on the spot. */
 async function placeOrder(
@@ -321,7 +338,7 @@ async function placeOrder(
   refuseOtherTotal(input.expectedTotalCents, price);
   const total = price.totalCents;
   if (input.payment === "online") await refuseTooLittle(tx, total);
-  const token = newToken();
+  const token = input.requestId ? derivedToken(`box-office:${input.requestId}`) : newToken();
   const expiresAt = holdDeadline(now, await seatHoldMinutes(tx));
   const created = one(
     await tx
@@ -400,6 +417,8 @@ export async function sellSubscription(input: SubscriptionSaleInput, actor: Acto
   if (new Set(input.seats.map((s) => s.seatKey)).size !== input.seats.length)
     throw new DomainError("invalid_request", [{ path: "seats", message: "duplicate" }]);
   return db().transaction(async (tx) => {
+    const before = await soldBefore(tx, input.requestId);
+    if (before) return before;
     const { title, lines, holdFor } = await subscriptionForBoxOffice(tx, input.subscriptionId, input.seats, now);
     return placeOrder(tx, input, { id: null, title }, lines, holdFor, actor, now);
   });

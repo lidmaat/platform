@@ -234,6 +234,9 @@ const boxOfficeBuyer = {
   }),
   locale: LocaleSchema,
   payment: z.enum(BOX_OFFICE_PAYMENTS),
+  requestId: z.string().min(16).max(100).optional().openapi({
+    description: "Random, new for every sale. Send the same one again when no answer came: the sale is made once.",
+  }),
   discountCode: TypedCodeSchema.default(null),
   expectedTotalCents: z.number().int().min(0).optional().openapi({
     description: "The total on the screen at the desk. When it is another one now, nothing is sold: `price_changed`.",

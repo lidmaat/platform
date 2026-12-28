@@ -4,7 +4,7 @@ import { ExternalLinkIcon, PlusIcon, XIcon } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { type ChosenExtras, extraChoices, ExtraFields, extrasCents } from "@/components/common/extra-fields";
 import { DiscountCodeField, DiscountLines, useOrderPrice } from "@/components/common/order-price";
 import { SeatMap } from "@/components/seating/seat-map";
@@ -51,6 +51,9 @@ const MAX_NAME_FIELDS = 200;
 
 /** Free and blocked seats can be sold; blocking keeps seats back for exactly this. */
 const pickable = (state: SeatStatus) => state === "available" || state === "blocked";
+
+/** Not crypto.randomUUID: that needs https, and a desk may use the server's address in the local network. */
+const randomId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
 
 export function BoxOfficeSale({
   performanceId,
@@ -197,6 +200,7 @@ export function BoxOfficeSale({
     });
   }
 
+  const attempt = useRef<{ content: string; requestId: string } | null>(null);
   async function submit(form: FormData, allowSingles: boolean) {
     if (discount.unapplied) {
       discount.apply();
@@ -232,9 +236,15 @@ export function BoxOfficeSale({
       extras: bought,
       allowSingles,
     });
-    const result = subscriptionId
-      ? await apiRequest("POST", "/box-office/subscriptions", { body: { ...sale, subscriptionId } })
-      : await apiRequest("POST", "/box-office/orders", { body: forPerformance() });
+    const body = subscriptionId ? { ...sale, subscriptionId } : forPerformance();
+    // The same sale sent again (its answer got lost) keeps its id, so it is made once.
+    const content = JSON.stringify(body);
+    if (attempt.current?.content !== content) attempt.current = { content, requestId: randomId() };
+    const { requestId } = attempt.current;
+    const result =
+      "subscriptionId" in body
+        ? await apiRequest("POST", "/box-office/subscriptions", { body: { ...body, requestId } })
+        : await apiRequest("POST", "/box-office/orders", { body: { ...body, requestId } });
     setPending(false);
     if (!result.ok) {
       const problem: Problem = result.problem;
@@ -251,6 +261,7 @@ export function BoxOfficeSale({
       }
       return;
     }
+    attempt.current = null;
     setSold(result.data);
     setSingles(false);
     router.refresh();

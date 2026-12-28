@@ -13051,6 +13051,12 @@
                       "online"
                     ]
                   },
+                  "requestId": {
+                    "type": "string",
+                    "minLength": 16,
+                    "maxLength": 100,
+                    "description": "Random, new for every sale. Send the same one again when no answer came: the sale is made once."
+                  },
                   "discountCode": {
                     "anyOf": [
                       {
@@ -13301,6 +13307,12 @@
                       "cash",
                       "online"
                     ]
+                  },
+                  "requestId": {
+                    "type": "string",
+                    "minLength": 16,
+                    "maxLength": 100,
+                    "description": "Random, new for every sale. Send the same one again when no answer came: the sale is made once."
                   },
                   "discountCode": {
                     "anyOf": [

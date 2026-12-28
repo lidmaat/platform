@@ -3260,6 +3260,8 @@ export interface paths {
                         locale: "nl" | "en";
                         /** @enum {string} */
                         payment: "cash" | "online";
+                        /** @description Random, new for every sale. Send the same one again when no answer came: the sale is made once. */
+                        requestId?: string;
                         /**
                          * @default null
                          * @example LEDEN
@@ -3433,6 +3435,8 @@ export interface paths {
                         locale: "nl" | "en";
                         /** @enum {string} */
                         payment: "cash" | "online";
+                        /** @description Random, new for every sale. Send the same one again when no answer came: the sale is made once. */
+                        requestId?: string;
                         /**
                          * @default null
                          * @example LEDEN

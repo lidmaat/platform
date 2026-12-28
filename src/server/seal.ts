@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, createHmac, hkdfSync, randomBytes } from "node:crypto";
 import { env } from "@/env";
 import { logger } from "./logger";
 
@@ -23,6 +23,9 @@ const keys = (purpose: string): Buffer[] =>
   );
 
 const key = (purpose: string) => keys(purpose)[0]!;
+
+/** Like newToken, but the same for the same `from`: nobody without the secret can work it out. */
+export const derivedToken = (from: string): string => createHmac("sha256", key("token")).update(from).digest("base64url");
 
 /** `value` as JSON, encrypted for `purpose` (another purpose cannot open it). */
 export function seal(value: unknown, purpose: string): string {
