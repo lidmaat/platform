@@ -283,7 +283,11 @@
         "ordered": "You have ordered your places. You will find them in the email of your order.",
         "expired": "The time to order is over. You are no longer on the waiting list.",
         "left": "You are no longer on the waiting list."
-      }
+      },
+      "leaveTitle": "Leave the waiting list?",
+      "leaveBody": "You lose your place in line. You can join again, but then you are last.",
+      "declineBody": "The places we hold for you go to the next person on the list. This cannot be undone.",
+      "stay": "Stay on the list"
     }
   },
   "testPayment": {
@@ -1489,7 +1493,8 @@
       "tooLarge": "This photo is too large (max. {mb} MB).",
       "save": "Save description",
       "saved": "Description saved.",
-      "savedWithoutAlt": "{count, plural, one {# photo has no description yet: whoever cannot see it misses what is on it.} other {# photos have no description yet: whoever cannot see them misses what is on them.}}"
+      "savedWithoutAlt": "{count, plural, one {# photo has no description yet: whoever cannot see it misses what is on it.} other {# photos have no description yet: whoever cannot see them misses what is on them.}}",
+      "linkInvalid": "This is not a web address. Example: https://example.com"
     },
     "image": {
       "title": "Main image",
@@ -2629,7 +2634,8 @@
     "justSold": "Just sold; loading the details.",
     "noPlan": "This date has no seating plan: the places are free.",
     "toGuests": "See who is coming.",
-    "keptForRenewal": "kept for a subscriber of last season"
+    "keptForRenewal": "kept for a subscriber of last season",
+    "boughtBy": "ordered by {name}"
   },
   "settingsTabs": {
     "title": "Settings",
@@ -2969,7 +2975,11 @@
       "order": "Order",
       "previous": "{number} (previous)",
       "link": "Personal link",
-      "openLink": "Open"
+      "openLink": "Open",
+      "startTitle": "Start renewing?",
+      "startBody": "Every subscriber of the previous subscription now gets an email with their personal link, and their seats are kept. Emails that are sent cannot be taken back.",
+      "remindTitle": "Send a reminder?",
+      "remindBody": "{count, plural, one {# subscriber who has not renewed yet gets} other {# subscribers who have not renewed yet get}} an email now."
     }
   },
   "discounts": {

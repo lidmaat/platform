@@ -2,6 +2,17 @@
 
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
+import { useState } from "react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { ROUTES } from "@/core/constants";
@@ -22,9 +33,11 @@ export function WaitingActions({ token, offered }: { token: string; offered: boo
       router.push(ROUTES.publicCheckout(result.data.eventSlug));
       return LEAVING;
     });
+  const [asking, setAsking] = useState(false);
   const leave = () =>
     submit(async () => {
       const result = await apiRequest("POST", "/waiting-list/leave", { body: { token } });
+      setAsking(false);
       if (!result.ok) return problemText(result.problem);
       router.refresh();
     });
@@ -42,9 +55,23 @@ export function WaitingActions({ token, offered }: { token: string; offered: boo
             {t("order")}
           </Button>
         )}
-        <Button type="button" variant="outline" disabled={pending} onClick={() => void leave()}>
+        <Button type="button" variant="outline" disabled={pending} onClick={() => setAsking(true)}>
           {t(offered ? "decline" : "leave")}
         </Button>
+        <AlertDialog open={asking} onOpenChange={(open) => !pending && setAsking(open)}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>{t("leaveTitle")}</AlertDialogTitle>
+              <AlertDialogDescription>{t(offered ? "declineBody" : "leaveBody")}</AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={pending}>{t("stay")}</AlertDialogCancel>
+              <AlertDialogAction variant="destructive" disabled={pending} onClick={() => void leave()}>
+                {t("leave")}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </div>
     </div>
   );

@@ -236,7 +236,7 @@ export function SeatPicker({
 
   async function remove(seat: CartSeat) {
     if (pending) return;
-    setNotice(null);
+    startOver();
     const result = await ask(() => releaseSeat(cart, seat));
     if (result?.ok) {
       setCart(result.data);
@@ -247,7 +247,7 @@ export function SeatPicker({
 
   async function removePlace(place: CartPlace) {
     if (pending) return;
-    setNotice(null);
+    startOver();
     const result = await ask(() =>
       apiRequest("POST", "/cart/places", {
         body: { eventSlug: place.eventSlug, performanceSlug: place.performanceSlug, ticketTypeId: place.ticketTypeId, quantity: 0 },

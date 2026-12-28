@@ -8,6 +8,7 @@ import { DiscountLines } from "@/components/common/order-price";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { ROUTES } from "@/core/constants";
+import { serverNow } from "@/lib/server-clock";
 import { cn } from "@/lib/utils";
 import { passText } from "@/core/events";
 import { type Locale } from "@/core/locale";
@@ -29,14 +30,14 @@ const WARN_BEFORE_MS = 2 * 60 * SECOND;
 
 /** Time left until `expiresAt`, counted down every second; `onOver` once when it hits zero. */
 export function useCountdown(expiresAt: string | null, onOver: () => void): number | null {
-  const [now, setNow] = useState(() => Date.now());
+  const [now, setNow] = useState(serverNow);
   // Once per basket time: a new `onOver` (or a render at zero) does not call it again.
   const overFor = useRef<string | null>(null);
   useEffect(() => {
     if (!expiresAt) return;
     // Right away (the clock may be behind by the time the basket was read), then every second.
-    const first = setTimeout(() => setNow(Date.now()), 0);
-    const timer = setInterval(() => setNow(Date.now()), SECOND);
+    const first = setTimeout(() => setNow(serverNow()), 0);
+    const timer = setInterval(() => setNow(serverNow()), SECOND);
     return () => {
       clearTimeout(first);
       clearInterval(timer);

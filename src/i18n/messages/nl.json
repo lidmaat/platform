@@ -283,7 +283,11 @@
         "ordered": "Je hebt je plaatsen besteld. Je vindt ze in de mail van je bestelling.",
         "expired": "De tijd om te bestellen is voorbij. Je staat niet meer op de wachtlijst.",
         "left": "Je staat niet meer op de wachtlijst."
-      }
+      },
+      "leaveTitle": "Van de wachtlijst gaan?",
+      "leaveBody": "Je verliest je plaats in de rij. Je kunt je opnieuw inschrijven, maar dan sta je achteraan.",
+      "declineBody": "De plaatsen die we voor je vasthouden gaan naar de volgende op de lijst. Dit kan niet ongedaan gemaakt worden.",
+      "stay": "Op de lijst blijven"
     }
   },
   "testPayment": {
@@ -1489,7 +1493,8 @@
       "tooLarge": "Deze foto is te groot (max. {mb} MB).",
       "save": "Beschrijving opslaan",
       "saved": "Beschrijving opgeslagen.",
-      "savedWithoutAlt": "{count, plural, one {# foto heeft nog geen beschrijving: wie hem niet ziet, mist wat erop staat.} other {# foto's hebben nog geen beschrijving: wie ze niet ziet, mist wat erop staat.}}"
+      "savedWithoutAlt": "{count, plural, one {# foto heeft nog geen beschrijving: wie hem niet ziet, mist wat erop staat.} other {# foto's hebben nog geen beschrijving: wie ze niet ziet, mist wat erop staat.}}",
+      "linkInvalid": "Dit is geen webadres. Voorbeeld: https://voorbeeld.be"
     },
     "image": {
       "title": "Hoofdfoto",
@@ -2629,7 +2634,8 @@
     "justSold": "Net verkocht; de gegevens worden geladen.",
     "noPlan": "Deze speeldatum heeft geen zaalplan: de plaatsen zijn vrij.",
     "toGuests": "Bekijk wie er komt.",
-    "keptForRenewal": "vrijgehouden voor een abonnee van vorig seizoen"
+    "keptForRenewal": "vrijgehouden voor een abonnee van vorig seizoen",
+    "boughtBy": "besteld door {name}"
   },
   "settingsTabs": {
     "title": "Instellingen",
@@ -2969,7 +2975,11 @@
       "order": "Bestelling",
       "previous": "{number} (vorige)",
       "link": "Persoonlijke link",
-      "openLink": "Openen"
+      "openLink": "Openen",
+      "startTitle": "Verlengen starten?",
+      "startBody": "Alle abonnees van het vorige abonnement krijgen nu een mail met hun persoonlijke link, en hun stoelen worden vrijgehouden. Verstuurde mails kun je niet terughalen.",
+      "remindTitle": "Herinnering sturen?",
+      "remindBody": "{count, plural, one {# abonnee die nog niet verlengde krijgt} other {# abonnees die nog niet verlengden krijgen}} nu een mail."
     }
   },
   "discounts": {

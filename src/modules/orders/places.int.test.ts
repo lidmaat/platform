@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { createApi } from "@/api/app";
 import { DomainError } from "@/core/errors";
 import { db } from "@/db";
-import { event, order, orderLine, payment, ticket } from "@/db/schema";
+import { event, order, orderLine, payment, performance, ticket } from "@/db/schema";
 import { SYSTEM_ACTOR } from "@/modules/audit";
 import { simulateTestOutcome, startPayment } from "@/modules/payments";
 import { findPublicPerformance, seatStateSnapshot } from "@/modules/events/public-performance";
@@ -67,6 +67,18 @@ describe("setPlaces", () => {
     const gone = await places(performanceId, adult, 0, cart.token, later);
     expect(gone.places.map((p) => p.ticketTypeId)).toEqual([child]);
     expect((await getCart(cart.token!, later))!.places).toHaveLength(1);
+  });
+
+  it("lets a buyer empty their basket of a date whose sale ended", async () => {
+    const { performanceId, adult, child } = await freeEvent();
+    const cart = await places(performanceId, adult, 2);
+    await places(performanceId, child, 1, cart.token);
+    await db()
+      .update(performance)
+      .set({ salesEndAt: new Date(Date.now() - 1000) })
+      .where(eq(performance.id, performanceId));
+    expect(await failure(places(performanceId, adult, 1, cart.token))).toMatchObject({ code: "performance_not_on_sale" });
+    expect((await places(performanceId, adult, 0, cart.token)).places).toMatchObject([{ ticketTypeId: child }]);
   });
 
   it("refuses more than what is left and says how many are", async () => {

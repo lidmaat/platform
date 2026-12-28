@@ -1,6 +1,7 @@
 import { ROUTES } from "@/core/constants";
 import type { Problem } from "@/core/errors";
 import type { paths } from "@/api/openapi-types";
+import { learnServerTime } from "@/lib/server-clock";
 
 // Small fetch wrapper for pages calling /api/v1. Errors come back as RFC 9457 problems;
 // network failures and unexpected answers become a problem with code "network_error".
@@ -57,6 +58,7 @@ export async function apiRequest<M extends Method, P extends ApiPath<M>>(
     return { ok: false, problem: networkProblem() };
   }
 
+  learnServerTime(res.headers.get("date"));
   const data: unknown = res.status === 204 ? undefined : await res.json().catch(() => undefined);
   if (res.ok) return { ok: true, data: data as Answer<Operation<M, P>> };
   if (data && typeof data === "object" && "code" in data) {

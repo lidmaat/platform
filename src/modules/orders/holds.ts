@@ -99,14 +99,21 @@ export async function refuseSingleSeats(
   );
 }
 
-/** A performance a buyer may order from now, with its event; the errors say why not. */
-export async function sellablePerformance(tx: Tx, performanceId: string, now: Date) {
+/** A performance with its event, also when its sale is over: a buyer can still empty their basket of it. */
+export async function anyPerformance(tx: Tx, performanceId: string) {
   const [found] = await tx
     .select({ performance, event })
     .from(performance)
     .innerJoin(event, eq(event.id, performance.eventId))
     .where(eq(performance.id, performanceId));
-  if (!found || (found.event.status !== "published" && found.event.status !== "closed") || found.event.visibility === "private") {
+  if (!found) throw new DomainError("performance_not_found");
+  return found;
+}
+
+/** A performance a buyer may order from now, with its event; the errors say why not. */
+export async function sellablePerformance(tx: Tx, performanceId: string, now: Date) {
+  const found = await anyPerformance(tx, performanceId);
+  if ((found.event.status !== "published" && found.event.status !== "closed") || found.event.visibility === "private") {
     throw new DomainError("performance_not_found");
   }
   const salesUntil = (await salesEnds(tx, [found.performance], now)).get(performanceId);

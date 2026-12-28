@@ -18,5 +18,10 @@ export async function SaleBadge({ sale, availability }: { sale: PerformanceSale;
     sold_out: "destructive",
   };
   const key = sale !== "open" ? sale : (availability ?? "sold_out");
-  return <Badge variant={tones[key]}>{t(key)}</Badge>;
+  return (
+    // A long text ("everything is in a basket") wraps on a phone.
+    <Badge variant={tones[key]} className="h-auto shrink whitespace-normal">
+      {t(key)}
+    </Badge>
+  );
 }

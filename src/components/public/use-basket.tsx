@@ -79,7 +79,8 @@ export function useBasket({
   useEffect(() => {
     let cancelled = false;
     void apiRequest("GET", "/cart").then((r) => {
-      if (!cancelled && r.ok) setCart(r.data.cart);
+      // Something chosen before this answer came is newer.
+      if (!cancelled && r.ok) setCart((current) => current ?? r.data.cart);
     });
     return () => {
       cancelled = true;

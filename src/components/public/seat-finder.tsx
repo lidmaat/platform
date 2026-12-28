@@ -73,7 +73,14 @@ export function SeatFinder({
           <FieldGroup className="flex flex-wrap items-end gap-3">
             <Field>
               <FieldLabel htmlFor={`${id}-count`}>{t("count")}</FieldLabel>
-              <NativeSelect id={`${id}-count`} value={count} onChange={(e) => setCount(Number(e.target.value))}>
+              <NativeSelect
+                id={`${id}-count`}
+                value={count}
+                onChange={(e) => {
+                  setCount(Number(e.target.value));
+                  setNone(false);
+                }}
+              >
                 {Array.from({ length: MAX_FIND }, (_, i) => (
                   <option key={i + 1} value={i + 1}>
                     {i + 1}
@@ -84,7 +91,14 @@ export function SeatFinder({
             {zones.length > 1 && (
               <Field>
                 <FieldLabel htmlFor={`${id}-zone`}>{t("zone")}</FieldLabel>
-                <NativeSelect id={`${id}-zone`} value={zone} onChange={(e) => setZone(e.target.value)}>
+                <NativeSelect
+                  id={`${id}-zone`}
+                  value={zone}
+                  onChange={(e) => {
+                    setZone(e.target.value);
+                    setNone(false);
+                  }}
+                >
                   <option value="">{t("anyZone")}</option>
                   {zones.map((z) => (
                     <option key={z.key} value={z.key}>

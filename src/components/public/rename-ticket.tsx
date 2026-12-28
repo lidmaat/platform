@@ -16,9 +16,22 @@ export function RenameTicket({ token, code, name }: { token: string; code: strin
   const problemText = useProblemText();
   const { pending, error, submit } = useSubmit();
   const [open, setOpen] = useState(false);
+  // The form that had the focus goes: it returns to the button.
+  const [closed, setClosed] = useState(false);
+  const close = () => {
+    setOpen(false);
+    setClosed(true);
+  };
   if (!open)
     return (
-      <Button type="button" variant="link" className="h-auto p-0" onClick={() => setOpen(true)} aria-label={t("renameOf", { name })}>
+      <Button
+        type="button"
+        variant="link"
+        className="h-auto p-0"
+        autoFocus={closed}
+        onClick={() => setOpen(true)}
+        aria-label={t("renameOf", { name })}
+      >
         {t("rename")}
       </Button>
     );
@@ -32,7 +45,7 @@ export function RenameTicket({ token, code, name }: { token: string; code: strin
             body: { name: String(form.get("name") ?? "") },
           });
           if (!result.ok) return problemText(result.problem);
-          setOpen(false);
+          close();
           router.refresh();
         }),
       )}
@@ -55,7 +68,7 @@ export function RenameTicket({ token, code, name }: { token: string; code: strin
         <Button type="submit" size="sm" disabled={pending}>
           {t("renameSave")}
         </Button>
-        <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => setOpen(false)}>
+        <Button type="button" size="sm" variant="outline" disabled={pending} onClick={close}>
           {t("renameCancel")}
         </Button>
       </div>

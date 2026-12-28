@@ -23,6 +23,9 @@ import { apiRequest } from "@/lib/api-client";
 // Places without a seat (free seating, design doc 05 §3): the buyer says how many of each ticket type
 // they want, and the server holds that many in the basket. The count of places left is live.
 
+/** Not `disabled`: that takes the focus away from who presses the button with the keyboard. */
+const HELD_BACK = "aria-disabled:cursor-default aria-disabled:opacity-50";
+
 export type PlaceTicketType = {
   id: string;
   name: LocalizedText;
@@ -90,7 +93,8 @@ export function PlacePicker({
   const inBasket = ticketCount(cart);
 
   async function change(ticketTypeId: string, quantity: number, slug = performanceSlug) {
-    if (pending || !canOrder) return;
+    // Going back is always possible, also once the sale is over.
+    if (pending || (!canOrder && quantity > 0)) return;
     setNotice(null);
     clearError();
     const result = await ask(() =>
@@ -158,9 +162,10 @@ export function PlacePicker({
                     type="button"
                     variant="outline"
                     size="icon"
-                    disabled={!canOrder || pending || quantity === 0}
+                    aria-disabled={pending || quantity === 0}
+                    className={HELD_BACK}
                     aria-label={tp("less", { ticket: name })}
-                    onClick={() => void change(type.id, quantity - 1)}
+                    onClick={() => quantity > 0 && void change(type.id, canOrder ? quantity - 1 : 0)}
                   >
                     <MinusIcon />
                   </Button>
@@ -172,9 +177,10 @@ export function PlacePicker({
                     type="button"
                     variant="outline"
                     size="icon"
-                    disabled={!canAdd}
+                    aria-disabled={!canAdd}
+                    className={HELD_BACK}
                     aria-label={tp("more", { ticket: name })}
-                    onClick={() => void change(type.id, quantity + 1)}
+                    onClick={() => canAdd && void change(type.id, quantity + 1)}
                   >
                     <PlusIcon />
                   </Button>

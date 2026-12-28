@@ -10,7 +10,7 @@ import { placesTaken } from "@/modules/events/places";
 import { keptForWaiting } from "@/modules/events/waiting";
 import { atCurrentPrice, ticketTypesForSale } from "@/modules/events/ticket-types";
 import { getRegional } from "@/modules/organization";
-import { sellablePerformance } from "./holds";
+import { anyPerformance, sellablePerformance } from "./holds";
 import { overLimit } from "./limits";
 import { endOfferTime, openCart, recalculate, restartIfEmpty, refuseOtherEvent, startCart, ticketsInCart, toCart, type Cart } from "./cart";
 
@@ -66,7 +66,7 @@ export async function anyKept(tx: Tx, performanceIds: readonly string[], now: Da
 export async function setPlaces(input: PlacesInput, now = new Date()): Promise<Cart> {
   const { quantity } = input;
   return db().transaction(async (tx) => {
-    const found = await sellablePerformance(tx, input.performanceId, now);
+    const found = await (quantity > 0 ? sellablePerformance : anyPerformance)(tx, input.performanceId, now);
     const [type] = await atCurrentPrice(
       tx,
       (await ticketTypesForSale(tx, found.event.id, [input.ticketTypeId])).filter(
