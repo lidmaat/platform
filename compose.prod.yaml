@@ -30,6 +30,7 @@ x-app-environment: &app-environment
   UPDATE_CHECK: ${UPDATE_CHECK:-}
   SMTP_URL: ${SMTP_URL:?set SMTP_URL in .env}
   MAIL_FROM: ${MAIL_FROM:?set MAIL_FROM in .env}
+  SMTP_ALLOW_PLAIN: ${SMTP_ALLOW_PLAIN:-}
   SETUP_TOKEN: ${SETUP_TOKEN:-}
   API_DOCS: ${API_DOCS:-}
   LOG_LEVEL: ${LOG_LEVEL:-info}

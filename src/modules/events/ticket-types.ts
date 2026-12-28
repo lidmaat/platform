@@ -305,7 +305,7 @@ export async function updateTicketType(id: string, patch: Partial<TicketTypeInpu
   });
 }
 
-/** Only while the event is a draft; later only while nothing is sold. */
+/** Only while the event is a draft and nothing was ordered. */
 export async function deleteTicketType(id: string, actor: Actor): Promise<void> {
   await db().transaction(async (tx) => {
     const {
