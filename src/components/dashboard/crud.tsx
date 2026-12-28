@@ -2,7 +2,7 @@
 
 import { Loader2Icon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { type ReactElement, type ReactNode, type RefObject, useState } from "react";
+import { type ReactElement, type ReactNode, type RefObject, useRef, useState } from "react";
 import { FormError } from "@/components/dashboard/page-parts";
 import {
   AlertDialog,
@@ -220,11 +220,17 @@ export function ConfirmDialog({
   returnFocus?: RefObject<HTMLElement | null>;
 }) {
   const t = useTranslations("common");
+  // After cancelling, the focus goes back to the button that asked, by itself.
+  const confirmed = useRef(false);
   return (
     <AlertDialog
       open={open}
-      onOpenChange={(next) => !next && !pending && onCancel()}
-      onOpenChangeComplete={(isOpen) => !isOpen && returnFocus?.current?.focus()}
+      onOpenChange={(next) => {
+        if (next || pending) return;
+        confirmed.current = false;
+        onCancel();
+      }}
+      onOpenChangeComplete={(isOpen) => !isOpen && confirmed.current && returnFocus?.current?.focus()}
     >
       <AlertDialogContent>
         <AlertDialogHeader>
@@ -234,7 +240,15 @@ export function ConfirmDialog({
         <FormError message={error} />
         <AlertDialogFooter>
           <AlertDialogCancel disabled={pending}>{cancelLabel ?? t("cancel")}</AlertDialogCancel>
-          <AlertDialogAction variant={destructive ? "destructive" : "default"} disabled={pending} aria-busy={pending} onClick={onConfirm}>
+          <AlertDialogAction
+            variant={destructive ? "destructive" : "default"}
+            disabled={pending}
+            aria-busy={pending}
+            onClick={() => {
+              confirmed.current = true;
+              return onConfirm();
+            }}
+          >
             <Spinner busy={pending} />
             {confirmLabel}
           </AlertDialogAction>

@@ -62,7 +62,7 @@ async function cameraPermission(): Promise<PermissionState | null> {
 export type ScanSession = {
   /** The performance being scanned for. */
   selectedPerformance: ScanPerformance | null;
-  /** The counter to show: the last scan's while a result is up, else the last known one, else the page's. */
+  /** The counter to show: the last one a scan gave, else the page's. */
   counts: ScanCounts | null;
   cameraError: CameraError | null;
   /** Starts the camera again after an error (the person allowed it, or plugged one in). */
@@ -231,8 +231,8 @@ export function useScanSession(performances: ScanPerformance[], performanceId: s
 
   return {
     selectedPerformance,
-    // The counter follows the last scan while a result is shown, else the performance's own counts
-    counts: state.result?.counts ?? state.counts ?? selectedPerformance?.counts ?? null,
+    // The counter follows the last scan that had one (a code that is no ticket has none), else the performance's own counts
+    counts: state.counts ?? selectedPerformance?.counts ?? null,
     cameraError,
     retryCamera,
     checking: state.phase === "sending",

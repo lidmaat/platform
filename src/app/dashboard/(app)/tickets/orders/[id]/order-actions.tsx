@@ -13,6 +13,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { centsToInput, CURRENCY, parseEuros } from "@/core/money";
 import { MAX_ATTENDEE_NAME_LENGTH } from "@/core/orders";
 import { apiRequest } from "@/lib/api-client";
+import { useUnsavedGuard } from "@/lib/use-unsaved-guard";
 import { useApiAction } from "@/lib/forms";
 
 // What staff can do with an order. The server decides again whether each is allowed.
@@ -426,15 +427,23 @@ export function OrderNote({ id, note, canEdit }: { id: string; note: string | nu
   const t = useTranslations("orders.detail");
   const { run, pending, error } = useApiAction();
   const [saved, setSaved] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  useUnsavedGuard(dirty);
   return (
     <form
       className="space-y-2"
-      onInput={() => setSaved(false)}
+      onInput={() => {
+        setSaved(false);
+        setDirty(true);
+      }}
       onSubmit={(e) => {
         e.preventDefault();
         const text = String(new FormData(e.currentTarget).get("note") ?? "");
         setSaved(false);
-        void run(() => apiRequest("PUT", "/orders/{id}/note", { params: { id }, body: { note: text } })).then(setSaved);
+        void run(() => apiRequest("PUT", "/orders/{id}/note", { params: { id }, body: { note: text } })).then((ok) => {
+          setSaved(ok);
+          if (ok) setDirty(false);
+        });
       }}
     >
       <label htmlFor="note" className="text-sm font-medium">

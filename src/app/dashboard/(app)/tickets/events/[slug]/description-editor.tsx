@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "@tiptap/extension-image";
-import { useApiAction, useProblemText } from "@/lib/forms";
+import { errorId, invalidProps, useApiAction, useProblemText } from "@/lib/forms";
 import { useUnsavedGuard } from "@/lib/use-unsaved-guard";
 import { EditorContent, type Editor, type JSONContent, useEditor, useEditorState } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
@@ -94,6 +94,7 @@ function Toolbar({
 }) {
   const t = useTranslations("events.descriptionEditor");
   const [linking, setLinking] = useState<string | null>(null);
+  const [linkInvalid, setLinkInvalid] = useState(false);
   const [current, setCurrent] = useState("h2");
   const altInput = useRef<HTMLInputElement>(null);
   const described = useRef(describeImage);
@@ -125,7 +126,8 @@ function Toolbar({
 
   function applyLink() {
     const href = safeHref(linking?.includes(":") ? linking : `https://${linking}`);
-    if (href) chain().extendMarkRange("link").setLink({ href }).run();
+    if (!href) return setLinkInvalid(true);
+    chain().extendMarkRange("link").setLink({ href }).run();
     setLinking(null);
   }
 
@@ -212,7 +214,7 @@ function Toolbar({
       </div>
       {linking !== null && (
         <form
-          className="flex gap-2 px-1"
+          className="flex flex-wrap items-center gap-2 px-1"
           onSubmit={(e) => {
             e.preventDefault();
             applyLink();
@@ -221,7 +223,11 @@ function Toolbar({
           <Input
             autoFocus
             value={linking}
-            onChange={(e) => setLinking(e.target.value)}
+            onChange={(e) => {
+              setLinking(e.target.value);
+              setLinkInvalid(false);
+            }}
+            {...invalidProps(`link-${editor.instanceId}`, linkInvalid ? t("linkInvalid") : null)}
             placeholder="https://"
             aria-label={t("linkAddress")}
             onKeyDown={(e) => {
@@ -233,6 +239,11 @@ function Toolbar({
           <Button type="submit" size="sm">
             {t("linkApply")}
           </Button>
+          {linkInvalid && (
+            <p id={errorId(`link-${editor.instanceId}`)} role="alert" className="w-full text-sm text-destructive">
+              {t("linkInvalid")}
+            </p>
+          )}
         </form>
       )}
       {state.image && (

@@ -18,6 +18,8 @@ export type HallTicket = {
   orderId: string;
   orderNumber: string;
   buyerName: string;
+  /** Who the ticket is for; null when that is the buyer (or not known). */
+  attendeeName: string | null;
   ticketType: string;
   seatKey: string | null;
   seat: string | null;
@@ -108,7 +110,8 @@ function SeatDetails({
     return (
       <div className="space-y-1 rounded-lg border p-3">
         <p className="font-medium">{ticket.seat ?? seatKey}</p>
-        <p>{ticket.buyerName}</p>
+        <p>{ticket.attendeeName ?? ticket.buyerName}</p>
+        {ticket.attendeeName && <p className="text-muted-foreground">{t("boughtBy", { name: ticket.buyerName })}</p>}
         <p className="text-muted-foreground">{ticket.ticketType}</p>
         <p>{ticket.checkedIn ? t("inAt", { time: ticket.checkedIn }) : t("notIn")}</p>
         <Link href={ROUTES.adminOrder(ticket.orderId)} className="underline-offset-4 hover:underline">

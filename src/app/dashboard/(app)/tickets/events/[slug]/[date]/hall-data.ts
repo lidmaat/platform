@@ -21,6 +21,7 @@ export async function hallFor(performanceId: string) {
     orderId: tk.orderId,
     orderNumber: tk.orderNumber,
     buyerName: tk.buyerName,
+    attendeeName: tk.attendeeName === tk.buyerName ? null : tk.attendeeName,
     ticketType: resolveText(tk.ticketTypeName, locale, fallback),
     seatKey: tk.seatKey,
     seat: tk.seat

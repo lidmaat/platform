@@ -384,11 +384,15 @@ export function PerformanceList({
   const setStatus = (p: Performance, status: "scheduled" | "cancelled") =>
     apiRequest("PATCH", "/performances/{id}", { params: { id: p.id }, body: { status } });
   const [cancelling, setCancelling] = useState<Performance | null>(null);
+  const drop = async (p: Performance) => {
+    const result = await apiRequest("DELETE", "/performances/{id}", { params: { id: p.id } });
+    return !result.ok && result.problem.code === "performance_not_found" ? { ok: true as const, data: undefined } : result;
+  };
   /** One date, or all the slots of a day. */
   const remove = useConfirm(async (dates: Performance[]) => {
-    const drop = (p: Performance) => apiRequest("DELETE", "/performances/{id}", { params: { id: p.id } });
-    let result = await drop(dates[0]!);
-    for (const p of dates.slice(1)) if (result.ok) result = await drop(p);
+    // Trying again after one was refused: those before it are gone already.
+    let result: Awaited<ReturnType<typeof drop>> = { ok: true, data: undefined };
+    for (const p of dates) if (result.ok) result = await drop(p);
     return result;
   });
   // The days with time slots that are open, by their first slot.

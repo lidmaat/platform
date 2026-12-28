@@ -10,6 +10,7 @@ import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { apiRequest } from "@/lib/api-client";
 import { submitHandler, useApiAction } from "@/lib/forms";
+import { useUnsavedGuard } from "@/lib/use-unsaved-guard";
 import type { TicketLimit } from "@/modules/events";
 
 type Row = { key: number; max: string; types: string[] };
@@ -30,16 +31,25 @@ export function TicketLimits({
     limits.map((l, key) => ({ key, max: String(l.maxPerPerformance), types: l.ticketTypeIds })),
   );
   const [saved, setSaved] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  useUnsavedGuard(dirty);
   const change = (next: Row[]) => {
     setSaved(false);
+    setDirty(true);
     setRows(next);
   };
   const edit = (key: number, patch: Partial<Row>) => change(rows.map((r) => (r.key === key ? { ...r, ...patch } : r)));
 
   async function save() {
-    if (rows.some((r) => !(Number(r.max) >= 1) || r.types.length < 2)) return fail(t("incomplete"));
-    const body = { limits: rows.map((r) => ({ maxPerPerformance: Number(r.max), ticketTypeIds: r.types })) };
-    if (await run(() => apiRequest("PUT", "/events/{id}/ticket-limits", { params: { id: eventId }, body }))) setSaved(true);
+    // A type deleted since the page opened has no box to untick.
+    const limits = rows.map((r) => ({
+      maxPerPerformance: Number(r.max),
+      ticketTypeIds: r.types.filter((id) => types.some((type) => type.id === id)),
+    }));
+    if (limits.some((l) => !(l.maxPerPerformance >= 1) || l.ticketTypeIds.length < 2)) return fail(t("incomplete"));
+    if (!(await run(() => apiRequest("PUT", "/events/{id}/ticket-limits", { params: { id: eventId }, body: { limits } })))) return;
+    setSaved(true);
+    setDirty(false);
   }
 
   return (

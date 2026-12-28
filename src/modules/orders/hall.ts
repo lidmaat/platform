@@ -17,6 +17,8 @@ type HallTicket = {
   orderId: string;
   orderNumber: string;
   buyerName: string;
+  /** Who the ticket is for, when it says so. */
+  attendeeName: string | null;
   ticketTypeName: LocalizedText;
   seatKey: string | null;
   seat: SeatLabel;
@@ -64,6 +66,7 @@ export async function getHall(performanceId: string, now = new Date()): Promise<
         orderNumber: order.number,
         first: order.buyerFirstName,
         last: order.buyerLastName,
+        attendeeName: ticket.attendeeName,
         ticketTypeName: ticketType.name,
         seatKey: seat.seatKey,
         ...seatColumns,
@@ -142,6 +145,7 @@ export async function getHall(performanceId: string, now = new Date()): Promise<
       orderId: t.orderId,
       orderNumber: t.orderNumber ?? "",
       buyerName: fullName(t.first, t.last),
+      attendeeName: t.attendeeName,
       ticketTypeName: t.ticketTypeName,
       seatKey: t.seatKey,
       seat: seatOf(t),

@@ -80,11 +80,12 @@ export function DiscountForm({
       validFrom,
       validUntil,
     };
+    // Before the call: what is typed while it runs is unsaved again.
+    setDirty(false);
     const ok = await run(() =>
       discount ? apiRequest("PUT", "/discounts/{id}", { params: { id: discount.id }, body }) : apiRequest("POST", "/discounts", { body }),
     );
-    if (!ok) return;
-    setDirty(false);
+    if (!ok) return setDirty(true);
     setSaved(true);
     if (!discount) router.push(ROUTES.discounts);
   }

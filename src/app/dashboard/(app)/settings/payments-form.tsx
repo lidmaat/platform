@@ -12,6 +12,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { PAYMENT_MODES, type PaymentMode } from "@/core/payments";
 import { apiRequest } from "@/lib/api-client";
 import { submitHandler, useProblemText, useSubmit } from "@/lib/forms";
+import { useUnsavedGuard } from "@/lib/use-unsaved-guard";
 import { cn } from "@/lib/utils";
 import type { ProviderView } from "@/modules/payments";
 
@@ -116,6 +117,8 @@ function ProviderCard({ provider, active, production }: { provider: ProviderView
   const problemText = useProblemText();
   const { pending, submit } = useSubmit();
   const [status, setStatus] = useState<Status | null>(null);
+  const [dirty, setDirty] = useState(false);
+  useUnsavedGuard(dirty);
   const texts = providerTexts(t)[provider.id] ?? { name: provider.id, description: "" };
   const settingLabels: Record<string, string> = { apiKey: t("settingLabels.apiKey"), webhookSecret: t("settingLabels.webhookSecret") };
   const problem = provider.problem;
@@ -145,12 +148,13 @@ function ProviderCard({ provider, active, production }: { provider: ProviderView
         return;
       }
       setStatus({ ok: true, text: t("saved") });
+      setDirty(false);
       router.refresh();
     });
   }
 
   return (
-    <form onSubmit={submitHandler(onSubmit)} className="space-y-4 rounded-xl border bg-card p-4 shadow-xs">
+    <form onSubmit={submitHandler(onSubmit)} onChange={() => setDirty(true)} className="space-y-4 rounded-xl border bg-card p-4 shadow-xs">
       <div className="flex items-start gap-3">
         <ProviderIcon providerId={provider.id} />
         <div className="space-y-1">

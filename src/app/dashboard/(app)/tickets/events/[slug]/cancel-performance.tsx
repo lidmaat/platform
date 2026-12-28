@@ -105,9 +105,11 @@ function CancelBody({
                 : t("doneBody", { count: result.orders })
               : !impact && !loadFailed
                 ? t("loading")
-                : !touches
-                  ? t("noOrders")
-                  : t("body", { orders: impact!.orders, tickets: impact!.tickets })}
+                : loadFailed
+                  ? t("loadFailed")
+                  : !touches
+                    ? t("noOrders")
+                    : t("body", { orders: impact!.orders, tickets: impact!.tickets })}
           </AlertDialogDescription>
         </AlertDialogHeader>
 
@@ -148,11 +150,6 @@ function CancelBody({
           </div>
         )}
 
-        {loadFailed && (
-          <Alert variant="destructive">
-            <AlertDescription>{t("loadFailed")}</AlertDescription>
-          </Alert>
-        )}
         {error && (
           <Alert variant="destructive" role="alert">
             <AlertDescription>{error}</AlertDescription>

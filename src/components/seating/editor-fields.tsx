@@ -115,11 +115,13 @@ type NumberFieldProps = { id: string; label: string; min: number; max: number; s
  *   Enter or on leaving the field. So typing "20" over "14" never first makes a row of 2 (which
  *   would drop seats 3–14 and their zones). Empty or out of range: nothing changes, and
  *   leaving the field shows the current value again.
- * - `clamp`: every keystroke applies, kept between `min` and `max`.
+ * - `clamp`: every keystroke applies, kept between `min` and `max`; an empty field applies nothing.
  * - `text`: the parent keeps the typed text and reads it when its form is submitted.
  */
 export function NumberField(props: NumberFieldProps) {
   const { id, label, min, max, step } = props;
+  // Emptied to type another number: nothing applies until there is one.
+  const [emptied, setEmptied] = useState(false);
   return (
     <Field id={id} label={label}>
       {props.apply === "live" ? (
@@ -131,8 +133,13 @@ export function NumberField(props: NumberFieldProps) {
           min={min}
           max={max}
           step={step}
-          value={props.value}
-          onChange={(e) => (props.apply === "text" ? props.onChange(e.target.value) : props.onApply(clampInt(e.target.value, min, max)))}
+          value={props.apply === "clamp" && emptied ? "" : props.value}
+          onBlur={() => setEmptied(false)}
+          onChange={(e) => {
+            if (props.apply === "text") return props.onChange(e.target.value);
+            setEmptied(e.target.value === "");
+            if (e.target.value !== "") props.onApply(clampInt(e.target.value, min, max));
+          }}
         />
       )}
     </Field>

@@ -13,6 +13,7 @@ import {
   TriangleAlertIcon,
   Undo2Icon,
 } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { type ReactNode, useDeferredValue, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -72,6 +73,7 @@ export function SeatingEditor({
   fallback: Locale;
 }) {
   const metres = useMetres();
+  const router = useRouter();
   const t = useTranslations("seatingEditor");
   const toolText = useTranslations("seatingEditor.tools");
   const helpId = useId();
@@ -201,11 +203,13 @@ export function SeatingEditor({
     unsaved.current = { dirty, saveState, layout };
   });
 
-  // Back/forward within the app unmounts the editor without asking: send what is left.
+  // Back/forward within the app unmounts the editor without asking: send what is left. Then the pages the browser kept
+  // are read again, or coming back would open the plan as it was before the saves.
   useEffect(
     () => () => {
       const { dirty, saveState, layout } = unsaved.current;
-      if (dirty && saveState !== "conflict") void store(layout);
+      const last = dirty && saveState !== "conflict" ? store(layout) : inFlight.current;
+      void Promise.resolve(last).then(() => revision.current !== initialRevision && router.refresh());
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only on unmount, with the latest values.
     [],
