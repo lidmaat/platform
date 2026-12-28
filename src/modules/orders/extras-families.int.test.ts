@@ -1,10 +1,12 @@
 import { createApi } from "@/api/app";
 import { asc, eq } from "drizzle-orm";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { orderRoom } from "@/core/security/realtime-rooms";
 import { db, one } from "@/db";
 import { extraItem, order, orderLine, ticket, user } from "@/db/schema";
 import { SYSTEM_ACTOR } from "@/modules/audit";
 import { findCheckoutPage, findPublicPerformance, listTicketLimits } from "@/modules/events";
+import { stopRealtime, subscribe } from "@/modules/realtime/hub";
 import { apiCall, failure, json, resetDatabase, seedOrg, signInAs } from "@test/helpers";
 import { publishedRowEvent, seatKeysOf } from "@test/shop";
 import {
@@ -36,6 +38,8 @@ const later = (minutes: number) => new Date(Date.now() + minutes * 60_000);
 let admin: string;
 let userId: string;
 const call = (method: string, path: string, body?: object) => apiCall(api, method, path, { cookie: admin, body });
+
+afterAll(stopRealtime);
 
 beforeEach(async () => {
   await resetDatabase();
@@ -353,6 +357,23 @@ describe("extras", () => {
       { isExtra: true, code, ticketTypeName: { nl: "Parkeren" }, checkedInAt: expect.any(Date) },
     ]);
     expect(await extrasIn(ev.id)).toMatchObject([{ handedOut: 1 }]);
+  });
+
+  it("tell the buyer's open order page when they are handed out, once", async () => {
+    const { ev, day, ids } = await festival({ day: {} });
+    const { id } = await extraOf(ev.id);
+    const sold = await sell(day, { places: [{ ticketTypeId: ids.day, quantity: 1 }], extras: [{ extraId: id, quantity: 2 }] });
+    const [first, second] = await db().select().from(extraItem);
+    const page = { message: vi.fn(), resync: vi.fn() };
+    const stop = await subscribe(orderRoom(sold.id), page);
+    try {
+      const results = [await scan(first!.code, day), await scan(first!.code, day), await scan(second!.code, day)];
+      expect(results.map((r) => r.result)).toEqual(["extra_ok", "extra_duplicate", "extra_ok"]);
+      await vi.waitFor(() => expect(page.message.mock.calls.length).toBeGreaterThanOrEqual(2));
+      expect(page.message.mock.calls).toEqual([['{"status":"confirmed"}'], ['{"status":"confirmed"}']]);
+    } finally {
+      stop();
+    }
   });
 
   it("can be paid back one by one, and give the stock back", async () => {

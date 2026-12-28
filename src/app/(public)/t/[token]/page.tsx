@@ -19,7 +19,7 @@ import { getLocaleSettings } from "@/modules/organization/request";
 
 // The buyer's order (design doc 05 §3, step 7), by its secret. Whoever has the link sees it, so it is
 // kept out of search engines and sends no referrer to the sites it links to. While the order waits
-// for payment, or has tickets still to scan, the page follows it live.
+// for payment, or has tickets or extras still to scan, the page follows it live.
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("public.order");
   return { title: t("metaTitle"), robots: { index: false, follow: false }, referrer: "no-referrer" };
@@ -83,9 +83,9 @@ export default async function OrderPage({ params }: PageProps<"/t/[token]">) {
 
   return (
     <>
-      {(order.status === "pending_payment" || order.tickets.some((ticket) => ticket.valid && !ticket.usedUp)) && (
-        <OrderLive token={token} />
-      )}
+      {(order.status === "pending_payment" ||
+        order.tickets.some((ticket) => ticket.valid && !ticket.usedUp) ||
+        extraItems.some((e) => e.valid && !e.handedOutAt)) && <OrderLive token={token} />}
       <div className="max-w-2xl space-y-6">
         <header className="space-y-1">
           <h1 className="text-3xl font-bold text-brand-dark">{t("title", { number: order.number })}</h1>
@@ -179,7 +179,12 @@ export default async function OrderPage({ params }: PageProps<"/t/[token]">) {
                 >
                   <h3 className="font-semibold">{t("ticketOf", { number: i + 1, count: order.tickets.length })}</h3>
                   {ticket.valid ? (
-                    <TicketQr src={qrImage(ticket.qr)} scanned={ticket.usedUp} number={i + 1} count={order.tickets.length} />
+                    <TicketQr
+                      src={qrImage(ticket.qr)}
+                      name={t("ticketOf", { number: i + 1, count: order.tickets.length })}
+                      alt={t("ticketQr", { number: i + 1, count: order.tickets.length })}
+                      used={ticket.usedUp ? t("scanned") : null}
+                    />
                   ) : (
                     <p className="font-semibold text-destructive">{t("ticketCancelled")}</p>
                   )}
@@ -213,18 +218,17 @@ export default async function OrderPage({ params }: PageProps<"/t/[token]">) {
             <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               {extraItems.map((e) => (
                 <li key={e.code} className={cn("space-y-1 rounded-xl border bg-card p-4 text-sm", !e.valid && "text-muted-foreground")}>
-                  {e.valid && !e.handedOutAt && (
-                    // eslint-disable-next-line @next/next/no-img-element -- a data: URL, nothing to optimize
-                    <img
+                  {e.valid && (
+                    <TicketQr
+                      small
                       src={qrImage(e.qr)}
+                      name={name(e.name)}
                       alt={t("extraQr", { name: name(e.name) })}
-                      width={112}
-                      height={112}
-                      className="mx-auto mb-2 size-28 rounded bg-white"
+                      used={e.handedOutAt ? t("extraHandedOut") : null}
                     />
                   )}
-                  <p className="font-semibold">{name(e.name)}</p>
-                  {!e.valid ? <p className="text-destructive">{t("extraCancelled")}</p> : e.handedOutAt && <p>{t("extraHandedOut")}</p>}
+                  <p className="font-semibold hyphens-auto wrap-break-word">{name(e.name)}</p>
+                  {!e.valid && <p className="text-destructive">{t("extraCancelled")}</p>}
                   <p className="font-mono text-xs text-muted-foreground">{t("code", { code: e.code })}</p>
                 </li>
               ))}

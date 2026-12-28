@@ -206,8 +206,8 @@
       "ticketOf": "Ticket {number} of {count}",
       "toTickets": "Go to your tickets",
       "scanned": "Scanned",
-      "showQr": "Show the QR code of ticket {number} of {count}",
-      "hideQr": "Hide the QR code of ticket {number} of {count}"
+      "showQr": "Show the QR code: {name}",
+      "hideQr": "Hide the QR code: {name}"
     },
     "passes": {
       "title": "Passes",

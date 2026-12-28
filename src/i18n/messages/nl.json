@@ -206,8 +206,8 @@
       "ticketOf": "Ticket {number} van {count}",
       "toTickets": "Naar je tickets",
       "scanned": "Gescand",
-      "showQr": "Toon de QR-code van ticket {number} van {count}",
-      "hideQr": "Verberg de QR-code van ticket {number} van {count}"
+      "showQr": "Toon de QR-code: {name}",
+      "hideQr": "Verberg de QR-code: {name}"
     },
     "passes": {
       "title": "Passen",

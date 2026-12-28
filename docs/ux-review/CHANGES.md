@@ -81,7 +81,7 @@ No longer shows free places, ticket counters or prices, only that nothing can be
 
 ### Scanned tickets (added 2026-12-28, no images)
 
-On the order page the QR code of a ticket is blurred as soon as it is scanned at the door, live, with "Gescand" below it. An eye button shows it again and hides it; screen readers hear the change. A pass or a card for visits is blurred only when all its entries are used.
+On the order page the QR code of a ticket is blurred as soon as it is scanned at the door, live, with "Gescand" below it. An eye button shows it again and hides it; screen readers hear the change. An extra that was handed out does the same, with "Al opgehaald"; its code used to disappear. A pass or a card for visits is blurred only when all its entries are used.
 
 ### Waiting list
 
