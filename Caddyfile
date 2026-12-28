@@ -18,7 +18,7 @@
 		output stdout
 		format filter {
 			wrap json
-			request>uri regexp `(/(?:t|dashboard/auth/invite|dashboard/auth/reset-password|api/auth/reset-password|api/v1/invites|api/v1/orders)/)[^/?]+|([?]).+` "$1$2…"
+			request>uri regexp `(/(?:t|w|s/[^/]+/renew|dashboard/auth/invite|dashboard/auth/reset-password|api/auth/reset-password|api/v1/invites|api/v1/orders)/)[^/?]+|([?]).+` "$1$2…"
 			request>headers>Referer delete
 			resp_headers>Location delete
 		}
