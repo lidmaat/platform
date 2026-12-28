@@ -229,7 +229,7 @@ export async function getPerformanceSeats(id: string): Promise<PerformanceSeats 
     planName: found.plan.name,
     layout,
     frozen: !!version,
-    outdated: !!version && version.revision !== found.plan.revision,
+    outdated: !!version && version.revision !== found.plan.revision && found.performance.status === "scheduled",
     seats,
   };
 }
@@ -418,7 +418,8 @@ export async function renewSeating(id: string, actor: Actor): Promise<{ droppedB
       performance: row,
       event: { slug },
     } = await lockPerformance(tx, id);
-    if (!row.seatingPlanVersionId) throw new DomainError("seating_not_frozen");
+    // A cancelled date gets no new copy: its blocks would be lost.
+    if (!row.seatingPlanVersionId || row.status !== "scheduled") throw new DomainError("seating_not_frozen");
     const blocked = await unfreezePerformance(tx, row);
     if (blocked === false) throw new DomainError("seats_taken");
     const notReady = await freezePerformances(tx, [{ ...row, seatingPlanVersionId: null }], actor);
