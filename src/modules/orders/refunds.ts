@@ -4,7 +4,7 @@ import type { Actor } from "@/core/audit";
 import { DomainError } from "@/core/errors";
 import { keptCents, refundableCents, refundableTotal, type RefundMode, refundNeedsAttention, type RefundStatus } from "@/core/payments";
 import { db, lockRow, type Reader, type Tx } from "@/db";
-import { order, orderLine, payment, refund, user } from "@/db/schema";
+import { order, orderLine, payment, refund, ticketType, user } from "@/db/schema";
 import { recordChange } from "@/modules/audit";
 import { configuredProvider } from "@/modules/payments/registry";
 import { type ProviderRefund, ProviderRefusedError } from "@/modules/payments/types";
@@ -46,15 +46,21 @@ export async function refundState(q: Reader, orderId: string): Promise<{ payment
     .innerJoin(payment, eq(payment.id, refund.paymentId))
     .where(and(eq(payment.orderId, orderId), ne(refund.status, "failed")))
     .groupBy(refund.paymentId);
-  // Written out: in a query on one table drizzle leaves the table name off, which makes "id" ambiguous in the subquery.
+  // The place of a ticket in its line is its place on the order page (getOrderDetail in admin.ts), which decides its price to the cent.
   const lines = await q
     .select({
       quantity: orderLine.quantity,
       totalCents: orderLine.totalCents,
-      cancelled: sql<number>`(select count(*)::int from ticket t where t.order_line_id = "order_line"."id" and t.status = 'cancelled')
-        + (select count(*)::int from extra_item i where i.order_line_id = "order_line"."id" and i.status = 'cancelled')`,
+      persons: sql<number>`case when ${orderLine.seatId} is null then coalesce(${ticketType.persons}, 1) else 1 end`,
+      cancelled: sql<number[]>`array(
+        select x.place from (
+          select (row_number() over (order by t.created_at, t.id) - 1)::int as place, t.status from ticket t where t.order_line_id = ${orderLine.id}
+          union all
+          select (row_number() over (order by i.id) - 1)::int, i.status from extra_item i where i.order_line_id = ${orderLine.id}
+        ) x where x.status = 'cancelled')`,
     })
     .from(orderLine)
+    .leftJoin(ticketType, eq(ticketType.id, orderLine.ticketTypeId))
     .where(eq(orderLine.orderId, orderId));
   const refundedOf = new Map(refunded.map((r) => [r.paymentId, r.cents]));
   const orderMoney = {

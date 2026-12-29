@@ -6,7 +6,7 @@ import { DomainError } from "@/core/errors";
 import { type PassDate } from "@/core/events";
 import { type Locale } from "@/core/locale";
 import { type OrderChannel, type OrderStatus, type TicketStatus } from "@/core/orders";
-import { type PaymentProvider, type PaymentStatus, REFUND_ATTENTION_AFTER_MS } from "@/core/payments";
+import { type PaymentProvider, type PaymentStatus, REFUND_ATTENTION_AFTER_MS, ticketShares } from "@/core/payments";
 import { db, lockRow, type Tx } from "@/db";
 import { event, extraItem, order, orderLine, payment, performance, performanceSeat, seat, ticket, ticketType } from "@/db/schema";
 import { announcePlaces, announceSeats, freeSeats } from "@/modules/events/live-seats";
@@ -15,7 +15,6 @@ import { providerById } from "@/modules/payments/registry";
 import { recordChange } from "@/modules/audit";
 import { listOrderMails, type MailRow, originalOrderMail } from "@/modules/mail/log";
 import { queueEmail } from "@/modules/mail/send";
-import { splitCents } from "@/core/money";
 import { mailConfirmation } from "./confirm";
 import { discountsOfOrder } from "./discounts";
 import { extrasOfOrder } from "./extras";
@@ -306,14 +305,11 @@ export async function getOrderDetail(id: string, options: { withBuyerPage: boole
     buyerPage: token ? ROUTES.order(token) : null,
     lines: lines.map(({ ticketTypeId, ...l }) => ({ ...l, seat: seatOf(l), passDates: shownPassDates(passes.get(ticketTypeId)) })),
     tickets: tickets.map(({ lineId, lineTotalCents, lineQuantity, persons, visits, visited, ...t }) => {
-      // To the cent: the line over its (family) tickets, and a family ticket over its people.
-      const size = t.familyId && !t.label ? persons : 1;
       const index = tickets.filter((x) => x.lineId === lineId).findIndex((x) => x.id === t.id);
-      const own = splitCents(lineTotalCents, lineQuantity / size)[Math.floor(index / size)]!;
       return {
         ...t,
         seat: seatOf(t),
-        priceCents: splitCents(own, size)[index % size]!,
+        priceCents: ticketShares(lineTotalCents, lineQuantity, t.familyId && !t.label ? persons : 1)[index]!,
         visits: visits === null ? null : { total: visits, used: visited },
       };
     }),

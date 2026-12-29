@@ -178,6 +178,21 @@ describe("a family ticket", () => {
     expect((await call("PATCH", `/ticket-types/${ids.family}`, { persons: 3 })).status).toBe(409);
   });
 
+  it("gives back what each ticket of a line cost, when the line does not divide by its tickets", async () => {
+    const { day, ids } = await festival(FAMILY);
+    const discount = { name: { nl: "Eerste" }, kind: "amount", value: 500, maxTicketsPerOrder: 1 };
+    expect((await call("POST", "/discounts", discount)).status).toBe(201);
+    const { id } = await sell(day, { places: [{ ticketTypeId: ids.adult, quantity: 3 }] });
+    const prices = (await getOrderDetail(id))!.tickets.map((t) => t.priceCents);
+    expect(new Set(prices).size).toBe(2);
+    for (const i of [2, 0, 1]) {
+      const { tickets } = (await getOrderDetail(id))!;
+      expect(tickets.map((t) => t.priceCents)).toEqual(prices);
+      await cancelOrder(id, { ticketIds: [tickets[i]!.id], refund: { amountCents: prices[i]! } }, SYSTEM_ACTOR);
+      expect((await getOrderDetail(id))!.refundableCents).toBe(0);
+    }
+  });
+
   it("shares its price over numbered seats that make whole families", async () => {
     const { performanceId, typeIds } = await publishedRowEvent(admin, [
       { name: { nl: "Volwassene" }, pricing: "fixed", priceCents: 1250 },
