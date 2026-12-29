@@ -1,7 +1,7 @@
 "use client";
 
 import { NativeSelect } from "@/components/ui/native-select";
-import { errorId, invalidProps, localizedFields, submitHandler } from "@/lib/forms";
+import { errorId, invalidProps, localizedFields, submitHandler, useProblemText } from "@/lib/forms";
 import { useUnsavedGuard } from "@/lib/use-unsaved-guard";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
@@ -284,7 +284,7 @@ export function LocaleForm({ settings, zones }: { settings: OrganizationSettings
 /** Sends a test mail to yourself, to check the SMTP settings of this instance. */
 export function TestMail({ email }: { email: string }) {
   const t = useTranslations("settings.mail");
-  const common = useTranslations("common");
+  const problemText = useProblemText();
   const [pending, setPending] = useState(false);
   const [status, setStatus] = useState<Status | null>(null);
 
@@ -293,7 +293,7 @@ export function TestMail({ email }: { email: string }) {
     setStatus(null);
     const result = await apiRequest("POST", "/mail/test");
     setPending(false);
-    setStatus(result.ok ? { ok: true, text: t("sent", { email }) } : { ok: false, text: common("unexpectedError") });
+    setStatus(result.ok ? { ok: true, text: t("sent", { email }) } : { ok: false, text: problemText(result.problem) });
   }
 
   return (

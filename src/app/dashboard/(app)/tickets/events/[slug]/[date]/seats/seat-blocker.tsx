@@ -207,7 +207,7 @@ export function SeatBlocker({ seats, locale, fallback }: { seats: PerformanceSea
           )}
         </aside>
       </div>
-      <AlertDialog open={renewing} onOpenChange={setRenewing}>
+      <AlertDialog open={renewing} onOpenChange={(open) => !pending && setRenewing(open)}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{t("renewTitle")}</AlertDialogTitle>
@@ -219,7 +219,7 @@ export function SeatBlocker({ seats, locale, fallback }: { seats: PerformanceSea
             </Alert>
           )}
           <AlertDialogFooter>
-            <AlertDialogCancel>{t("cancel")}</AlertDialogCancel>
+            <AlertDialogCancel disabled={pending}>{t("cancel")}</AlertDialogCancel>
             <AlertDialogAction disabled={pending} onClick={renew}>
               {t("renew")}
             </AlertDialogAction>

@@ -106,7 +106,7 @@ export function EventActions({ eventId, canDelete, title }: { eventId: string; c
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       )}
-      <AlertDialog open={confirming} onOpenChange={setConfirming}>
+      <AlertDialog open={confirming} onOpenChange={(open) => !pending && setConfirming(open)}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{t("deleteTitle", { title })}</AlertDialogTitle>
@@ -118,7 +118,7 @@ export function EventActions({ eventId, canDelete, title }: { eventId: string; c
             </Alert>
           )}
           <AlertDialogFooter>
-            <AlertDialogCancel>{t("cancel")}</AlertDialogCancel>
+            <AlertDialogCancel disabled={pending}>{t("cancel")}</AlertDialogCancel>
             <AlertDialogAction variant="destructive" disabled={pending} onClick={remove}>
               {t("delete")}
             </AlertDialogAction>
@@ -236,7 +236,7 @@ export function StatusActions({
         </Alert>
       )}
 
-      <AlertDialog open={!!confirming} onOpenChange={(open) => !open && setConfirming(null)}>
+      <AlertDialog open={!!confirming} onOpenChange={(open) => !open && !pending && setConfirming(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{confirming === "archived" ? t("archiveTitle") : t("toDraftTitle")}</AlertDialogTitle>
@@ -248,7 +248,7 @@ export function StatusActions({
             </Alert>
           )}
           <AlertDialogFooter>
-            <AlertDialogCancel>{t("cancel")}</AlertDialogCancel>
+            <AlertDialogCancel disabled={pending}>{t("cancel")}</AlertDialogCancel>
             <AlertDialogAction disabled={pending} onClick={confirm}>
               {confirming === "archived" ? t("archive") : t("toDraft")}
             </AlertDialogAction>
@@ -256,7 +256,7 @@ export function StatusActions({
         </AlertDialogContent>
       </AlertDialog>
 
-      <Dialog open={!!check} onOpenChange={(open) => !open && setCheck(null)}>
+      <Dialog open={!!check} onOpenChange={(open) => !open && !pending && setCheck(null)}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{t("checkTitle")}</DialogTitle>

@@ -250,9 +250,10 @@ export function SubscriptionForm({
       return result;
     });
     if (!ok) return setDirty(true);
+    const savedKeys = rows.map((row) => row.key);
     if (!subscription) return router.push(ROUTES.subscription(answer.slug!));
     // New rates have an id now: saving again changes them instead of adding them once more.
-    setRows((now) => now.map((row, i) => ({ key: row.key, rate: answer.rates?.[i] ?? row.rate })));
+    setRows((now) => now.map((row) => ({ key: row.key, rate: answer.rates?.[savedKeys.indexOf(row.key)] ?? row.rate })));
     setSaved(true);
     router.refresh();
   }
@@ -361,6 +362,8 @@ export function SubscriptionForm({
             type="button"
             variant="outline"
             onClick={() => {
+              setDirty(true);
+              setSaved(false);
               setRows((now) => [...now, { key: nextKey }]);
               setNextKey((n) => n + 1);
             }}

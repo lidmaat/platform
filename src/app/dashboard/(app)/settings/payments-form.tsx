@@ -45,7 +45,12 @@ export function PaymentsForm({
           />
         ))}
       </div>
-      {selected && <ProviderCard key={selected.id} provider={selected} active={selected.id === activeId} production={production} />}
+      {/* All of them: a key typed for one provider is still there after a look at another. */}
+      {providers.map((p) => (
+        <div key={p.id} hidden={p.id !== selected?.id}>
+          <ProviderCard provider={p} active={p.id === activeId} production={production} />
+        </div>
+      ))}
     </Section>
   );
 }
@@ -135,6 +140,8 @@ function ProviderCard({ provider, active, production }: { provider: ProviderView
 
   function onSubmit(form: FormData) {
     setStatus(null);
+    // Before saving: what is typed meanwhile is unsaved again.
+    setDirty(false);
     return submit(async () => {
       const settings: Record<string, string> = {};
       for (const s of provider.settings) settings[s.key] = String(form.get(s.key) ?? "");
@@ -144,11 +151,11 @@ function ProviderCard({ provider, active, production }: { provider: ProviderView
         body: { mode: (production ? "live" : String(form.get("mode"))) as PaymentMode, enabled: form.get("enabled") === "on", settings },
       });
       if (!result.ok) {
+        setDirty(true);
         setStatus({ ok: false, text: problemText(result.problem) });
         return;
       }
       setStatus({ ok: true, text: t("saved") });
-      setDirty(false);
       router.refresh();
     });
   }

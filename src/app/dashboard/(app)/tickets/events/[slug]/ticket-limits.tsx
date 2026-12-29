@@ -47,9 +47,11 @@ export function TicketLimits({
       ticketTypeIds: r.types.filter((id) => types.some((type) => type.id === id)),
     }));
     if (limits.some((l) => !(l.maxPerPerformance >= 1) || l.ticketTypeIds.length < 2)) return fail(t("incomplete"));
-    if (!(await run(() => apiRequest("PUT", "/events/{id}/ticket-limits", { params: { id: eventId }, body: { limits } })))) return;
-    setSaved(true);
+    // Before saving: what changes meanwhile is unsaved again.
     setDirty(false);
+    if (!(await run(() => apiRequest("PUT", "/events/{id}/ticket-limits", { params: { id: eventId }, body: { limits } }))))
+      return setDirty(true);
+    setSaved(true);
   }
 
   return (

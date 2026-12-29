@@ -139,7 +139,7 @@ export function EventImage({ eventId, image, title }: { eventId: string; image: 
         )}
       </div>
 
-      <Dialog open={!!chosen} onOpenChange={(open) => !open && close()}>
+      <Dialog open={!!chosen} onOpenChange={(open) => !open && !uploading && !pending && close()}>
         <DialogContent className="sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>{t("cropTitle")}</DialogTitle>
@@ -180,7 +180,7 @@ export function EventImage({ eventId, image, title }: { eventId: string; image: 
             </Alert>
           )}
           <DialogFooter>
-            <Button type="button" variant="ghost" onClick={close}>
+            <Button type="button" variant="ghost" disabled={uploading || pending} onClick={close}>
               {t("cancel")}
             </Button>
             <Button type="button" disabled={!area || uploading || pending} onClick={save}>

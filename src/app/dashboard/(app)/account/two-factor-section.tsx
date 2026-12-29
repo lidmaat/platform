@@ -180,6 +180,7 @@ function ScanStep({ totpURI, onVerified }: { totpURI: string; onVerified: () => 
     return submit(async () => {
       const { error } = await authClient.twoFactor.verifyTotp({ code });
       if (!error) return void onVerified();
+      if (error.status === 429) return t("tooManyAttempts");
       return error.code === "INVALID_CODE" ? t("invalidCode") : common("unexpectedError");
     });
   }
