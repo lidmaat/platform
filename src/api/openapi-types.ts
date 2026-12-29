@@ -10446,6 +10446,11 @@ export interface components {
             /** @example https://www.deplanken.be */
             websiteUrl: string | null;
             /**
+             * @description Where replies to the mails go.
+             * @example info@deplanken.be
+             */
+            contactEmail: string | null;
+            /**
              * @description Terms of sale; the checkout links to them.
              * @example https://www.deplanken.be/voorwaarden
              */
@@ -10538,6 +10543,7 @@ export interface components {
             iconDarkFileId?: string | null;
             /** Format: uri */
             websiteUrl?: string;
+            contactEmail?: string | null;
             /** Format: uri */
             termsUrl?: string;
             /** Format: uri */

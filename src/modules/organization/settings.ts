@@ -34,6 +34,8 @@ export type OrganizationSettingsView = {
   icon: FileView | null;
   iconDark: FileView | null;
   websiteUrl: string | null;
+  /** Where replies to the mails go. */
+  contactEmail: string | null;
   /** Terms of sale and privacy statement: the checkout links to them. */
   termsUrl: string | null;
   privacyUrl: string | null;
@@ -62,6 +64,7 @@ const COLUMNS = [
   "timezone",
   "brandColor",
   "websiteUrl",
+  "contactEmail",
   "termsUrl",
   "privacyUrl",
   ...(Object.keys(FILE_FIELDS) as FileField[]),
@@ -97,6 +100,7 @@ export async function getOrganizationSettings(): Promise<OrganizationSettingsVie
     icon: view(row.iconFileId),
     iconDark: view(row.iconDarkFileId),
     websiteUrl: row.websiteUrl,
+    contactEmail: row.contactEmail,
     termsUrl: row.termsUrl,
     privacyUrl: row.privacyUrl,
   };

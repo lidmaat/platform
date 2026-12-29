@@ -6,6 +6,7 @@
     "language": "Taal",
     "unexpectedError": "Er ging iets mis. Probeer opnieuw.",
     "networkError": "Geen verbinding met de server. Probeer opnieuw.",
+    "timeout": "Dit duurde te lang. Kijk eerst na of het gelukt is voor je opnieuw probeert.",
     "noAccess": "Je hebt hier geen toegang (meer) toe. Meld je opnieuw aan of vraag een beheerder om hulp.",
     "tooManyRequests": "Te veel verzoeken. Wacht even en probeer opnieuw.",
     "cancel": "Annuleren",
@@ -439,6 +440,7 @@
     "unknown": "onbekend",
     "cancelled": "Geannuleerd",
     "relatedIn": "binnen",
+    "searching": "Zoeken…",
     "noResults": "Geen resultaten gevonden",
     "counter": "binnen: {count} / {total}",
     "doorCount": "{count} van {total} tickets binnen",
@@ -700,6 +702,8 @@
       "nameHint": "Zoals in de statuten, bv. Toneelschool De Planken vzw.",
       "displayName": "Naam voor bezoekers",
       "displayNameHint": "Optioneel, per taal. Leeg = de officiële naam.",
+      "contactEmail": "Contactadres",
+      "contactEmailHint": "Antwoorden op mails komen hier aan, bv. info@deplanken.be. Leeg = mails vragen niet om te antwoorden.",
       "legalForm": "Rechtsvorm",
       "legalForms": {
         "none": "Kies…",
@@ -898,7 +902,9 @@
       "subject": "Je bestelling {number} is verlopen",
       "preview": "De betaling is niet op tijd gebeurd. Je plaatsen zijn vrijgegeven.",
       "heading": "Je bestelling is verlopen",
-      "body": "We hebben de betaling voor bestelling {number} niet ontvangen binnen de tijd, dus je plaatsen zijn weer vrijgegeven. Heb je wel betaald? Antwoord dan op deze mail, dan zoeken we het uit.",
+      "body": "We hebben de betaling voor bestelling {number} niet ontvangen binnen de tijd, dus je plaatsen zijn weer vrijgegeven.",
+      "paidReply": "Heb je wel betaald? Antwoord dan op deze mail, dan zoeken we het uit.",
+      "paid": "Heb je wel betaald? Neem dan contact op met {organization}, dan zoeken we het uit.",
       "button": "Opnieuw bestellen"
     },
     "orderCancelled": {
@@ -906,21 +912,22 @@
       "preview": "De bestelling is geannuleerd en je tickets zijn niet meer geldig.",
       "heading": "Je bestelling is geannuleerd",
       "body": "Bestelling {number} is geannuleerd. De tickets zijn niet meer geldig en de plaatsen zijn vrijgegeven.",
-      "refund": "Heb je al betaald, dan krijg je je geld terug. We nemen contact met je op over hoe en wanneer. Heb je vragen? Antwoord gewoon op deze mail."
+      "refund": "Heb je al betaald, dan krijg je je geld terug. We nemen contact met je op over hoe en wanneer."
     },
     "ticketsCancelled": {
       "subject": "Tickets van je bestelling {number} geannuleerd",
       "preview": "We hebben {count, plural, one {# ticket} other {# tickets}} geannuleerd; je andere tickets blijven geldig.",
       "heading": "Tickets geannuleerd",
       "body": "Bij bestelling {number} hebben we {count, plural, one {# ticket} other {# tickets}} geannuleerd. Die zijn niet meer geldig; je andere tickets blijven geldig en je kan ze gewoon gebruiken.",
-      "refund": "Heb je al betaald, dan krijg je je geld terug. We nemen contact met je op over hoe en wanneer. Heb je vragen? Antwoord gewoon op deze mail.",
+      "refund": "Heb je al betaald, dan krijg je je geld terug. We nemen contact met je op over hoe en wanneer.",
       "button": "Bekijk je tickets",
       "extrasSubject": "Extra's van je bestelling {number} geannuleerd",
       "extrasHeading": "Extra's geannuleerd",
       "extras": "Bij bestelling {number} hebben we {count, plural, one {# extra} other {# extra's}} geannuleerd."
     },
-    "refunded": "We hebben {amount} teruggestort. Het kan enkele dagen duren voor je het op je rekening ziet. Heb je vragen? Antwoord gewoon op deze mail.",
-    "refundSoon": "We betalen {amount} aan je terug, op de manier waarop je betaald hebt. Het kan enkele dagen duren voor je het op je rekening ziet. Heb je vragen? Antwoord gewoon op deze mail.",
+    "questions": "Heb je vragen? Antwoord gewoon op deze mail.",
+    "refunded": "We hebben {amount} teruggestort. Het kan enkele dagen duren voor je het op je rekening ziet.",
+    "refundSoon": "We betalen {amount} aan je terug, op de manier waarop je betaald hebt. Het kan enkele dagen duren voor je het op je rekening ziet.",
     "performanceCancelled": {
       "subject": "De voorstelling van je bestelling {number} gaat niet door",
       "preview": "De voorstelling is geannuleerd en je tickets zijn niet meer geldig.",

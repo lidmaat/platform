@@ -1007,6 +1007,14 @@
             ],
             "example": "https://www.deplanken.be"
           },
+          "contactEmail": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where replies to the mails go.",
+            "example": "info@deplanken.be"
+          },
           "termsUrl": {
             "type": [
               "string",
@@ -1041,6 +1049,7 @@
           "icon",
           "iconDark",
           "websiteUrl",
+          "contactEmail",
           "termsUrl",
           "privacyUrl"
         ]
@@ -1278,6 +1287,16 @@
             "type": "string",
             "format": "uri",
             "maxLength": 500
+          },
+          "contactEmail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "termsUrl": {
             "type": "string",

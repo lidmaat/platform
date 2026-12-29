@@ -4,7 +4,7 @@ import { eq, TransactionRollbackError } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { apiCall, resetDatabase, seedOrg, signInAs, stopQueueWhenDone } from "@test/helpers";
 import { db } from "@/db";
-import { emailLog } from "@/db/schema";
+import { emailLog, organization } from "@/db/schema";
 import { EMAIL_QUEUE, emailQueueOptions, queue } from "@/server/queue";
 import { createTransport } from "nodemailer";
 import { type EmailJob, openEmailData, queueEmail, sealEmailData } from "./send";
@@ -52,7 +52,7 @@ describe("mail route", () => {
   const api = createApi();
   const postTestMail = (cookie?: string, body?: object) => apiCall(api, "POST", "/mail/test", { cookie, body });
 
-  type SentMail = { to: string; subject: string; html: string; text: string };
+  type SentMail = { from: unknown; replyTo?: string; to: string; subject: string; html: string; text: string };
 
   /** A nodemailer transport that keeps messages in memory, or fails like a broken SMTP server. */
   function fakeTransport(fail: boolean | string = false) {
@@ -149,6 +149,21 @@ describe("mail route", () => {
       expect(sent[0]).toMatchObject({ to: "admin@test.lidmaat", subject: "Test email from De Planken" });
       expect(sent[0]!.text).toContain("Hello Test admin,");
       expect(sent[0]!.html).toContain('<html lang="en">');
+    });
+
+    it("comes from the organization, and replies go to its contact address", async () => {
+      const { job } = await queuedTestMail();
+      await db().update(organization).set({ contactEmail: "info@deplanken.be" });
+      const { transport, sent } = fakeTransport();
+      await deliverEmail(job, { transport, lastAttempt: false });
+      expect(sent[0]).toMatchObject({ from: { name: "De Planken", address: "noreply@localhost" }, replyTo: "info@deplanken.be" });
+    });
+
+    it("has no reply address without a contact address", async () => {
+      const { job } = await queuedTestMail();
+      const { transport, sent } = fakeTransport();
+      await deliverEmail(job, { transport, lastAttempt: false });
+      expect(sent[0]!.replyTo).toBeUndefined();
     });
 
     it("does not send twice when a job is delivered again", async () => {

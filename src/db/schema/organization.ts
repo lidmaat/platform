@@ -45,6 +45,8 @@ export const organization = pgTable(
     iconFileId: uuid("icon_file_id").references(() => file.id),
     iconDarkFileId: uuid("icon_dark_file_id").references(() => file.id),
     websiteUrl: text("website_url"),
+    // Replies to the mails go here (src/modules/mail/worker.ts); null = the mails do not ask for one.
+    contactEmail: text("contact_email"),
     // The organization's terms of sale and privacy statement, linked from the checkout.
     termsUrl: text("terms_url"),
     privacyUrl: text("privacy_url"),

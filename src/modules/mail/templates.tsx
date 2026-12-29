@@ -23,7 +23,15 @@ type EmailTranslator = ReturnType<typeof emailTranslator>;
 /** A role's name (the organization's own, design doc 05 §6) in the mail's language, else in any it has. */
 const roleName = (locale: Locale, role: LocalizedText) => role[locale] || Object.values(role).find(Boolean) || "";
 
-type Context<D> = { t: EmailTranslator; locale: Locale; data: D; organizationName: string; appUrl: string; brand: MailBrand };
+type Context<D> = {
+  t: EmailTranslator;
+  locale: Locale;
+  data: D;
+  organizationName: string;
+  appUrl: string;
+  brand: MailBrand;
+  canReply: boolean;
+};
 
 export type Template<D> = {
   /**
@@ -181,7 +189,7 @@ export const templates = {
     subject: ({ t, data }) =>
       t(data.performanceCancelled ? "performanceCancelled.subject" : "orderCancelled.subject", { number: data.number }),
     preview: ({ t, data }) => t(data.performanceCancelled ? "performanceCancelled.preview" : "orderCancelled.preview"),
-    body: ({ t, data, locale }) => (
+    body: ({ t, data, locale, canReply }) => (
       <>
         <Heading>{t("orderCancelled.heading")}</Heading>
         <Paragraph>{t("greeting", { name: data.firstName })}</Paragraph>
@@ -191,6 +199,7 @@ export const templates = {
             ? t(data.refundSoon ? "refundSoon" : "refunded", { amount: euros(locale, data.refundCents) })
             : t("orderCancelled.refund")}
         </Paragraph>
+        {canReply && <Paragraph>{t("questions")}</Paragraph>}
       </>
     ),
   }),
@@ -223,7 +232,7 @@ export const templates = {
         : data.count
           ? t("ticketsCancelled.preview", { count: data.count })
           : t("ticketsCancelled.extras", { number: data.number, count: data.extras ?? 0 }),
-    body: ({ brand, t, data, locale, appUrl }) => (
+    body: ({ brand, t, data, locale, appUrl, canReply }) => (
       <>
         <Heading>{t(data.count ? "ticketsCancelled.heading" : "ticketsCancelled.extrasHeading")}</Heading>
         <Paragraph>{t("greeting", { name: data.firstName })}</Paragraph>
@@ -240,6 +249,7 @@ export const templates = {
             ? t(data.refundSoon ? "refundSoon" : "refunded", { amount: euros(locale, data.refundCents) })
             : t("ticketsCancelled.refund")}
         </Paragraph>
+        {canReply && <Paragraph>{t("questions")}</Paragraph>}
         {data.token && (
           <Button brand={brand} href={`${appUrl}${ROUTES.order(data.token)}`}>
             {t("ticketsCancelled.button")}
@@ -259,11 +269,12 @@ export const templates = {
     }),
     subject: ({ t, data }) => t("orderExpired.subject", { number: data.number }),
     preview: ({ t }) => t("orderExpired.preview"),
-    body: ({ brand, t, data, appUrl }) => (
+    body: ({ brand, t, data, organizationName, appUrl, canReply }) => (
       <>
         <Heading>{t("orderExpired.heading")}</Heading>
         <Paragraph>{t("greeting", { name: data.firstName })}</Paragraph>
         <Paragraph>{t("orderExpired.body", { number: data.number })}</Paragraph>
+        <Paragraph>{canReply ? t("orderExpired.paidReply") : t("orderExpired.paid", { organization: organizationName })}</Paragraph>
         <Button
           brand={brand}
           href={`${appUrl}${data.subscriptionSlug ? ROUTES.publicSubscription(data.subscriptionSlug) : ROUTES.publicEvent(data.eventSlug)}`}
