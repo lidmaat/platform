@@ -14,6 +14,7 @@ import { centsToInput, CURRENCY, parseEuros } from "@/core/money";
 import { MAX_ATTENDEE_NAME_LENGTH } from "@/core/orders";
 import { apiRequest } from "@/lib/api-client";
 import { useApiAction } from "@/lib/forms";
+import { BusyButton } from "@/components/common/busy-button";
 
 // What staff can do with an order. The server decides again whether each is allowed.
 
@@ -459,9 +460,9 @@ export function OrderNote({ id, note, canEdit }: { id: string; note: string | nu
       )}
       {canEdit && (
         <div className="flex flex-wrap items-center gap-3">
-          <Button type="submit" variant="outline" disabled={pending}>
+          <BusyButton type="submit" variant="outline" pending={pending}>
             {t("noteSave")}
-          </Button>
+          </BusyButton>
           <p role="status" className="text-sm text-muted-foreground">
             {saved && t("noteSaved")}
           </p>

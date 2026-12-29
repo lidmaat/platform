@@ -26,6 +26,7 @@ import type { Locale } from "@/core/locale";
 import type { PerformanceSeats } from "@/modules/events";
 import { apiRequest } from "@/lib/api-client";
 import { listSeats } from "@/seating/layout";
+import { BusyButton } from "@/components/common/busy-button";
 
 /** Free and blocked seats can be picked; seats in a basket or sold cannot. */
 const pickable = (state: SeatStatus) => state === "available" || state === "blocked";
@@ -169,14 +170,21 @@ export function SeatBlocker({ seats, locale, fallback }: { seats: PerformanceSea
               />
             </div>
             <div className="flex flex-wrap gap-2">
-              <Button type="button" size="sm" disabled={pending || picked.size === 0} onClick={() => change("block")}>
+              <BusyButton type="button" size="sm" pending={pending} disabled={picked.size === 0} onClick={() => change("block")}>
                 <BanIcon />
                 {t("block")}
-              </Button>
-              <Button type="button" size="sm" variant="outline" disabled={pending || pickedBlocked === 0} onClick={() => change("unblock")}>
+              </BusyButton>
+              <BusyButton
+                type="button"
+                size="sm"
+                variant="outline"
+                pending={pending}
+                disabled={pickedBlocked === 0}
+                onClick={() => change("unblock")}
+              >
                 <CircleCheckIcon />
                 {t("release")}
-              </Button>
+              </BusyButton>
             </div>
             <p role="status" className="text-sm text-muted-foreground empty:hidden">
               {message}
@@ -207,7 +215,7 @@ export function SeatBlocker({ seats, locale, fallback }: { seats: PerformanceSea
           )}
         </aside>
       </div>
-      <AlertDialog open={renewing} onOpenChange={setRenewing}>
+      <AlertDialog open={renewing} onOpenChange={(open) => !pending && setRenewing(open)}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{t("renewTitle")}</AlertDialogTitle>
@@ -220,7 +228,7 @@ export function SeatBlocker({ seats, locale, fallback }: { seats: PerformanceSea
           )}
           <AlertDialogFooter>
             <AlertDialogCancel>{t("cancel")}</AlertDialogCancel>
-            <AlertDialogAction disabled={pending} onClick={renew}>
+            <AlertDialogAction pending={pending} onClick={renew}>
               {t("renew")}
             </AlertDialogAction>
           </AlertDialogFooter>

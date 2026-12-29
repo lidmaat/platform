@@ -3,13 +3,13 @@
 import { useLocale, useTranslations } from "next-intl";
 import { useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { DEFAULT_LOCALE, isLocale, type Locale } from "@/core/locale";
 import { type LocalizedText, resolveText } from "@/core/text";
 import { apiRequest } from "@/lib/api-client";
 import { submitHandler, useProblemText, useSubmit } from "@/lib/forms";
+import { BusyButton } from "@/components/common/busy-button";
 
 /** Joining the waiting list of a sold-out date: who, and how many places (without numbered seats: of which ticket types). */
 export function WaitingForm({
@@ -99,9 +99,9 @@ export function WaitingForm({
               <AlertDescription>{error}</AlertDescription>
             </Alert>
           )}
-          <Button type="submit" disabled={pending} aria-busy={pending}>
+          <BusyButton type="submit" pending={pending}>
             {t("join")}
-          </Button>
+          </BusyButton>
         </form>
       )}
     </section>

@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { onReady, pacedRefresh, REFRESH_MAX_MS, REFRESH_MIN_MS, RESYNC_SPREAD_MS } from "./live";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { followStream, onReady, pacedRefresh, REFRESH_MAX_MS, REFRESH_MIN_MS, REOPEN_MS, RESYNC_SPREAD_MS } from "./live";
 
 describe("onReady", () => {
   afterEach(() => vi.useRealTimers());
@@ -26,6 +26,61 @@ describe("onReady", () => {
     stop();
     vi.advanceTimersByTime(RESYNC_SPREAD_MS);
     expect(reload).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("followStream", () => {
+  class FakeSource extends EventTarget {
+    static all: FakeSource[] = [];
+    static readonly CLOSED = 2;
+    readyState = 1;
+    constructor(readonly url: string) {
+      super();
+      FakeSource.all.push(this);
+    }
+    close() {
+      this.readyState = FakeSource.CLOSED;
+    }
+    fail(readyState: number) {
+      this.readyState = readyState;
+      this.dispatchEvent(new Event("error"));
+    }
+  }
+
+  beforeEach(() => {
+    FakeSource.all = [];
+    vi.useFakeTimers();
+    vi.stubGlobal("EventSource", FakeSource);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("opens the stream again after the browser gave up on it, and reports that as a later connect", () => {
+    const onConnect = vi.fn();
+    const onError = vi.fn();
+    const stop = followStream("/stream", { onConnect, onError });
+    FakeSource.all[0]!.dispatchEvent(new Event("ready"));
+
+    // Still trying by itself: nothing to do.
+    FakeSource.all[0]!.fail(0);
+    vi.advanceTimersByTime(2 * REOPEN_MS);
+    expect(FakeSource.all).toHaveLength(1);
+
+    // Given up (an answer like 502 while the server restarts).
+    FakeSource.all[0]!.fail(FakeSource.CLOSED);
+    vi.advanceTimersByTime(2 * REOPEN_MS);
+    expect(FakeSource.all).toHaveLength(2);
+    FakeSource.all[1]!.dispatchEvent(new Event("ready"));
+    expect(onConnect.mock.calls).toEqual([[true], [false]]);
+    expect(onError).toHaveBeenCalledTimes(2);
+
+    // Stopped while waiting: it stays closed.
+    FakeSource.all[1]!.fail(FakeSource.CLOSED);
+    stop();
+    vi.advanceTimersByTime(2 * REOPEN_MS);
+    expect(FakeSource.all).toHaveLength(2);
   });
 });
 

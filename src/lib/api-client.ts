@@ -12,6 +12,9 @@ export type ApiResult<T> = { ok: true; data: T } | { ok: false; problem: Problem
 /** Where a visitor without a (valid) session goes. */
 const LOGIN_PATH = ROUTES.login;
 const API_BASE = "/api/v1";
+/** How long a call may take before the page gives up; an upload over a phone connection gets longer. */
+export const TIMEOUT_MS = 60_000;
+export const UPLOAD_TIMEOUT_MS = 120_000;
 
 type Routes = { [K in keyof paths as K extends `${typeof API_BASE}${infer P}` ? P : never]: paths[K] };
 type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
@@ -46,18 +49,22 @@ export async function apiRequest<M extends Method, P extends ApiPath<M>>(
   const search = query ? `?${new URLSearchParams(query)}` : "";
   const url = `${API_BASE}${path.replace(/\{(\w+)\}/g, (_, name: string) => encodeURIComponent(params?.[name] ?? ""))}${search}`;
   let res: Response;
+  const signal = AbortSignal.timeout(body instanceof FormData ? UPLOAD_TIMEOUT_MS : TIMEOUT_MS);
   const json = body !== undefined && !(body instanceof FormData);
   try {
     res = await fetch(url, {
       method,
       headers: json ? { "content-type": "application/json" } : undefined,
       body: json ? JSON.stringify(body) : body,
+      signal,
     });
   } catch {
-    return { ok: false, problem: networkProblem() };
+    return { ok: false, problem: signal.aborted ? timeoutProblem() : networkProblem() };
   }
 
   const data: unknown = res.status === 204 ? undefined : await res.json().catch(() => undefined);
+  // The answer broke off half-way: without this check a cut-off success would pass for one without data.
+  if (signal.aborted && data === undefined && res.status !== 204) return { ok: false, problem: timeoutProblem() };
   if (res.ok) return { ok: true, data: data as Answer<Operation<M, P>> };
   if (data && typeof data === "object" && "code" in data) {
     const problem = data as Problem;
@@ -72,6 +79,11 @@ export async function apiRequest<M extends Method, P extends ApiPath<M>>(
 /** What a call that threw, or got no usable answer, counts as. */
 function networkProblem(): Problem {
   return { type: "about:blank", title: "Network Error", status: 0, code: "network_error" };
+}
+
+/** The server did not answer in time. What was asked may still have happened. */
+function timeoutProblem(): Problem {
+  return { type: "about:blank", title: "Timeout", status: 0, code: "timeout" };
 }
 
 /** Runs a call that must give an ApiResult; one that throws becomes a network problem. */

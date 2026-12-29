@@ -289,7 +289,7 @@ export function InviteList({ invites }: { invites: Invite[] }) {
                 <IconButton
                   icon={<MailIcon />}
                   label={t("resendTo", { email: invite.email })}
-                  disabled={pending}
+                  pending={pending}
                   onClick={() => void resend(invite)}
                 />
                 <IconButton

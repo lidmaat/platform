@@ -5,13 +5,13 @@ import { useCallback, useEffect, useState } from "react";
 import { type Cart, CartSummary, ticketCount, useBasketText, useCountdown } from "@/components/public/cart-summary";
 import { releaseSeat, useAnnouncer } from "@/components/public/use-basket";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
 import { earlyText } from "@/core/events";
 import type { Locale } from "@/core/locale";
 import { resolveText } from "@/core/text";
 import { type ApiResult, apiRequest } from "@/lib/api-client";
 import { useApiAction } from "@/lib/forms";
 import type { PublicFlexPass } from "@/modules/events";
+import { BusyButton } from "@/components/common/busy-button";
 
 // Flex passes on the event's page: the buyer ticks as many dates as the pass is for, and it goes in the basket below. Again
 // for somebody else.
@@ -123,10 +123,11 @@ export function FlexPasses({
                 );
               })}
             </ul>
-            <Button
+            <BusyButton
               type="button"
               size="sm"
-              disabled={pending || !enough}
+              pending={pending}
+              disabled={!enough}
               onClick={() =>
                 void change(
                   () => apiRequest("POST", "/cart/flex-passes", { body: { eventSlug, ticketTypeId: pass.id, performanceSlugs: dates } }),
@@ -135,7 +136,7 @@ export function FlexPasses({
               }
             >
               {enough ? t("add") : t("chosen", { count: dates.length, total: pass.flexDates })}
-            </Button>
+            </BusyButton>
           </fieldset>
         );
       })}

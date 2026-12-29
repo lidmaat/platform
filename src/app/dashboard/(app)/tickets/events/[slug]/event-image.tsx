@@ -13,6 +13,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { EVENT_IMAGE_ASPECT, MAX_UPLOAD_BYTES, MAX_UPLOAD_MB, PHOTO_ACCEPT } from "@/core/files";
 import type { FileView } from "@/modules/files";
 import { apiRequest } from "@/lib/api-client";
+import { BusyButton } from "@/components/common/busy-button";
 
 // Only needed once someone picks an image: not in the page's first load. Cast back to the class type:
 // `dynamic` would otherwise lose the defaultProps that make most props optional.
@@ -103,20 +104,20 @@ export function EventImage({ eventId, image, title }: { eventId: string; image: 
           )}
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="outline" disabled={pending} onClick={() => input.current?.click()}>
+          <BusyButton type="button" variant="outline" pending={pending} onClick={() => input.current?.click()}>
             <ImageUpIcon />
             {image ? t("replace") : t("choose")}
-          </Button>
+          </BusyButton>
           {image && (
-            <Button
+            <BusyButton
               type="button"
               variant="ghost"
-              disabled={pending}
+              pending={pending}
               onClick={() => run(() => apiRequest("PATCH", "/events/{id}", { params: { id: eventId }, body: { imageFileId: null } }))}
             >
               <Trash2Icon />
               {t("remove")}
-            </Button>
+            </BusyButton>
           )}
         </div>
         <input
@@ -139,7 +140,7 @@ export function EventImage({ eventId, image, title }: { eventId: string; image: 
         )}
       </div>
 
-      <Dialog open={!!chosen} onOpenChange={(open) => !open && close()}>
+      <Dialog open={!!chosen} onOpenChange={(open) => !open && !uploading && !pending && close()}>
         <DialogContent className="sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>{t("cropTitle")}</DialogTitle>
@@ -183,9 +184,9 @@ export function EventImage({ eventId, image, title }: { eventId: string; image: 
             <Button type="button" variant="ghost" onClick={close}>
               {t("cancel")}
             </Button>
-            <Button type="button" disabled={!area || uploading || pending} onClick={save}>
+            <BusyButton type="button" pending={uploading || pending} disabled={!area} onClick={save}>
               {uploading ? t("uploading") : t("save")}
-            </Button>
+            </BusyButton>
           </DialogFooter>
         </DialogContent>
       </Dialog>

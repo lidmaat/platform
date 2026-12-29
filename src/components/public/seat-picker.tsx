@@ -15,7 +15,6 @@ import {
 import { SeatFinder, type FindResult } from "@/components/public/seat-finder";
 import { SeatMap } from "@/components/seating/seat-map";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
 import type { SeatStatus } from "@/core/events";
 import { applyChanges, type LiveSeatsMessage, type SeatStateSnapshot } from "@/core/live-seats";
 import type { Locale } from "@/core/locale";
@@ -25,6 +24,7 @@ import { apiRequest } from "@/lib/api-client";
 import { bestSeats } from "@/seating/best";
 import { listSeats, type Layout } from "@/seating/layout";
 import { singleSeatRule } from "@/seating/singles";
+import { BusyButton } from "@/components/common/busy-button";
 
 // The seating plan of a performance as a buyer uses it (design doc 05 §3): a click holds a seat in
 // the basket, another click gives it back. The server decides; this only shows the answer. The
@@ -309,9 +309,9 @@ export function SeatPicker({
                   left: advisedLeft.map(seatNameOf).join(", "),
                 })}
               </p>
-              <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => void toggle(advisedAgainst, true)}>
+              <BusyButton type="button" size="sm" variant="outline" pending={pending} onClick={() => void toggle(advisedAgainst, true)}>
                 {t("chooseAnyway")}
-              </Button>
+              </BusyButton>
             </AlertDescription>
           </Alert>
         )}

@@ -58,6 +58,7 @@ import { settingsTabsFor } from "./settings-tabs";
 import { apiRequest } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { LinkSpinner } from "@/components/common/link-spinner";
 import { authClient } from "@/lib/auth-client";
 
 type NavItem = {
@@ -269,7 +270,7 @@ function NavLink({ item, active }: { item: NavItem; active: boolean }) {
         render={<Link href={item.href} aria-current={active ? "page" : undefined} />}
         onClick={() => setOpenMobile(false)}
       >
-        <item.icon />
+        <LinkSpinner icon={item.icon} />
         <span>{t(item.label)}</span>
       </SidebarMenuButton>
     </SidebarMenuItem>

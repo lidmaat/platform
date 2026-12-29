@@ -1,5 +1,6 @@
 "use client";
 
+import { Loader2Icon } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { type FormEvent, type ReactNode, useEffect, useRef, useTransition } from "react";
@@ -92,6 +93,7 @@ export function FilterForm({
           {clearLabel}
         </Link>
       )}
+      {pending && <Loader2Icon className="size-4 shrink-0 animate-spin self-center text-muted-foreground" aria-hidden />}
       <button type="submit" className="sr-only">
         {submitLabel}
       </button>

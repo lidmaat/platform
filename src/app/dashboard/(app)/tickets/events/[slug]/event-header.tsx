@@ -18,7 +18,6 @@ import { useFormatter, useTranslations } from "next-intl";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { apiRequest } from "@/lib/api-client";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import Link from "next/link";
 import { ROUTES } from "@/core/constants";
@@ -36,6 +35,7 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { type EventStatus, type PublishCheck } from "@/core/events";
 import { type Performance } from "@/modules/events";
+import { BusyButton } from "@/components/common/busy-button";
 
 /** The event has no season, but its first performance falls in one: offer to link it. */
 export function SeasonHint({ eventId, seasonId, seasonName }: { eventId: string; seasonId: string; seasonName: string }) {
@@ -46,14 +46,14 @@ export function SeasonHint({ eventId, seasonId, seasonName }: { eventId: string;
       <CalendarRangeIcon />
       <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
         <span>{error ?? t("seasonHint", { season: seasonName })}</span>
-        <Button
+        <BusyButton
           size="sm"
           variant="outline"
-          disabled={pending}
+          pending={pending}
           onClick={() => run(() => apiRequest("PATCH", "/events/{id}", { params: { id: eventId }, body: { seasonId } }))}
         >
           {t("linkSeason")}
-        </Button>
+        </BusyButton>
       </AlertDescription>
     </Alert>
   );
@@ -62,8 +62,7 @@ export function SeasonHint({ eventId, seasonId, seasonName }: { eventId: string;
 /** Duplicate the event, or delete it while it is a draft. */
 export function EventActions({ eventId, canDelete, title }: { eventId: string; canDelete: boolean; title: string }) {
   const t = useTranslations("events.detail");
-  const router = useRouter();
-  const { run, pending, error, clearError } = useApiAction({ refresh: false });
+  const { run, go, pending, error, clearError } = useApiAction({ refresh: false });
   const [confirming, setConfirming] = useState(false);
 
   async function duplicate() {
@@ -73,24 +72,24 @@ export function EventActions({ eventId, canDelete, title }: { eventId: string; c
       if (result.ok) slug = result.data.slug;
       return result;
     });
-    if (ok) router.push(ROUTES.eventSettings(slug));
+    if (ok) go(ROUTES.eventSettings(slug));
   }
 
   async function remove() {
-    if (await run(() => apiRequest("DELETE", "/events/{id}", { params: { id: eventId } }))) router.push(ROUTES.events);
+    if (await run(() => apiRequest("DELETE", "/events/{id}", { params: { id: eventId } }))) go(ROUTES.events);
   }
 
   return (
     <div className="flex flex-col gap-2 sm:items-end">
       <div className="flex gap-2">
-        <Button variant="outline" disabled={pending} onClick={duplicate}>
+        <BusyButton variant="outline" pending={pending} onClick={duplicate}>
           <CopyIcon />
           {t("duplicate")}
-        </Button>
+        </BusyButton>
         {canDelete && (
-          <Button
+          <BusyButton
             variant="ghost"
-            disabled={pending}
+            pending={pending}
             onClick={() => {
               clearError();
               setConfirming(true);
@@ -98,7 +97,7 @@ export function EventActions({ eventId, canDelete, title }: { eventId: string; c
           >
             <Trash2Icon />
             {t("delete")}
-          </Button>
+          </BusyButton>
         )}
       </div>
       {error && !confirming && (
@@ -106,7 +105,7 @@ export function EventActions({ eventId, canDelete, title }: { eventId: string; c
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       )}
-      <AlertDialog open={confirming} onOpenChange={setConfirming}>
+      <AlertDialog open={confirming} onOpenChange={(open) => !pending && setConfirming(open)}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{t("deleteTitle", { title })}</AlertDialogTitle>
@@ -118,8 +117,8 @@ export function EventActions({ eventId, canDelete, title }: { eventId: string; c
             </Alert>
           )}
           <AlertDialogFooter>
-            <AlertDialogCancel>{t("cancel")}</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" disabled={pending} onClick={remove}>
+            <AlertDialogCancel disabled={pending}>{t("cancel")}</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" pending={pending} onClick={remove}>
               {t("delete")}
             </AlertDialogAction>
           </AlertDialogFooter>
@@ -195,34 +194,34 @@ export function StatusActions({
         </p>
         <Badge variant={status === "published" ? "default" : "outline"}>{statuses(status)}</Badge>
         {(status === "draft" || status === "closed") && (
-          <Button disabled={pending || loading} onClick={openChecklist}>
+          <BusyButton pending={pending || loading} onClick={openChecklist}>
             <RocketIcon />
             {status === "draft" ? t("publish") : t("reopen")}
-          </Button>
+          </BusyButton>
         )}
         {status === "published" && (
-          <Button variant="outline" disabled={pending} onClick={() => change("closed")}>
+          <BusyButton variant="outline" pending={pending} onClick={() => change("closed")}>
             <LockIcon />
             {t("close")}
-          </Button>
+          </BusyButton>
         )}
         {(status === "published" || status === "closed") && (
           <>
-            <Button variant="ghost" disabled={pending} onClick={() => ask("draft")}>
+            <BusyButton variant="ghost" pending={pending} onClick={() => ask("draft")}>
               <Undo2Icon />
               {t("toDraft")}
-            </Button>
-            <Button variant="ghost" disabled={pending} onClick={() => ask("archived")}>
+            </BusyButton>
+            <BusyButton variant="ghost" pending={pending} onClick={() => ask("archived")}>
               <ArchiveIcon />
               {t("archive")}
-            </Button>
+            </BusyButton>
           </>
         )}
         {status === "archived" && (
-          <Button variant="outline" disabled={pending} onClick={() => change("closed")}>
+          <BusyButton variant="outline" pending={pending} onClick={() => change("closed")}>
             <ArchiveRestoreIcon />
             {t("unarchive")}
-          </Button>
+          </BusyButton>
         )}
       </div>
       {error && !check && !confirming && (
@@ -236,7 +235,7 @@ export function StatusActions({
         </Alert>
       )}
 
-      <AlertDialog open={!!confirming} onOpenChange={(open) => !open && setConfirming(null)}>
+      <AlertDialog open={!!confirming} onOpenChange={(open) => !open && !pending && setConfirming(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{confirming === "archived" ? t("archiveTitle") : t("toDraftTitle")}</AlertDialogTitle>
@@ -248,15 +247,15 @@ export function StatusActions({
             </Alert>
           )}
           <AlertDialogFooter>
-            <AlertDialogCancel>{t("cancel")}</AlertDialogCancel>
-            <AlertDialogAction disabled={pending} onClick={confirm}>
+            <AlertDialogCancel disabled={pending}>{t("cancel")}</AlertDialogCancel>
+            <AlertDialogAction pending={pending} onClick={confirm}>
               {confirming === "archived" ? t("archive") : t("toDraft")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
 
-      <Dialog open={!!check} onOpenChange={(open) => !open && setCheck(null)}>
+      <Dialog open={!!check} onOpenChange={(open) => !open && !pending && setCheck(null)}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{t("checkTitle")}</DialogTitle>
@@ -304,13 +303,13 @@ export function StatusActions({
             </Alert>
           )}
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setCheck(null)}>
+            <Button variant="ghost" disabled={pending} onClick={() => setCheck(null)}>
               {t("cancel")}
             </Button>
-            <Button disabled={pending || !!check?.problems.length} onClick={publish}>
+            <BusyButton pending={pending} disabled={!!check?.problems.length} onClick={publish}>
               <RocketIcon />
               {t("confirm")}
-            </Button>
+            </BusyButton>
           </DialogFooter>
         </DialogContent>
       </Dialog>

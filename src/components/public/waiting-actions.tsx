@@ -3,10 +3,10 @@
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
 import { ROUTES } from "@/core/constants";
 import { apiRequest } from "@/lib/api-client";
 import { LEAVING, useProblemText, useSubmit } from "@/lib/forms";
+import { BusyButton } from "@/components/common/busy-button";
 
 /** What someone on a waiting list can do: take the offered places to the checkout, or go off the list. */
 export function WaitingActions({ token, offered }: { token: string; offered: boolean }) {
@@ -38,13 +38,13 @@ export function WaitingActions({ token, offered }: { token: string; offered: boo
       )}
       <div className="flex flex-wrap gap-2">
         {offered && (
-          <Button type="button" disabled={pending} onClick={() => void open()}>
+          <BusyButton type="button" pending={pending} onClick={() => void open()}>
             {t("order")}
-          </Button>
+          </BusyButton>
         )}
-        <Button type="button" variant="outline" disabled={pending} onClick={() => void leave()}>
+        <BusyButton type="button" variant="outline" pending={pending} onClick={() => void leave()}>
           {t(offered ? "decline" : "leave")}
-        </Button>
+        </BusyButton>
       </div>
     </div>
   );

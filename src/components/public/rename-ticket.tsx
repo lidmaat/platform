@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { MAX_ATTENDEE_NAME_LENGTH } from "@/core/orders";
 import { apiRequest } from "@/lib/api-client";
 import { submitHandler, useProblemText, useSubmit } from "@/lib/forms";
+import { BusyButton } from "@/components/common/busy-button";
 
 /** The name on a ticket, for a buyer who may change it (someone else is coming). */
 export function RenameTicket({ token, code, name }: { token: string; code: string; name: string }) {
@@ -52,12 +53,12 @@ export function RenameTicket({ token, code, name }: { token: string; code: strin
         </p>
       )}
       <div className="flex gap-2">
-        <Button type="submit" size="sm" disabled={pending}>
+        <BusyButton type="submit" size="sm" pending={pending}>
           {t("renameSave")}
-        </Button>
-        <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => setOpen(false)}>
+        </BusyButton>
+        <BusyButton type="button" size="sm" variant="outline" pending={pending} onClick={() => setOpen(false)}>
           {t("renameCancel")}
-        </Button>
+        </BusyButton>
       </div>
     </form>
   );

@@ -5,7 +5,6 @@ import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { Section, StatusAlert, type Status } from "@/components/dashboard/page-parts";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -14,6 +13,7 @@ import { apiRequest } from "@/lib/api-client";
 import { submitHandler, useProblemText, useSubmit } from "@/lib/forms";
 import { cn } from "@/lib/utils";
 import type { ProviderView } from "@/modules/payments";
+import { BusyButton } from "@/components/common/busy-button";
 
 /** How the organization is connected to each payment provider (design doc 02 §2.10). The providers are tiles
  *  to pick from (icon, name, status); the chosen one's settings open below it. Adding a provider is a
@@ -218,9 +218,9 @@ function ProviderCard({ provider, active, production }: { provider: ProviderView
         {provider.enabled && !provider.complete && problemReason && <p className="text-sm text-destructive">{problemReason}</p>}
         <StatusAlert status={status} />
         <div>
-          <Button type="submit" disabled={pending}>
+          <BusyButton type="submit" pending={pending}>
             {t("save")}
-          </Button>
+          </BusyButton>
         </div>
       </FieldGroup>
     </form>

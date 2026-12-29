@@ -13,6 +13,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { FormError, Section } from "@/components/dashboard/page-parts";
+import { BusyButton } from "@/components/common/busy-button";
 
 // Each dialog step. Enabling: password → scan the QR code and confirm a code → backup codes.
 type Flow =
@@ -151,9 +152,9 @@ function PasswordStep({
         <FormError message={error} />
       </FieldGroup>
       <DialogFooter>
-        <Button type="submit" variant={destructive ? "destructive" : "default"} disabled={pending}>
+        <BusyButton type="submit" variant={destructive ? "destructive" : "default"} pending={pending}>
           {submit}
-        </Button>
+        </BusyButton>
       </DialogFooter>
     </form>
   );
@@ -212,9 +213,9 @@ function ScanStep({ totpURI, onVerified }: { totpURI: string; onVerified: () => 
         <FormError message={error} />
       </FieldGroup>
       <DialogFooter>
-        <Button type="submit" disabled={pending}>
+        <BusyButton type="submit" pending={pending}>
           {t("confirm")}
-        </Button>
+        </BusyButton>
       </DialogFooter>
     </form>
   );

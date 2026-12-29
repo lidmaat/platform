@@ -1,7 +1,6 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { LocalizedNameFields } from "@/components/dashboard/crud";
 import { FormError, SaveBar, Section } from "@/components/dashboard/page-parts";
@@ -36,9 +35,8 @@ export function DiscountForm({
   timeZone: string;
 }) {
   const t = useTranslations("discounts.form");
-  const router = useRouter();
   const ordered = orderLocales({ locales, defaultLocale });
-  const { run, fail, pending, error, errorFor } = useApiAction({
+  const { run, go, fail, pending, error, errorFor } = useApiAction({
     fields: { discount_code_taken: "code", code: "code", value: "value", validUntil: "validUntil", targets: "targets" },
   });
   const [withCode, setWithCode] = useState(discount?.code != null);
@@ -86,7 +84,7 @@ export function DiscountForm({
     if (!ok) return;
     setDirty(false);
     setSaved(true);
-    if (!discount) router.push(ROUTES.discounts);
+    if (!discount) go(ROUTES.discounts);
   }
 
   const limitField = (name: Limit, hint: string) => (

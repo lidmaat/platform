@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { NativeSelect } from "@/components/ui/native-select";
+import { BusyButton } from "@/components/common/busy-button";
 
 /** At most this many seats in one go: a larger party uses the plan, or asks the organization. */
 const MAX_FIND = 10;
@@ -101,9 +102,9 @@ export function SeatFinder({
             )}
           </FieldGroup>
           <DialogFooter>
-            <Button type="submit" disabled={pending}>
+            <BusyButton type="submit" pending={pending}>
               {t("submit")}
-            </Button>
+            </BusyButton>
           </DialogFooter>
         </form>
       </DialogContent>

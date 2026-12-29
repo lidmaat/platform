@@ -1,6 +1,5 @@
 "use client";
 
-import { Loader2Icon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { type ReactElement, type ReactNode, type RefObject, useState } from "react";
 import { FormError } from "@/components/dashboard/page-parts";
@@ -14,7 +13,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -26,6 +24,7 @@ import type { LocalizedText } from "@/core/text";
 import type { ApiResult } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import { type ErrorFields, errorId, invalidProps, submitHandler, useApiAction } from "@/lib/forms";
+import { BusyButton } from "@/components/common/busy-button";
 
 // The pieces the admin lists share: a form in a dialog, a confirmation, a table, an icon button
 // and an empty state. A list adds only what is its own: columns, fields and API calls.
@@ -35,10 +34,6 @@ export type Run = (call: () => Promise<ApiResult<unknown>>) => Promise<boolean>;
 
 /** Shows an error found before calling the API: at a field, or (no field) for the whole form. */
 export type Fail = (text: string, field?: string | null) => void;
-
-function Spinner({ busy }: { busy: boolean }) {
-  return busy && <Loader2Icon className="animate-spin" aria-hidden />;
-}
 
 /**
  * A form in a dialog, for adding or editing. Give it a `trigger` and it opens itself, or
@@ -108,10 +103,9 @@ export function FormDialog({
           {children({ errorFor })}
           <FormError message={error} />
           <DialogFooter>
-            <Button type="submit" disabled={pending} aria-busy={pending}>
-              <Spinner busy={pending} />
+            <BusyButton type="submit" pending={pending}>
               {submitLabel}
-            </Button>
+            </BusyButton>
           </DialogFooter>
         </form>
       </DialogContent>
@@ -234,8 +228,7 @@ export function ConfirmDialog({
         <FormError message={error} />
         <AlertDialogFooter>
           <AlertDialogCancel disabled={pending}>{cancelLabel ?? t("cancel")}</AlertDialogCancel>
-          <AlertDialogAction variant={destructive ? "destructive" : "default"} disabled={pending} aria-busy={pending} onClick={onConfirm}>
-            <Spinner busy={pending} />
+          <AlertDialogAction variant={destructive ? "destructive" : "default"} pending={pending} onClick={onConfirm}>
             {confirmLabel}
           </AlertDialogAction>
         </AlertDialogFooter>
@@ -306,18 +299,28 @@ export function IconButton({
   subject,
   onClick,
   disabled,
+  pending = false,
 }: {
   icon: ReactNode;
   label: string;
   subject?: string;
   onClick: () => void;
   disabled?: boolean;
+  /** Busy with something this button (or one beside it) started. */
+  pending?: boolean;
 }) {
   return (
     <Tooltip>
       <TooltipTrigger
         render={
-          <Button variant="ghost" size="icon" aria-label={subject ? `${label}: ${subject}` : label} disabled={disabled} onClick={onClick} />
+          <BusyButton
+            variant="ghost"
+            size="icon"
+            aria-label={subject ? `${label}: ${subject}` : label}
+            pending={pending}
+            disabled={disabled}
+            onClick={onClick}
+          />
         }
       >
         {icon}

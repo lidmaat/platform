@@ -3,12 +3,10 @@
 import { FileUpIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { ConfirmDialog, DataTable, EmptyState, FormDialog, IconButton, type Run, useConfirm } from "@/components/dashboard/crud";
 import { Section } from "@/components/dashboard/page-parts";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { MAX_NAME_LENGTH, ROUTES } from "@/core/constants";
@@ -17,6 +15,7 @@ import { type ApiResult, apiRequest } from "@/lib/api-client";
 import { tableLink } from "@/lib/utils";
 import { useApiAction } from "@/lib/forms";
 import type { SeatingPlanSummary } from "@/modules/venues";
+import { BusyButton } from "@/components/common/busy-button";
 
 const MAX_IMPORT_BYTES = 2 * 1024 * 1024;
 
@@ -53,7 +52,6 @@ function PlanNameField({ plan }: { plan?: SeatingPlanSummary }) {
 export function SeatingPlanList({ venueId, archived, plans }: { venueId: string; archived: boolean; plans: SeatingPlanSummary[] }) {
   const t = useTranslations("seatingPlans");
   const format = useFormatter();
-  const router = useRouter();
   const file = useRef<HTMLInputElement>(null);
   const focusAfterDelete = useRef<HTMLDivElement>(null);
   const importing = useApiAction();
@@ -72,7 +70,7 @@ export function SeatingPlanList({ venueId, archived, plans }: { venueId: string;
       else if (got) got.problem = result.problem;
       return result;
     });
-    if (ok) router.push(ROUTES.seatingPlan(id));
+    if (ok) importing.go(ROUTES.seatingPlan(id));
     return ok;
   }
 
@@ -176,10 +174,10 @@ export function SeatingPlanList({ venueId, archived, plans }: { venueId: string;
           <div className="flex flex-wrap gap-2">
             <FormDialog
               trigger={
-                <Button variant="outline" disabled={importing.pending}>
+                <BusyButton variant="outline" pending={importing.pending}>
                   <PlusIcon />
                   {t("create")}
-                </Button>
+                </BusyButton>
               }
               title={t("createTitle")}
               submitLabel={t("save")}
@@ -194,10 +192,10 @@ export function SeatingPlanList({ venueId, archived, plans }: { venueId: string;
             >
               {() => <PlanNameField />}
             </FormDialog>
-            <Button variant="outline" disabled={importing.pending} onClick={() => file.current?.click()}>
+            <BusyButton variant="outline" pending={importing.pending} onClick={() => file.current?.click()}>
               <FileUpIcon />
               {t("import")}
-            </Button>
+            </BusyButton>
             <input
               ref={file}
               type="file"

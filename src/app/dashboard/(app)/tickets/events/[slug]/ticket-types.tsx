@@ -715,14 +715,16 @@ export function TicketTypeList({
                       icon={<ArrowUpIcon />}
                       label={t("moveUp")}
                       subject={name(tt)}
-                      disabled={reorder.pending || i === 0}
+                      pending={reorder.pending}
+                      disabled={i === 0}
                       onClick={() => move(i, -1)}
                     />
                     <IconButton
                       icon={<ArrowDownIcon />}
                       label={t("moveDown")}
                       subject={name(tt)}
-                      disabled={reorder.pending || i === ticketTypes.length - 1}
+                      pending={reorder.pending}
+                      disabled={i === ticketTypes.length - 1}
                       onClick={() => move(i, 1)}
                     />
                     <IconButton
