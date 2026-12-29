@@ -60,6 +60,15 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      # First only for this machine, to start it: what is missing in the image itself shows nowhere else.
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          load: true
+          tags: lidmaat:smoke
+          build-args: APP_VERSION=${{ needs.release-please.outputs.version }}
+          cache-from: type=gha
+      - run: scripts/smoke-image.sh lidmaat:smoke
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
