@@ -2082,6 +2082,10 @@
               ]
             }
           },
+          "refundableCents": {
+            "type": "integer",
+            "description": "What can still go back over all payments together: less than their sum when an order was paid twice."
+          },
           "payments": {
             "type": "array",
             "items": {
@@ -2345,6 +2349,7 @@
           "extras",
           "lines",
           "tickets",
+          "refundableCents",
           "payments",
           "mails"
         ]

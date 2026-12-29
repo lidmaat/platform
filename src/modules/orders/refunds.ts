@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { and, asc, desc, eq, gt, inArray, isNotNull, lt, ne, sql } from "drizzle-orm";
 import type { Actor } from "@/core/audit";
 import { DomainError } from "@/core/errors";
-import { keptCents, refundableCents, type RefundMode, refundNeedsAttention, type RefundStatus } from "@/core/payments";
+import { keptCents, refundableCents, refundableTotal, type RefundMode, refundNeedsAttention, type RefundStatus } from "@/core/payments";
 import { db, lockRow, type Reader, type Tx } from "@/db";
 import { order, orderLine, payment, refund, user } from "@/db/schema";
 import { recordChange } from "@/modules/audit";
@@ -31,8 +31,8 @@ export type RefundView = {
 
 export type PaymentMoney = { refundedCents: number; refundableCents: number };
 
-/** Per payment of the order (newest first): what went back and what still can. */
-export async function refundState(q: Reader, orderId: string): Promise<Map<string, PaymentMoney>> {
+/** Per payment of the order (newest first): what went back and what still can; and what still can over all of them. */
+export async function refundState(q: Reader, orderId: string): Promise<{ payments: Map<string, PaymentMoney>; refundableCents: number }> {
   const [theOrder] = await q.select({ status: order.status }).from(order).where(eq(order.id, orderId));
   // One after the other: `q` may be a transaction, which runs one query at a time.
   const payments = await q
@@ -62,12 +62,14 @@ export async function refundState(q: Reader, orderId: string): Promise<Map<strin
     paidCents: payments.filter((p) => p.status === "paid").reduce((sum, p) => sum + p.amountCents, 0),
     refundedCents: refunded.reduce((sum, r) => sum + r.cents, 0),
   };
-  return new Map(
+  const money = new Map(
     payments.map((p) => {
       const refundedCents = refundedOf.get(p.id) ?? 0;
       return [p.id, { refundedCents, refundableCents: refundableCents({ ...p, refundedCents }, orderMoney) }];
     }),
   );
+  const perPayment = [...money.values()].map((m) => m.refundableCents);
+  return { payments: money, refundableCents: refundableTotal(perPayment, orderMoney) };
 }
 
 /** The refunds of the given payments, oldest first, with who recorded them. */
@@ -130,7 +132,7 @@ async function refundedBefore(tx: Tx, orderId: string, requestId: string | undef
 
 /**
  * Records, in the caller's transaction (the order locked), that money went back to the buyer. Throws refund_too_high
- * with the most that can go back. A late payment that is paid back in full stops being flagged. Returns the new rows.
+ * with the most that can go back. A payment of which all that was due went back stops being flagged. Returns the new rows.
  * A `pending` refund already counts against what can go back, so a second request cannot pay the same money twice.
  */
 export async function addRefund(tx: Tx, orderId: string, input: RefundInput, actor: Actor): Promise<string[]> {
@@ -142,8 +144,8 @@ export async function addRefund(tx: Tx, orderId: string, input: RefundInput, act
   if (input.paymentId && !payments.some((p) => p.id === input.paymentId)) throw new DomainError("payment_not_found");
 
   const state = await refundState(tx, orderId);
-  const candidates = [...state].filter(([id]) => !input.paymentId || id === input.paymentId);
-  const most = candidates.reduce((sum, [, s]) => sum + s.refundableCents, 0);
+  const candidates = [...state.payments].filter(([id]) => !input.paymentId || id === input.paymentId);
+  const most = input.paymentId ? candidates[0]![1].refundableCents : state.refundableCents;
   if (input.amountCents > most) throw new DomainError("refund_too_high", [{ path: "amountCents", message: String(most) }]);
 
   const reason = input.reason?.trim() || null;
@@ -166,7 +168,7 @@ export async function addRefund(tx: Tx, orderId: string, input: RefundInput, act
       })
       .returning({ id: refund.id });
     ids.push(created!.id);
-    if ((input.status ?? "done") === "done") await clearAttentionWhenPaidBack(tx, paymentId);
+    if ((input.status ?? "done") === "done") await clearAttentionWhenPaidBack(tx, orderId, paymentId);
   }
   const [theOrder] = await tx.select({ number: order.number }).from(order).where(eq(order.id, orderId));
   await recordChange(tx, actor, {
@@ -186,8 +188,9 @@ async function flagPayments(q: Tx | ReturnType<typeof db>, paymentIds: string[])
     .where(inArray(payment.id, paymentIds));
 }
 
-/** A late payment whose money all went back (done refunds only) stops being flagged. */
-async function clearAttentionWhenPaidBack(tx: Tx, paymentId: string): Promise<void> {
+/** A payment of which all that was due went back (nothing pending) stops being flagged. */
+async function clearAttentionWhenPaidBack(tx: Tx, orderId: string, paymentId: string): Promise<void> {
+  if ((await refundState(tx, orderId)).payments.get(paymentId)!.refundableCents > 0) return;
   await tx
     .update(payment)
     .set({ providerData: sql`${payment.providerData} || '{"needsAttention": false}'::jsonb` })
@@ -195,7 +198,7 @@ async function clearAttentionWhenPaidBack(tx: Tx, paymentId: string): Promise<vo
       and(
         eq(payment.id, paymentId),
         sql`${payment.providerData}->>'needsAttention' = 'true'`,
-        sql`${payment.amountCents} = (select coalesce(sum(r.amount_cents), 0) from refund r where r.payment_id = ${paymentId} and r.status = 'done')`,
+        sql`not exists (select 1 from refund r where r.payment_id = ${paymentId} and r.status = 'pending')`,
       ),
     );
 }
@@ -318,13 +321,13 @@ export async function reserveOrderRefund(
   actor: Actor,
 ): Promise<{ amountCents: number; refunds: ReservedRefund[] }> {
   const state = await refundState(tx, orderId);
-  const most = [...state.values()].reduce((sum, m) => sum + m.refundableCents, 0);
+  const most = state.refundableCents;
   const total = amountCents === "all" ? most : amountCents;
   if (total > most) throw new DomainError("refund_too_high", [{ path: "amountCents", message: String(most) }]);
   const refunds: ReservedRefund[] = [];
   const byHand: string[] = [];
   let left = total;
-  for (const [paymentId, money] of state) {
+  for (const [paymentId, money] of state.payments) {
     const cents = Math.min(left, money.refundableCents);
     if (cents <= 0) continue;
     const reserved = await reserveRefund(tx, orderId, { paymentId, amountCents: cents, reason }, actor);
@@ -391,7 +394,7 @@ async function settleRefund(
       .update(refund)
       .set({ status: answer.state, providerRefundId: answer.providerRefundId ?? row.providerRefundId, checkedAt: now })
       .where(eq(refund.id, refundId));
-    if (answer.state === "done") await clearAttentionWhenPaidBack(tx, row.paymentId);
+    if (answer.state === "done") await clearAttentionWhenPaidBack(tx, ref.orderId, row.paymentId);
     if (answer.state === "failed" && flagFailure) await flagPayments(tx, [row.paymentId]);
     return answer.state;
   });
@@ -429,7 +432,7 @@ export async function settleRefundByHand(
     if (!row) throw new DomainError("refund_not_found");
     if (!refundNeedsAttention(row, now)) throw new DomainError("refund_not_stuck");
     await tx.update(refund).set({ status: outcome }).where(eq(refund.id, refundId));
-    if (outcome === "done") await clearAttentionWhenPaidBack(tx, row.paymentId);
+    if (outcome === "done") await clearAttentionWhenPaidBack(tx, orderId, row.paymentId);
     await recordChange(tx, actor, {
       action: "order.refund_settle",
       entity: { type: "order", id: orderId, label: theOrder.number },

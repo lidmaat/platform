@@ -10761,6 +10761,8 @@ export interface components {
                     used: number;
                 } | null;
             }[];
+            /** @description What can still go back over all payments together: less than their sum when an order was paid twice. */
+            refundableCents: number;
             payments: {
                 /** Format: uuid */
                 id: string;

@@ -504,6 +504,38 @@ describe("POST /orders/{id}/refunds", () => {
         expect(await flagged()).toBe(1);
       });
 
+      it("stops flagging the order once the refused part went back after all", async () => {
+        await paidOrder();
+        const id = await orderId();
+        const [first] = await db().select({ id: ticket.id }).from(ticket);
+        providerRefund.mockRejectedValueOnce(new ProviderRefusedError("not allowed"));
+        const refund = { amountCents: 1250, viaProvider: true };
+        await call(admin, "POST", `/orders/${id}/cancel`, { ticketIds: [first!.id], refund });
+        expect(await flagged()).toBe(1);
+        providerRefund.mockResolvedValueOnce({ providerRefundId: "re_1", state: "done" });
+        expect((await viaProvider(id, await paymentId(), 1250)).status).toBe(201);
+        expect(await flagged()).toBe(0);
+      });
+
+      it("never counts money that was paid twice as due on both payments", async () => {
+        await paidOrder();
+        const id = await orderId();
+        const [paid] = await db().select().from(payment);
+        await db()
+          .insert(payment)
+          .values({ orderId: id, provider: "test", providerPaymentId: "second", amountCents: 2500, status: "paid", paidAt: paid!.paidAt });
+        const [first] = await db().select({ id: ticket.id }).from(ticket);
+        // One of two tickets of 1250 goes: of the 5000 that came in, the order keeps 1250.
+        const cancel = (amountCents: number) =>
+          call(admin, "POST", `/orders/${id}/cancel`, { ticketIds: [first!.id], refund: { amountCents, viaProvider: false } });
+        const tooMuch = await cancel(5000);
+        expect(await tooMuch.json()).toMatchObject({ code: "refund_too_high", errors: [{ message: "3750" }] });
+        const before = await (await call(admin, "GET", `/orders/${id}`)).json();
+        expect(before.refundableCents).toBe(2500);
+        expect((await cancel(3750)).status).toBe(204);
+        expect((await (await call(admin, "GET", `/orders/${id}`)).json()).refundableCents).toBe(0);
+      });
+
       it("flags the order when the provider cannot pay back through Lidmaat", async () => {
         await paidOrder();
         const id = await orderId();

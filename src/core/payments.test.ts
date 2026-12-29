@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { keptCents, REFUND_ATTENTION_AFTER_MS, refundableCents, refundNeedsAttention } from "./payments";
+import { keptCents, REFUND_ATTENTION_AFTER_MS, refundableCents, refundableTotal, refundNeedsAttention } from "./payments";
 
 describe("keptCents", () => {
   const seat = { quantity: 1, totalCents: 1250, cancelled: 0 };
@@ -35,6 +35,14 @@ describe("refundableCents", () => {
     const twice = { keptCents: 2500, paidCents: 5000, refundedCents: 0 };
     expect(refundableCents(paid, twice)).toBe(2500);
     expect(refundableCents({ ...paid, refundedCents: 500 }, { ...twice, refundedCents: 500 })).toBe(2000);
+  });
+
+  it("counts what the order can spare once, over all its payments", () => {
+    // Paid twice, one of two tickets cancelled: each payment could go back whole, together no more than 3750.
+    const twice = { keptCents: 1250, paidCents: 5000, refundedCents: 0 };
+    expect(refundableTotal([2500, 2500], twice)).toBe(3750);
+    expect(refundableTotal([2500, 2500], { ...twice, keptCents: 0 })).toBe(5000);
+    expect(refundableTotal([], { keptCents: 0, paidCents: 0, refundedCents: 0 })).toBe(0);
   });
 
   it("gives nothing back of a payment that was not paid", () => {

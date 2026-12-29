@@ -73,16 +73,28 @@ export function keptCents(confirmed: boolean, lines: readonly KeptLine[]): numbe
   return lines.reduce((sum, l) => sum + Math.round((l.totalCents * Math.max(0, l.quantity - l.cancelled)) / l.quantity), 0);
 }
 
+export type OrderMoney = { keptCents: number; paidCents: number; refundedCents: number };
+
+const surplusCents = (o: OrderMoney) => o.paidCents - o.refundedCents - o.keptCents;
+
 /**
  * How much of one payment can still be paid back: what is left of it, as long as the order still keeps what it is
  * worth (`keptCents`). After cancelling a ticket its value can go back; when the buyer paid twice, the second payment.
  */
 export function refundableCents(
   thePayment: { status: PaymentStatus; amountCents: number; refundedCents: number },
-  theOrder: { keptCents: number; paidCents: number; refundedCents: number },
+  theOrder: OrderMoney,
 ): number {
   if (thePayment.status !== "paid") return 0;
-  const left = thePayment.amountCents - thePayment.refundedCents;
-  const surplus = theOrder.paidCents - theOrder.refundedCents - theOrder.keptCents;
-  return Math.max(0, Math.min(left, surplus));
+  return Math.max(0, Math.min(thePayment.amountCents - thePayment.refundedCents, surplusCents(theOrder)));
 }
+
+/** How much can go back over all payments together: each may have room for the same surplus (paid twice). */
+export const refundableTotal = (perPayment: readonly number[], theOrder: OrderMoney): number =>
+  Math.max(
+    0,
+    Math.min(
+      perPayment.reduce((sum, cents) => sum + cents, 0),
+      surplusCents(theOrder),
+    ),
+  );

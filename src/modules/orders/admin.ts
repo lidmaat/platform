@@ -197,6 +197,8 @@ export type OrderDetail = {
     /** The bought ones, once the order is confirmed. */
     items: { id: string; status: TicketStatus; handedOutAt: Date | null }[];
   }[];
+  /** What can still go back over all payments together. */
+  refundableCents: number;
   payments: {
     id: string;
     provider: PaymentProvider;
@@ -325,10 +327,11 @@ export async function getOrderDetail(id: string, options: { withBuyerPage: boole
       createdAt: p.createdAt,
       paidAt: p.paidAt,
       needsAttention: p.providerData.needsAttention === true,
-      ...money.get(p.id)!,
+      ...money.payments.get(p.id)!,
       refunds: refunds.get(p.id) ?? [],
       providerRefunds: providerById(p.provider)?.refund != null,
     })),
+    refundableCents: money.refundableCents,
     mails,
   };
 }
