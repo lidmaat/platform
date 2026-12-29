@@ -9,6 +9,7 @@ export {
   findEventBySlug,
   getEvent,
   listEvents,
+  slugAvailable,
   updateEvent,
   type Description,
   type EventDetail,

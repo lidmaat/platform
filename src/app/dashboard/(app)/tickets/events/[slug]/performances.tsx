@@ -537,7 +537,7 @@ export function PerformanceList({
                           icon={<RotateCcwIcon />}
                           label={t("restore")}
                           subject={when(p)}
-                          disabled={restore.pending}
+                          pending={restore.pending}
                           onClick={() => void restore.run(() => setStatus(p, "scheduled"))}
                         />
                       </>

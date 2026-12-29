@@ -1008,6 +1008,14 @@
             ],
             "example": "https://www.deplanken.be"
           },
+          "contactEmail": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where replies to the mails go.",
+            "example": "info@deplanken.be"
+          },
           "termsUrl": {
             "type": [
               "string",
@@ -1042,6 +1050,7 @@
           "icon",
           "iconDark",
           "websiteUrl",
+          "contactEmail",
           "termsUrl",
           "privacyUrl"
         ]
@@ -1279,6 +1288,16 @@
             "type": "string",
             "format": "uri",
             "maxLength": 500
+          },
+          "contactEmail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "termsUrl": {
             "type": "string",
@@ -4533,6 +4552,14 @@
               "archived"
             ]
           },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "public",
+              "unlisted",
+              "private"
+            ]
+          },
           "seasonId": {
             "type": [
               "string",
@@ -4563,6 +4590,7 @@
           "slug",
           "title",
           "status",
+          "visibility",
           "seasonId",
           "performanceCount",
           "firstStartsAt",
@@ -16266,6 +16294,81 @@
           },
           "409": {
             "description": "`event_not_draft`: Only possible while the event is a draft.\n`event_has_orders`: There are orders or baskets: no going back to draft or removing. Close the sales or cancel the date.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/events/{id}/slug-check": {
+      "get": {
+        "security": [
+          {
+            "Session": []
+          }
+        ],
+        "tags": [
+          "Events"
+        ],
+        "summary": "Whether the event can take a slug",
+        "description": "Not when another event uses it or used it before; the event's own earlier slugs are free to take back.\n\nNeeds the permission `events.manage`.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 60,
+              "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+            },
+            "required": true,
+            "name": "slug",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer now; saving checks again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "available": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "available"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`not_signed_in`: Sign in first.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`not_staff`: This account has no access to the admin.\n`missing_permission`: You do not have the permission for this.",
             "content": {
               "application/problem+json": {
                 "schema": {

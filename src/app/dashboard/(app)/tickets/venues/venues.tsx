@@ -19,6 +19,7 @@ import { apiRequest } from "@/lib/api-client";
 import { tableLink } from "@/lib/utils";
 import { errorId, invalidProps, useApiAction } from "@/lib/forms";
 import type { Venue } from "@/modules/venues";
+import { BusyButton } from "@/components/common/busy-button";
 
 /** The field each error belongs to (the keys of `id()` below), with the body fields of the API. */
 const ERROR_FIELDS = {
@@ -259,9 +260,9 @@ export function VenueList({ venues }: { venues: Venue[] }) {
                 <DropdownMenu>
                   <DropdownMenuTrigger
                     render={
-                      <Button variant="ghost" size="icon" aria-label={`${t("actions")}: ${venue.name}`} disabled={archive.pending}>
+                      <BusyButton variant="ghost" size="icon" aria-label={`${t("actions")}: ${venue.name}`} pending={archive.pending}>
                         <MoreHorizontalIcon />
-                      </Button>
+                      </BusyButton>
                     }
                   />
                   <DropdownMenuContent align="end">

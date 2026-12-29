@@ -71,6 +71,7 @@ export function useProblemText() {
     // A code that carries a number (price_changed, capacity_below_taken) has it as the first problem's message.
     if (t.has(`errors.${code}` as never)) return t(`errors.${code}` as never, { value: problem.errors?.[0]?.message ?? "" } as never);
     if (code === "network_error") return t("common.networkError");
+    if (code === "timeout") return t("common.timeout");
     if (NO_ACCESS.includes(code)) return t("common.noAccess");
     if (code === "too_many_requests") return t("common.tooManyRequests");
     return t("common.unexpectedError");
@@ -112,6 +113,8 @@ export function useApiAction({ fields = {}, refresh = true }: { fields?: ErrorFi
 
   return {
     run,
+    /** Opens a page after a success; busy until it is there, so nothing is sent twice. */
+    go: (path: string, how: "push" | "replace" = "push") => startRefresh(() => router[how](path)),
     pending: calling > 0 || refreshing,
     /** The error of the whole form, if any. */
     error: failure && !failure.field ? failure.text : null,

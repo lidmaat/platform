@@ -5,18 +5,78 @@ import { localizedFields, oneOf, submitHandler, useApiAction } from "@/lib/forms
 import { useUnsavedGuard } from "@/lib/use-unsaved-guard";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { MAX_TITLE_LENGTH, ROUTES } from "@/core/constants";
 import { Section } from "@/components/dashboard/page-parts";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { EVENT_VISIBILITIES, MAX_OFFER_HOURS } from "@/core/events";
 import { orderLocales, LOCALE_NAMES, type Locale } from "@/core/locale";
-import { MAX_SLUG_LENGTH } from "@/core/text";
+import { MAX_SLUG_LENGTH, SLUG } from "@/core/text";
 import { type EventDetail } from "@/modules/events";
-import { apiRequest } from "@/lib/api-client";
+import { apiRequest, settle } from "@/lib/api-client";
+import { cn } from "@/lib/utils";
+import { BusyButton } from "@/components/common/busy-button";
+
+/** How long typing has to pause before the address is checked. */
+const SLUG_CHECK_DELAY_MS = 350;
+
+/** The web address, checked while typing. Only a hint: saving decides. */
+function SlugField({ eventId, current }: { eventId: string; current: string }) {
+  const t = useTranslations("events.detail");
+  const [slug, setSlug] = useState(current);
+  // `available: null`: the check itself failed; then nothing is said.
+  const [checked, setChecked] = useState<{ slug: string; available: boolean | null } | null>(null);
+  const valid = SLUG.test(slug);
+  const checking = valid && slug !== current;
+
+  useEffect(() => {
+    if (!checking) return;
+    let stale = false;
+    const timer = setTimeout(() => {
+      void settle(() => apiRequest("GET", "/events/{id}/slug-check", { params: { id: eventId }, query: { slug } })).then((result) => {
+        if (!stale) setChecked({ slug, available: result.ok ? result.data.available : null });
+      });
+    }, SLUG_CHECK_DELAY_MS);
+    return () => {
+      stale = true;
+      clearTimeout(timer);
+    };
+  }, [checking, eventId, slug]);
+
+  const available = checked?.slug === slug ? checked.available : undefined;
+  const refused = !valid || (checking && available === false);
+  let status = "";
+  if (!valid) status = t("slugInvalid");
+  else if (checking && available === undefined) status = t("slugChecking");
+  else if (checking && available !== null) status = t(available ? "slugAvailable" : "slugTaken");
+
+  return (
+    <Field data-invalid={refused || undefined}>
+      <FieldLabel htmlFor="slug">{t("slug")}</FieldLabel>
+      <div className="flex items-center gap-1">
+        <span className="text-sm text-muted-foreground">/e/</span>
+        <Input
+          id="slug"
+          name="slug"
+          value={slug}
+          onChange={(e) => setSlug(e.target.value)}
+          required
+          maxLength={MAX_SLUG_LENGTH}
+          pattern="[a-z0-9]+(-[a-z0-9]+)*"
+          aria-invalid={refused || undefined}
+          aria-describedby="slug-hint slug-status"
+          className="max-w-xs font-mono"
+        />
+      </div>
+      <FieldDescription id="slug-hint">{t("slugHint")}</FieldDescription>
+      <p id="slug-status" role="status" className={cn("min-h-5 text-sm", refused ? "text-destructive" : "text-muted-foreground")}>
+        {status}
+      </p>
+    </Field>
+  );
+}
 
 /** Titles, subtitles, slug, season and visibility. Saved together. */
 export function EventForm({
@@ -32,7 +92,7 @@ export function EventForm({
 }) {
   const t = useTranslations("events.detail");
   const router = useRouter();
-  const { run, pending, error } = useApiAction({ refresh: false });
+  const { run, go, pending, error } = useApiAction({ refresh: false });
   const [saved, setSaved] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [waitingList, setWaitingList] = useState(event.waitingList);
@@ -63,7 +123,7 @@ export function EventForm({
     );
     if (!ok) return setDirty(true);
     setSaved(true);
-    if (slug !== event.slug) router.replace(ROUTES.eventSettings(slug));
+    if (slug !== event.slug) go(ROUTES.eventSettings(slug), "replace");
     else router.refresh();
   }
 
@@ -107,22 +167,7 @@ export function EventForm({
               </Field>
             ))}
           </FieldSet>
-          <Field>
-            <FieldLabel htmlFor="slug">{t("slug")}</FieldLabel>
-            <div className="flex items-center gap-1">
-              <span className="text-sm text-muted-foreground">/e/</span>
-              <Input
-                id="slug"
-                name="slug"
-                defaultValue={event.slug}
-                required
-                maxLength={MAX_SLUG_LENGTH}
-                pattern="[a-z0-9]+(-[a-z0-9]+)*"
-                className="max-w-xs font-mono"
-              />
-            </div>
-            <FieldDescription>{t("slugHint")}</FieldDescription>
-          </Field>
+          <SlugField eventId={event.id} current={event.slug} />
           <div className="grid gap-4 sm:grid-cols-2">
             <Field>
               <FieldLabel htmlFor="seasonId">{t("season")}</FieldLabel>
@@ -199,9 +244,9 @@ export function EventForm({
             </Alert>
           )}
           <div>
-            <Button type="submit" disabled={pending}>
+            <BusyButton type="submit" pending={pending}>
               {t("save")}
-            </Button>
+            </BusyButton>
           </div>
         </FieldGroup>
       </form>

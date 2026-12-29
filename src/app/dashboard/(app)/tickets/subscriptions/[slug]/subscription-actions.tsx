@@ -6,11 +6,11 @@ import { useRouter } from "next/navigation";
 import { ConfirmDialog, useConfirm } from "@/components/dashboard/crud";
 import { FormError } from "@/components/dashboard/page-parts";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { ROUTES } from "@/core/constants";
 import type { SubscriptionStatus } from "@/core/subscriptions";
 import { apiRequest } from "@/lib/api-client";
 import { useApiAction } from "@/lib/forms";
+import { BusyButton } from "@/components/common/busy-button";
 
 /** The status of a subscription, and what can be done with it from there. */
 export function SubscriptionActions({
@@ -45,28 +45,28 @@ export function SubscriptionActions({
           <Badge variant={status === "published" ? "default" : "outline"}>{t(`status.${status}`)}</Badge>
         </span>
         {mayManage && status !== "published" && (
-          <Button disabled={pending} onClick={() => void change("published")}>
+          <BusyButton pending={pending} onClick={() => void change("published")}>
             <RocketIcon />
             {t(status === "draft" ? "publish" : "reopen")}
-          </Button>
+          </BusyButton>
         )}
         {mayManage && status === "published" && (
-          <Button variant="outline" disabled={pending} onClick={() => void change("closed")}>
+          <BusyButton variant="outline" pending={pending} onClick={() => void change("closed")}>
             <LockIcon />
             {t("close")}
-          </Button>
+          </BusyButton>
         )}
         {mayManage && status !== "draft" && !locked && (
-          <Button variant="ghost" disabled={pending} onClick={() => void change("draft")}>
+          <BusyButton variant="ghost" pending={pending} onClick={() => void change("draft")}>
             <Undo2Icon />
             {t("toDraft")}
-          </Button>
+          </BusyButton>
         )}
         {mayManage && !locked && (
-          <Button variant="ghost" disabled={pending} onClick={() => remove.ask(id)}>
+          <BusyButton variant="ghost" pending={pending} onClick={() => remove.ask(id)}>
             <Trash2Icon />
             {t("delete")}
-          </Button>
+          </BusyButton>
         )}
       </div>
       <FormError message={error} />

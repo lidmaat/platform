@@ -19,6 +19,7 @@ import { CURRENCY } from "@/core/money";
 import { apiRequest } from "@/lib/api-client";
 import { useApiAction } from "@/lib/forms";
 import type { components } from "@/api/openapi-types";
+import { BusyButton } from "@/components/common/busy-button";
 
 type Impact = components["schemas"]["PerformanceCancelImpact"];
 type Result = components["schemas"]["CancelPerformanceResult"];
@@ -164,15 +165,9 @@ function CancelBody({
           ) : (
             <>
               <AlertDialogCancel disabled={pending}>{t("keep")}</AlertDialogCancel>
-              <Button
-                type="button"
-                variant="destructive"
-                disabled={pending || (!impact && !loadFailed)}
-                aria-busy={pending}
-                onClick={confirm}
-              >
+              <BusyButton type="button" variant="destructive" pending={pending} disabled={!impact && !loadFailed} onClick={confirm}>
                 {t("confirm")}
-              </Button>
+              </BusyButton>
             </>
           )}
         </AlertDialogFooter>

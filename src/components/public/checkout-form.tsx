@@ -32,6 +32,7 @@ import { resolveText } from "@/core/text";
 import { errorField, errorId, type ErrorFields, invalidProps, LEAVING, submitHandler, useProblemText, useSubmit } from "@/lib/forms";
 import { apiRequest } from "@/lib/api-client";
 import type { CheckoutTicketType, ExtraForSale } from "@/modules/events";
+import { BusyButton } from "@/components/common/busy-button";
 
 // The last step before paying (design doc 05 §3, step 5–6): which ticket type for each seat, who the
 // buyer is, and the order is placed. The server owns the basket and works the prices out again;
@@ -567,9 +568,9 @@ export function CheckoutForm({
               <AlertDescription>{error}</AlertDescription>
             </Alert>
           )}
-          <Button type="submit" className="w-full" disabled={pending || expired || discount.pending} aria-busy={pending}>
+          <BusyButton type="submit" className="w-full" pending={pending || discount.pending} disabled={expired}>
             {total > 0 ? t("submit") : t("submitFree")}
-          </Button>
+          </BusyButton>
           {/* The button only greys out while the order goes in: a screen reader hears it here. */}
           <p role="status" className="sr-only">
             {pending ? t("submitting") : ""}

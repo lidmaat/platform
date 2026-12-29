@@ -2,8 +2,8 @@
 
 import { useTranslations } from "next-intl";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
 import { LEAVING, useSubmit } from "@/lib/forms";
+import { BusyButton } from "@/components/common/busy-button";
 
 // The test provider's "bank" (development and tests only): choose how the payment ends.
 export function TestPayScreen({ providerPaymentId, returnUrl }: { providerPaymentId: string; returnUrl: string }) {
@@ -24,15 +24,15 @@ export function TestPayScreen({ providerPaymentId, returnUrl }: { providerPaymen
         </Alert>
       )}
       <div className="flex flex-wrap gap-2">
-        <Button type="button" disabled={pending} onClick={() => void choose("paid")}>
+        <BusyButton type="button" pending={pending} onClick={() => void choose("paid")}>
           {t("paid")}
-        </Button>
-        <Button type="button" variant="outline" disabled={pending} onClick={() => void choose("failed")}>
+        </BusyButton>
+        <BusyButton type="button" variant="outline" pending={pending} onClick={() => void choose("failed")}>
           {t("failedOutcome")}
-        </Button>
-        <Button type="button" variant="outline" disabled={pending} onClick={() => void choose("cancelled")}>
+        </BusyButton>
+        <BusyButton type="button" variant="outline" pending={pending} onClick={() => void choose("cancelled")}>
           {t("cancelled")}
-        </Button>
+        </BusyButton>
       </div>
     </div>
   );

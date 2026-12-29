@@ -17,8 +17,8 @@ import { type OrganizationSettingsView } from "@/modules/organization";
 import { useSaveSettings } from "./use-save-settings";
 import { LocaleFields } from "@/components/common/locale";
 import { MailIcon } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { apiRequest } from "@/lib/api-client";
+import { BusyButton } from "@/components/common/busy-button";
 
 export function GeneralForm({ settings }: { settings: OrganizationSettingsView }) {
   const t = useTranslations("settings.general");
@@ -43,6 +43,7 @@ export function GeneralForm({ settings }: { settings: OrganizationSettingsView }
     void save({
       name: text("name"),
       displayName: localizedFields(LOCALES, (l) => text(`displayName.${l}`)),
+      contactEmail: text("contactEmail") || null,
       legalForm: text("legalForm") || null,
       enterpriseNumber: text("enterpriseNumber") || null,
       vatLiable,
@@ -90,6 +91,19 @@ export function GeneralForm({ settings }: { settings: OrganizationSettingsView }
               </Field>
             ))}
           </FieldSet>
+          <Field data-invalid={!!errorFor("contactEmail") || undefined}>
+            <FieldLabel htmlFor="contactEmail">{t("contactEmail")}</FieldLabel>
+            <Input
+              id="contactEmail"
+              name="contactEmail"
+              type="email"
+              maxLength={254}
+              defaultValue={settings.contactEmail ?? ""}
+              {...invalidProps("contactEmail", errorFor("contactEmail"))}
+            />
+            <FieldError id={errorId("contactEmail")}>{errorFor("contactEmail")}</FieldError>
+            <FieldDescription>{t("contactEmailHint")}</FieldDescription>
+          </Field>
           <Field data-invalid={!!errorFor("legalForm") || undefined}>
             <FieldLabel htmlFor="legalForm">{t("legalForm")}</FieldLabel>
             <NativeSelect
@@ -299,10 +313,10 @@ export function TestMail({ email }: { email: string }) {
   return (
     <Section title={t("title")} description={t("description")}>
       <div className="space-y-4">
-        <Button variant="outline" onClick={send} disabled={pending}>
+        <BusyButton variant="outline" onClick={send} pending={pending}>
           <MailIcon />
           {t("send")}
-        </Button>
+        </BusyButton>
         <StatusAlert status={status} />
       </div>
     </Section>

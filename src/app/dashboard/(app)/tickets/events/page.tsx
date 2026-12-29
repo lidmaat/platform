@@ -1,11 +1,12 @@
 import { NativeSelect } from "@/components/ui/native-select";
-import { tableLink } from "@/lib/utils";
+import { cn, tableLink } from "@/lib/utils";
 import { FilterForm } from "@/components/dashboard/filter-form";
 import { PageHeader } from "@/components/dashboard/page-parts";
 import type { Metadata } from "next";
 import { getFormatter, getLocale, getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { ROUTES } from "@/core/constants";
+import { buyersCanOpen } from "@/core/events";
 import { can } from "@/core/security/permissions";
 import { requireStaffPage } from "@/modules/auth/session";
 import { Badge } from "@/components/ui/badge";
@@ -23,7 +24,6 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function EventsPage({ searchParams }: PageProps<"/dashboard/tickets/events">) {
   const { role } = await requireStaffPage("orders.view");
   const raw = (await searchParams).season;
-  const seasonFilter = typeof raw === "string" && raw ? raw : undefined;
   const [t, format, locale, { fallback, timeZone }, { seasons }] = await Promise.all([
     getTranslations("events"),
     getFormatter(),
@@ -31,13 +31,14 @@ export default async function EventsPage({ searchParams }: PageProps<"/dashboard
     getLocaleSettings(),
     eventChoices(),
   ]);
-  const valid = seasonFilter === "none" || seasons.some((s) => s.id === seasonFilter);
-  const events = await listEvents(!valid ? {} : { seasonId: seasonFilter === "none" ? null : seasonFilter });
   const name = (text: Parameters<typeof resolveText>[0]) => resolveText(text, locale, fallback);
   const seasonName = new Map(seasons.map((s) => [s.id, name(s.name)]));
-  // en-CA formats as YYYY-MM-DD: the season running today is the likely one for a new event.
+  // en-CA formats as YYYY-MM-DD: the season running today is the one listed first, and the likely one for a new event.
   const today = new Intl.DateTimeFormat("en-CA", { timeZone }).format(new Date());
   const current = seasons.find((s) => s.startsOn <= today && today <= s.endsOn);
+  const known = typeof raw === "string" && (raw === "all" || raw === "none" || seasons.some((s) => s.id === raw));
+  const selected = known ? raw : (current?.id ?? "all");
+  const events = await listEvents(selected === "all" ? {} : { seasonId: selected === "none" ? null : selected });
 
   return (
     <div className="space-y-8">
@@ -55,8 +56,8 @@ export default async function EventsPage({ searchParams }: PageProps<"/dashboard
         <FilterForm submitLabel={t("filter")} className="flex flex-wrap items-end gap-3">
           <label className="space-y-1 text-sm font-medium">
             <span className="block">{t("filterSeason")}</span>
-            <NativeSelect name="season" defaultValue={valid ? seasonFilter : ""}>
-              <option value="">{t("allSeasons")}</option>
+            <NativeSelect name="season" defaultValue={selected}>
+              <option value="all">{t("allSeasons")}</option>
               {seasons.map((s) => (
                 <option key={s.id} value={s.id}>
                   {seasonName.get(s.id)}
@@ -69,7 +70,7 @@ export default async function EventsPage({ searchParams }: PageProps<"/dashboard
       )}
 
       {events.length === 0 ? (
-        <p className="text-muted-foreground">{t("empty")}</p>
+        <p className="text-muted-foreground">{t(selected === "all" ? "empty" : "emptySelection")}</p>
       ) : (
         <Table>
           <TableHeader>
@@ -82,13 +83,28 @@ export default async function EventsPage({ searchParams }: PageProps<"/dashboard
           </TableHeader>
           <TableBody>
             {events.map((e) => (
-              <TableRow key={e.id}>
+              <TableRow key={e.id} className="relative">
                 <TableCell className="font-medium">
-                  <Link href={ROUTES.event(e.slug)} className={tableLink}>
+                  {/* Stretched over the whole row. */}
+                  <Link href={ROUTES.event(e.slug)} className={cn(tableLink, "after:absolute after:inset-0")}>
                     {name(e.title)}
                   </Link>
                   {/* Copies share their title; the address tells them apart. */}
-                  <div className="font-mono text-xs font-normal text-muted-foreground max-md:break-all">/e/{e.slug}</div>
+                  <div className="font-mono text-xs font-normal text-muted-foreground max-md:break-all">
+                    {buyersCanOpen(e) ? (
+                      <a
+                        href={ROUTES.publicEvent(e.slug)}
+                        target="_blank"
+                        rel="noopener"
+                        aria-label={`${t("publicPage")}: /e/${e.slug}`}
+                        className={cn(tableLink, "relative z-10")}
+                      >
+                        /e/{e.slug}
+                      </a>
+                    ) : (
+                      `/e/${e.slug}`
+                    )}
+                  </div>
                   <Badge variant={e.status === "draft" ? "outline" : "default"} className="mt-1 md:hidden">
                     {t(`status.${e.status}`)}
                   </Badge>

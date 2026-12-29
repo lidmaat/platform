@@ -191,7 +191,7 @@ export function SubscriptionForm({
   const format = useFormatter();
   const router = useRouter();
   const ordered = orderLocales({ locales, defaultLocale });
-  const { run, pending, error, errorFor, fail } = useApiAction({
+  const { run, go, pending, error, errorFor, fail } = useApiAction({
     refresh: false,
     fields: { subscription_dates_invalid: "dates", performanceIds: "dates", subscription_period: "salesEndAt" },
   });
@@ -251,7 +251,7 @@ export function SubscriptionForm({
     });
     if (!ok) return setDirty(true);
     const savedKeys = rows.map((row) => row.key);
-    if (!subscription) return router.push(ROUTES.subscription(answer.slug!));
+    if (!subscription) return go(ROUTES.subscription(answer.slug!));
     // New rates have an id now: saving again changes them instead of adding them once more.
     setRows((now) => now.map((row) => ({ key: row.key, rate: answer.rates?.[savedKeys.indexOf(row.key)] ?? row.rate })));
     setSaved(true);

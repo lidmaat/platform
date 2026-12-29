@@ -16,12 +16,14 @@ export async function renderEmail<T extends EmailTemplate>(
     organizationName: string;
     appUrl: string;
     /** The organization's own colour, if any. */ brandColor?: string | null;
+    /** Someone reads the replies: only then may a mail ask for one. */ canReply?: boolean;
   },
 ): Promise<RenderedEmail> {
   const { renderToStaticMarkup } = await import("react-dom/server");
   const t = emailTranslator(options.locale);
   const brand = mailBrand(options.brandColor);
-  const ctx = { t, locale: options.locale, data, organizationName: options.organizationName, appUrl: options.appUrl, brand };
+  const { locale, organizationName, appUrl, canReply = false } = options;
+  const ctx = { t, locale, data, organizationName, appUrl, brand, canReply };
   // TS cannot narrow templates[T] by itself; the signature already ties data to the template.
   const tpl = templates[template] as unknown as Template<EmailData<T>>;
   const subject = tpl.subject(ctx);

@@ -6,7 +6,7 @@ import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { type MouseEvent, type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { DiscountLines } from "@/components/common/order-price";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 import { ROUTES } from "@/core/constants";
 import { serverNow } from "@/lib/server-clock";
 import { cn } from "@/lib/utils";
@@ -14,6 +14,7 @@ import { passText } from "@/core/events";
 import { type Locale } from "@/core/locale";
 import { resolveText } from "@/core/text";
 import type { components } from "@/api/openapi-types";
+import { BusyButton } from "@/components/common/busy-button";
 
 export type Cart = components["schemas"]["Cart"];
 export type CartSeat = components["schemas"]["CartSeat"];
@@ -243,11 +244,11 @@ export function CartSummary({
             </span>
             <span className="flex items-center gap-1">
               {euros(s.unitPriceCents)}
-              <Button
+              <BusyButton
                 type="button"
                 variant="ghost"
                 size="icon-sm"
-                disabled={pending}
+                pending={pending}
                 aria-label={t("remove", { seat: seatName(s) })}
                 onClick={(e) => {
                   refocus(e);
@@ -255,7 +256,7 @@ export function CartSummary({
                 }}
               >
                 <XIcon />
-              </Button>
+              </BusyButton>
             </span>
           </li>
         ))}
@@ -273,11 +274,11 @@ export function CartSummary({
               </span>
               <span className="flex items-center gap-1">
                 {euros(p.unitPriceCents * p.quantity)}
-                <Button
+                <BusyButton
                   type="button"
                   variant="ghost"
                   size="icon-sm"
-                  disabled={pending}
+                  pending={pending}
                   aria-label={t("remove", { seat: name })}
                   onClick={(e) => {
                     refocus(e);
@@ -285,7 +286,7 @@ export function CartSummary({
                   }}
                 >
                   <XIcon />
-                </Button>
+                </BusyButton>
               </span>
             </li>
           );
@@ -300,11 +301,11 @@ export function CartSummary({
               </span>
               <span className="flex items-center gap-1">
                 {euros(f.unitPriceCents)}
-                <Button
+                <BusyButton
                   type="button"
                   variant="ghost"
                   size="icon-sm"
-                  disabled={pending}
+                  pending={pending}
                   aria-label={t("remove", { seat: `${name} (${flexText(f, format, timeZone)})` })}
                   onClick={(e) => {
                     refocus(e);
@@ -312,7 +313,7 @@ export function CartSummary({
                   }}
                 >
                   <XIcon />
-                </Button>
+                </BusyButton>
               </span>
             </li>
           );

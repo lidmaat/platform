@@ -23,6 +23,7 @@ import { apiRequest } from "@/lib/api-client";
 import { useProblemText, useRequestId } from "@/lib/forms";
 import type { ExtraForSale } from "@/modules/events";
 import { type Layout, listSeats } from "@/seating/layout";
+import { BusyButton } from "@/components/common/busy-button";
 
 // The box office's sale form (design doc 05 §7). The server decides again: a seat someone else took in the meantime
 // answers seat_taken (the plan is read again), a single seat is a warning staff can go past.
@@ -546,22 +547,22 @@ export function BoxOfficeSale({
             <AlertTitle>{t("singlesTitle")}</AlertTitle>
             <AlertDescription className="space-y-3">
               <p>{t("singlesBody")}</p>
-              <Button
+              <BusyButton
                 ref={focusIt}
                 type="button"
                 variant="outline"
-                disabled={pending}
+                pending={pending}
                 onClick={(e) => {
                   const form = e.currentTarget.closest("form");
                   if (form?.reportValidity()) void submit(new FormData(form), true);
                 }}
               >
                 {t("sellAnyway")}
-              </Button>
+              </BusyButton>
             </AlertDescription>
           </Alert>
         ) : (
-          <Button type="submit" className="w-full" disabled={pending || count === 0 || discount.pending} aria-busy={pending}>
+          <BusyButton type="submit" className="w-full" pending={pending || discount.pending} disabled={count === 0}>
             {count === 0
               ? t("sellNone")
               : total === 0
@@ -569,7 +570,7 @@ export function BoxOfficeSale({
                 : payment === "cash"
                   ? t("sellCash", { total: euros(total) })
                   : t("sellApp", { total: euros(total) })}
-          </Button>
+          </BusyButton>
         )}
       </aside>
     </form>

@@ -33,6 +33,7 @@ import { type Description } from "@/modules/events";
 import { type FileView } from "@/modules/files";
 import { apiRequest } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
+import { BusyButton } from "@/components/common/busy-button";
 
 // The event description per language (design doc 03 §event). The server keeps only what
 // sanitizeRichText() allows, so the editor offers exactly that: no colors, fonts or HTML.
@@ -470,9 +471,9 @@ export function DescriptionEditor({
             </AlertDescription>
           </Alert>
         )}
-        <Button type="button" disabled={pending || !dirty} onClick={save}>
+        <BusyButton type="button" pending={pending} disabled={!dirty} onClick={save}>
           {t("save")}
-        </Button>
+        </BusyButton>
       </div>
     </Section>
   );

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
+import { LinkSpinner } from "@/components/common/link-spinner";
 import { cn } from "@/lib/utils";
 
 // Tabs as links: each tab is a page of its own (bookmarks and the back button work). The current one is the longest
@@ -28,11 +29,12 @@ export function TabNav({ label, tabs }: { label: string; tabs: { href: string; l
           href={tab.href}
           aria-current={tab.href === current ? "page" : undefined}
           className={cn(
-            "shrink-0 border-b-2 -outline-offset-2 px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors",
+            "inline-flex shrink-0 items-center gap-1.5 border-b-2 -outline-offset-2 px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors",
             tab.href === current ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
           )}
         >
           {tab.label}
+          <LinkSpinner />
         </Link>
       ))}
     </nav>

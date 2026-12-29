@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLocale, useTranslations } from "next-intl";
 import { CheckIcon, CircleCheckIcon, CircleXIcon, Clock3Icon, LoaderIcon, PowerIcon, ScanLineIcon, SearchIcon } from "lucide-react";
+import { BusyButton } from "@/components/common/busy-button";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { resolveText } from "@/core/text";
@@ -301,14 +302,14 @@ export function ScanMode({
                         </div>
                         <span className="shrink-0 font-semibold">{m.seat ?? ""}</span>
                         {canLetIn && (
-                          <Button
+                          <BusyButton
                             variant="outline"
                             className="min-h-11 shrink-0"
-                            disabled={group.busy}
+                            pending={group.busy}
                             onClick={() => void group.checkIn([m])}
                           >
                             {t("letIn")}
-                          </Button>
+                          </BusyButton>
                         )}
                       </li>
                     );

@@ -1,8 +1,11 @@
 import { BackLink } from "@/components/common/back-link";
+import { ExternalLinkIcon } from "lucide-react";
 import { getFormatter, getLocale, getTranslations } from "next-intl/server";
 import { TabNav } from "@/components/dashboard/tab-nav";
 import { Badge } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/button";
 import { ROUTES } from "@/core/constants";
+import { buyersCanOpen } from "@/core/events";
 import { CURRENCY } from "@/core/money";
 import { resolveText } from "@/core/text";
 import { requireStaffPage, staffCan } from "@/modules/auth/session";
@@ -48,7 +51,20 @@ export default async function EventLayout({ params, children }: LayoutProps<"/da
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1">
             <h1 className="text-2xl font-semibold">{resolveText(found.title, locale, fallback)}</h1>
-            <Badge variant={found.status === "draft" ? "outline" : "default"}>{t(`status.${found.status}`)}</Badge>
+            <div className="flex flex-wrap items-center gap-3">
+              <Badge variant={found.status === "draft" ? "outline" : "default"}>{t(`status.${found.status}`)}</Badge>
+              {buyersCanOpen(found) && (
+                <a
+                  href={ROUTES.publicEvent(found.slug)}
+                  target="_blank"
+                  rel="noopener"
+                  className={buttonVariants({ variant: "outline", size: "sm" })}
+                >
+                  <ExternalLinkIcon />
+                  {t("publicPage")}
+                </a>
+              )}
+            </div>
           </div>
           <dl className="flex gap-6 sm:text-right">
             {numbers.map(([label, value, detail]) => (

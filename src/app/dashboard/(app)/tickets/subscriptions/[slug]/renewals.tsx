@@ -6,7 +6,6 @@ import { useState } from "react";
 import { ConfirmDialog, DataTable, useConfirm } from "@/components/dashboard/crud";
 import { FormError, Section, type Status, StatusAlert } from "@/components/dashboard/page-parts";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -18,6 +17,7 @@ import { submitHandler, useApiAction } from "@/lib/forms";
 import { tableLink } from "@/lib/utils";
 import { zonedInput, zonedInputTime } from "@/lib/zoned-input";
 import type { RenewalRow, RenewalStart } from "@/modules/subscriptions";
+import { BusyButton } from "@/components/common/busy-button";
 
 /** Last season's subscribers keep their seats until a day the organization chooses: starting that, and how far they are. */
 export function Renewals({
@@ -113,13 +113,13 @@ export function Renewals({
                 <FieldLabel htmlFor="until">{t("until")}</FieldLabel>
                 <Input id="until" name="until" type="datetime-local" required defaultValue={zonedInput(renewUntil, timeZone)} />
               </Field>
-              <Button type="submit" variant={started ? "outline" : "default"} disabled={pending} aria-busy={pending}>
+              <BusyButton type="submit" variant={started ? "outline" : "default"} pending={pending}>
                 {t(started ? "change" : "start")}
-              </Button>
+              </BusyButton>
               {started && open > 0 && (
-                <Button type="button" variant="outline" disabled={pending} onClick={() => reminding.ask(true)}>
+                <BusyButton type="button" variant="outline" pending={pending} onClick={() => reminding.ask(true)}>
                   {t("remind", { count: open })}
-                </Button>
+                </BusyButton>
               )}
             </form>
           )}
