@@ -119,6 +119,10 @@ describe("seating plans", () => {
     const reloaded = (await (await call("GET", `/seating-plans/${plan.id}`, admin)).json()) as Plan;
     expect(reloaded.layout.sections[0]!.groups[0]!.seats[0]!.tags).toEqual(["wheelchair"]);
 
+    // The same save again (its answer got lost): stored already.
+    const again = await call("PUT", `/seating-plans/${plan.id}/layout`, admin, { revision: 1, layout });
+    expect(await again.json()).toMatchObject({ revision: 2 });
+
     // A second editor still on revision 1.
     const stale = await call("PUT", `/seating-plans/${plan.id}/layout`, admin, { revision: 1, layout: plan.layout });
     expect(stale.status).toBe(409);

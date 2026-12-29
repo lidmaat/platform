@@ -86,6 +86,8 @@ export function SeatingEditor({
   // before it, so it sends the revision that one got (also when the editor is closed).
   const revision = useRef(initialRevision);
   const inFlight = useRef<Promise<unknown>>(Promise.resolve());
+  // A layout that was sent without an answer: maybe it is stored. Sent again first, so its revision is known.
+  const unanswered = useRef<Layout | null>(null);
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const [savedAt, setSavedAt] = useState<Date | null>(null);
   // Bumped on undo/redo, so side-panel forms show the restored values.
@@ -159,13 +161,22 @@ export function SeatingEditor({
 
   /** Stores `next` after the save in flight. Touches no state: it also runs after unmount. */
   function store(next: Layout) {
-    const done = inFlight.current.then(async () => {
+    const put = async (sent: Layout) => {
       const result = await apiRequest("PUT", "/seating-plans/{id}/layout", {
         params: { id: planId },
-        body: { revision: revision.current, layout: next },
+        body: { revision: revision.current, layout: sent },
       });
       if (result.ok) revision.current = result.data.revision;
+      unanswered.current = !result.ok && result.problem.code === "network_error" ? sent : null;
       return result;
+    };
+    const done = inFlight.current.then(async () => {
+      const lost = unanswered.current;
+      if (lost && lost !== next) {
+        const again = await put(lost);
+        if (!again.ok) return again;
+      }
+      return put(next);
     });
     inFlight.current = done;
     return done;
