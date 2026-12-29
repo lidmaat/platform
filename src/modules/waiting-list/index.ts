@@ -313,6 +313,8 @@ async function seatsToOffer(p: typeof performance.$inferSelect, quantity: number
 async function holdFor(p: typeof performance.$inferSelect, entry: Entry, now: Date): Promise<string> {
   if (p.seatingPlanId !== null) {
     const seatKeys = await seatsToOffer(p, entry.quantity, now);
+    // Some were sold since they were counted: nobody gets fewer than they asked for, they keep their turn.
+    if (seatKeys.length < entry.quantity) throw new DomainError("seat_taken");
     return (await holdSeats({ token: null, performanceId: p.id, seatKeys, allowSingles: true, forWaiting: true }, now)).token!;
   }
   let token: string | null = null;
