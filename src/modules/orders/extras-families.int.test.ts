@@ -7,6 +7,7 @@ import { SYSTEM_ACTOR } from "@/modules/audit";
 import { findCheckoutPage, findPublicPerformance, listTicketLimits } from "@/modules/events";
 import { apiCall, failure, json, resetDatabase, seedOrg, signInAs } from "@test/helpers";
 import { publishedRowEvent, seatKeysOf } from "@test/shop";
+import { listGuests } from "./guests";
 import {
   cancelOrder,
   cancelPerformance,
@@ -185,11 +186,14 @@ describe("a family ticket", () => {
     const { id } = await sell(day, { places: [{ ticketTypeId: ids.adult, quantity: 3 }] });
     const prices = (await getOrderDetail(id))!.tickets.map((t) => t.priceCents);
     expect(new Set(prices).size).toBe(2);
+    const guests = async () => (await listGuests(day))!.guests.map((g) => g.priceCents);
+    expect(await guests()).toEqual(prices);
     for (const i of [2, 0, 1]) {
       const { tickets } = (await getOrderDetail(id))!;
       expect(tickets.map((t) => t.priceCents)).toEqual(prices);
       await cancelOrder(id, { ticketIds: [tickets[i]!.id], refund: { amountCents: prices[i]! } }, SYSTEM_ACTOR);
       expect((await getOrderDetail(id))!.refundableCents).toBe(0);
+      if (i === 2) expect(await guests()).toEqual(prices.slice(0, 2));
     }
   });
 
