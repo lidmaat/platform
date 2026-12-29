@@ -284,10 +284,21 @@ export async function quoteCheckout(
   return priceOrder(q, priced, input.discountCode, now, { extrasCents: extrasTotal(extras) });
 }
 
+/** The order this basket became already: the answer to an earlier try got lost, or two came at once. */
+async function orderedBefore(tx: Tx, token: string): Promise<PlacedOrder> {
+  const [made] = await tx
+    .select()
+    .from(order)
+    .where(and(eq(order.accessTokenHash, hashToken(token)), inArray(order.status, ["pending_payment", "confirmed"])));
+  if (!made) throw new DomainError("cart_not_found");
+  const status = made.status === "confirmed" ? "confirmed" : "pending_payment";
+  return { number: made.number!, status, totalCents: made.totalCents, expiresAt: made.expiresAt! };
+}
+
 export async function checkout(input: CheckoutInput, now = new Date()): Promise<PlacedOrder> {
   return db().transaction(async (tx) => {
     const cart = await openCart(tx, input.token, now);
-    if (!cart) throw new DomainError("cart_not_found");
+    if (!cart) return orderedBefore(tx, input.token);
 
     const lines = await linesOf(tx, cart.id);
     if (lines.length === 0) throw new DomainError("cart_empty");

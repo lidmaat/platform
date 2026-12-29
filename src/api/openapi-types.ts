@@ -2407,6 +2407,8 @@ export interface paths {
                         paymentId: string;
                         /** @default false */
                         viaProvider?: boolean;
+                        /** @description Random, new for every refund. Send the same one again when no answer came: the refund is made once. */
+                        requestId?: string;
                     };
                 };
             };
@@ -3348,6 +3350,7 @@ export interface paths {
                  *     `extra_not_available`: Not that many of an extra are left (or allowed per order); `errors[0].message` says how many are.
                  *     `price_changed`: The prices changed since the buyer saw them: the total is now different. `errors[0].path` is `totalCents`, `message` the new total in cents. Show it and let the buyer confirm again.
                  *     `discount_code_rejected`: The discount code does not count for this order. `errors[0].message` says why: `not_found`, `not_yet`, `over`, `used_up`, `other_tickets`, `min_tickets:N` or `min_dates:N`.
+                 *     `order_not_payable`: This order cannot be paid (anymore): it is paid already, or its time is over.
                  *     `amount_too_low`: The total is less than the payment provider takes for one payment (`errors[0].message`, in cents).
                  */
                 409: {
@@ -3514,6 +3517,7 @@ export interface paths {
                  *     `ticket_type_not_available`: A chosen ticket type does not exist or is not sold for that seat; `errors[].path` is the seat key.
                  *     `price_changed`: The prices changed since the buyer saw them: the total is now different. `errors[0].path` is `totalCents`, `message` the new total in cents. Show it and let the buyer confirm again.
                  *     `discount_code_rejected`: The discount code does not count for this order. `errors[0].message` says why: `not_found`, `not_yet`, `over`, `used_up`, `other_tickets`, `min_tickets:N` or `min_dates:N`.
+                 *     `order_not_payable`: This order cannot be paid (anymore): it is paid already, or its time is over.
                  *     `amount_too_low`: The total is less than the payment provider takes for one payment (`errors[0].message`, in cents).
                  */
                 409: {

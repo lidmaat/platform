@@ -174,12 +174,24 @@ describe("checkout", () => {
     expect((await failure(checkout(input("x".repeat(43)), now))).code).toBe("cart_not_found");
   });
 
-  it("lets only one of two simultaneous checkouts of a basket through", async () => {
+  it("answers a repeated checkout (its answer got lost) with the order it made, until that is over", async () => {
+    const { performanceId } = await publishedEvent();
+    const [a] = (await seatKeysOf(performanceId)) as [string];
+    const cart = await holdSeats({ token: null, performanceId, seatKeys: [a] });
+    const placed = await checkout(input(cart.token!));
+    expect(await checkout(input(cart.token!))).toEqual(placed);
+    await db().update(order).set({ status: "cancelled" });
+    expect((await failure(checkout(input(cart.token!)))).code).toBe("cart_not_found");
+  });
+
+  it("makes one order of two simultaneous checkouts of a basket", async () => {
     const { performanceId } = await publishedEvent();
     const [a] = (await seatKeysOf(performanceId)) as [string];
     const cart = await holdSeats({ token: null, performanceId, seatKeys: [a] });
     const results = await Promise.allSettled([checkout(input(cart.token!)), checkout(input(cart.token!))]);
-    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    // One order; the other request gets the same one.
+    const placed = results.map((r) => (r.status === "fulfilled" ? r.value.number : r.reason));
+    expect(placed[0]).toEqual(placed[1]);
     expect(await db().select().from(order)).toHaveLength(1);
     expect(await db().select().from(orderLine)).toHaveLength(1);
   });

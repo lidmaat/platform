@@ -443,6 +443,18 @@ describe("POST /orders/{id}/refunds", () => {
       expect(await detailOf(id)).toMatchObject({ refundedCents: 0, refundableCents: 2500, refunds: [{ status: "failed" }] });
     });
 
+    it("pays a part back once when the same request comes again", async () => {
+      const { id, pid } = await refundable();
+      providerRefund.mockResolvedValue({ providerRefundId: "re_1", state: "done" });
+      for (const viaProvider of [true, false]) {
+        const body = { paymentId: pid, amountCents: 1000, viaProvider, requestId: `a-random-request-id-${viaProvider}` };
+        const send = async () => (await call(admin, "POST", `/orders/${id}/refunds`, body)).json();
+        expect(await send()).toEqual(await send());
+      }
+      expect(providerRefund).toHaveBeenCalledOnce();
+      expect(await detailOf(id)).toMatchObject({ refundedCents: 2000 });
+    });
+
     it("follows a refund the provider is still paying back until it is done", async () => {
       const { id, pid } = await refundable();
       providerRefund.mockResolvedValueOnce({ providerRefundId: "re_1", state: "pending" });
@@ -482,6 +494,22 @@ describe("POST /orders/{id}/refunds", () => {
           sql`select o.xmin::text = r.xmin::text as same from "order" o, refund r where o.id = ${id}`,
         );
         expect(rows).toEqual([{ same: true }]);
+      });
+
+      it("flags the order at once when the provider refuses: the mail promised the money", async () => {
+        await paidOrder();
+        const id = await orderId();
+        providerRefund.mockRejectedValueOnce(new ProviderRefusedError("not allowed"));
+        expect((await cancelAndRefund(id)).status).toBe(204);
+        expect(await flagged()).toBe(1);
+      });
+
+      it("flags the order when the provider cannot pay back through Lidmaat", async () => {
+        await paidOrder();
+        const id = await orderId();
+        delete testProvider.refund;
+        expect((await cancelAndRefund(id)).status).toBe(204);
+        expect(await flagged()).toBe(1);
       });
 
       it("flags the order when it turns out later that no money went back", async () => {

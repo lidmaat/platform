@@ -4,7 +4,7 @@ import { ExternalLinkIcon, PlusIcon, XIcon } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { type ChosenExtras, extraChoices, ExtraFields, extrasCents } from "@/components/common/extra-fields";
 import { DiscountCodeField, DiscountLines, useOrderPrice } from "@/components/common/order-price";
 import { SeatMap } from "@/components/seating/seat-map";
@@ -20,7 +20,7 @@ import { type Locale } from "@/core/locale";
 import { CURRENCY } from "@/core/money";
 import { MAX_ATTENDEE_NAME_LENGTH } from "@/core/orders";
 import { apiRequest } from "@/lib/api-client";
-import { useProblemText } from "@/lib/forms";
+import { useProblemText, useRequestId } from "@/lib/forms";
 import type { ExtraForSale } from "@/modules/events";
 import { type Layout, listSeats } from "@/seating/layout";
 
@@ -53,7 +53,6 @@ const MAX_NAME_FIELDS = 200;
 const pickable = (state: SeatStatus) => state === "available" || state === "blocked";
 
 /** Not crypto.randomUUID: that needs https, and a desk may use the server's address in the local network. */
-const randomId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
 
 export function BoxOfficeSale({
   performanceId,
@@ -200,7 +199,7 @@ export function BoxOfficeSale({
     });
   }
 
-  const attempt = useRef<{ content: string; requestId: string } | null>(null);
+  const attempt = useRequestId();
   async function submit(form: FormData, allowSingles: boolean) {
     if (discount.unapplied) {
       discount.apply();
@@ -238,9 +237,7 @@ export function BoxOfficeSale({
     });
     const body = subscriptionId ? { ...sale, subscriptionId } : forPerformance();
     // The same sale sent again (its answer got lost) keeps its id, so it is made once.
-    const content = JSON.stringify(body);
-    if (attempt.current?.content !== content) attempt.current = { content, requestId: randomId() };
-    const { requestId } = attempt.current;
+    const requestId = attempt.of(body);
     const result =
       "subscriptionId" in body
         ? await apiRequest("POST", "/box-office/subscriptions", { body: { ...body, requestId } })
@@ -248,6 +245,8 @@ export function BoxOfficeSale({
     setPending(false);
     if (!result.ok) {
       const problem: Problem = result.problem;
+      // The sale it made is cancelled or ran out since: the next try is a new sale.
+      if (problem.code === "order_not_payable") attempt.renew();
       if (problem.code === "single_seat") setSingles(true);
       else setError(problemText(problem));
       if (problem.code === "price_changed" || problem.code === "discount_code_rejected") discount.refresh();
@@ -261,7 +260,7 @@ export function BoxOfficeSale({
       }
       return;
     }
-    attempt.current = null;
+    attempt.renew();
     setSold(result.data);
     setSingles(false);
     router.refresh();

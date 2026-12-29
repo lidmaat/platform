@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createApi } from "@/api/app";
 import { db } from "@/db";
-import { performance, performanceSeat, seat } from "@/db/schema";
+import { order, performance, performanceSeat, seat } from "@/db/schema";
 import tsjb from "@/seating/fixtures/tsjb-grid.json";
 import { resetDatabase, seedOrg, signInAs, apiCall, json, cookieOf } from "@test/helpers";
 
@@ -60,6 +60,19 @@ const hold = (seatKeys: string[], cookie?: string) =>
   buyer("POST", "/cart/seats", { cookie, origin: ORIGIN, body: { eventSlug, performanceSlug, seatKeys } });
 
 describe("the basket", () => {
+  it("lets the cookie live as long as a basket that started again", async () => {
+    const first = await hold([keys[0]!]);
+    const cookie = cookieOf(first)!;
+    await buyer("POST", "/cart/seats/release", { cookie, origin: ORIGIN, body: { eventSlug, performanceSlug, seatKeys: [keys[0]!] } });
+    await db()
+      .update(order)
+      .set({ expiresAt: new Date(Date.now() + 60_000) });
+    const next = await hold([keys[1]!], cookie);
+    const { expiresAt } = await json<{ expiresAt: string }>(next);
+    const until = /Expires=([^;]+)/i.exec(next.headers.get("set-cookie") ?? "")?.[1];
+    expect(Math.abs(Date.parse(until ?? "") - Date.parse(expiresAt))).toBeLessThan(1000);
+  });
+
   it("starts with the first seat, keeps its secret in an httpOnly cookie and answers without it", async () => {
     expect(await json(buyer("GET", "/cart"))).toEqual({ cart: null });
 
@@ -75,7 +88,8 @@ describe("the basket", () => {
 
     const cookie = cookieOf(res)!;
     const again = await hold([keys[1]!], cookie);
-    expect(again.headers.get("set-cookie")).toBeNull();
+    // The same secret, for as long as the basket now has.
+    expect(cookieOf(again)).toBe(cookie);
     expect((await json<{ totalCents: number }>(again)).totalCents).toBe(2500);
     expect((await json<{ cart: { seats: unknown[] } }>(buyer("GET", "/cart", { cookie }))).cart.seats).toHaveLength(2);
   });

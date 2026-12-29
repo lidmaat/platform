@@ -63,6 +63,15 @@ describe("POST /box-office/orders", () => {
     expect((await sell(admin, { ...body, requestId: "another-request-id" })).status).toBe(409);
   });
 
+  it("does not call a sale that was cancelled since a success", async () => {
+    const body = { seats: [{ seatKey: keys[0], ticketTypeId: adult }], requestId: "a-random-request-id" };
+    await sell(admin, body);
+    await db().update(order).set({ status: "cancelled" });
+    const again = await sell(admin, body);
+    expect(again.status).toBe(409);
+    expect(await again.json()).toMatchObject({ code: "order_not_payable" });
+  });
+
   it("sells seats for cash: confirmed at once, tickets made, the money recorded with who took it", async () => {
     const res = await sell(admin, {
       seats: [

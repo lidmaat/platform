@@ -309,8 +309,9 @@ async function soldBefore(tx: Tx, requestId: string | undefined): Promise<BoxOff
   await advisoryLock(tx, ADVISORY_LOCKS.boxOfficeSale, hash);
   const [made] = await tx.select().from(order).where(eq(order.accessTokenHash, hash));
   if (!made) return null;
-  const status = made.status === "pending_payment" ? "pending_payment" : "confirmed";
-  return { id: made.id, number: made.number!, status, totalCents: made.totalCents, token };
+  // Cancelled or run out since: not a sale to hand tickets for.
+  if (made.status !== "pending_payment" && made.status !== "confirmed") throw new DomainError("order_not_payable");
+  return { id: made.id, number: made.number!, status: made.status, totalCents: made.totalCents, token };
 }
 
 /** Makes the order of a sale at the desk: `holdFor` gives it its seats; paid in cash (or free) it is confirmed on the spot. */

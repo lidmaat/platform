@@ -428,6 +428,37 @@ describe("lock order", () => {
   });
 });
 
+describe("the offer of the waiting list", () => {
+  it("locks the seats it already had together with the new ones, in the fixed order", async () => {
+    const { performances } = await publishedEvent();
+    const performanceId = performances[0]!;
+    // Locked by id: the buyer has the first one and adds the last one.
+    const rows = await db()
+      .select({ id: performanceSeat.seatId, key: seat.seatKey })
+      .from(performanceSeat)
+      .innerJoin(seat, eq(seat.id, performanceSeat.seatId))
+      .where(eq(performanceSeat.performanceId, performanceId))
+      .orderBy(performanceSeat.seatId);
+    const [low, high] = [rows[0]!, rows.at(-1)!];
+    const cart = await holdSeats({ token: null, performanceId, seatKeys: [low.key], allowSingles: true });
+    const offer = new Date(Date.now() + 24 * 60 * 60_000);
+    await db().update(order).set({ expiresAt: offer });
+    await db().update(performanceSeat).set({ holdExpiresAt: offer }).where(eq(performanceSeat.seatId, low.id));
+    const lock = (id: string) => sql`select 1 from performance_seat where performance_id = ${performanceId} and seat_id = ${id} for update`;
+    let adding!: Promise<unknown>;
+    await db().transaction(async (tx) => {
+      await tx.execute(lock(low.id));
+      adding = holdSeats({ token: cart.token!, performanceId, seatKeys: [high.key], allowSingles: true });
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      await tx.execute(sql`set local lock_timeout = '2s'`);
+      // Another buyer who wants both: never waits for someone who waits for them.
+      await tx.execute(lock(high.id));
+    });
+    await adding;
+    expect((await getCart(cart.token!))!.seats).toHaveLength(2);
+  });
+});
+
 describe("expireCarts", () => {
   it("ends baskets whose time is over and frees their seats", async () => {
     const { performances } = await publishedEvent();

@@ -147,13 +147,17 @@ export async function restartIfEmpty(tx: Tx, cart: typeof order.$inferSelect, no
   );
 }
 
+/** Whether the basket is an offer of the waiting list, with more than the normal time. */
+export const hasOfferTime = async (tx: Tx, cart: typeof order.$inferSelect, now: Date) =>
+  cart.expiresAt !== null && cart.expiresAt > holdDeadline(now, await seatHoldMinutes(tx));
+
 /**
  * An offer of the waiting list holds its places for hours. Once the buyer adds something, the basket gets the normal time, or
  * everything they add would be held that long too.
  */
 export async function endOfferTime(tx: Tx, cart: typeof order.$inferSelect, now: Date): Promise<typeof order.$inferSelect> {
+  if (!(await hasOfferTime(tx, cart, now))) return cart;
   const expiresAt = holdDeadline(now, await seatHoldMinutes(tx));
-  if (!cart.expiresAt || cart.expiresAt <= expiresAt) return cart;
   await tx
     .update(performanceSeat)
     .set({ holdExpiresAt: expiresAt })

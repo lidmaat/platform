@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { CancelPerformanceDialog } from "./cancel-performance";
 import { ConfirmDialog, DataTable, type Fail, FormDialog, IconButton, type Run, useConfirm } from "@/components/dashboard/crud";
@@ -380,6 +381,7 @@ export function PerformanceList({
   const { isDraft, venues, defaultLocale } = context;
   const t = useTranslations("events.performance");
   const format = useFormatter();
+  const router = useRouter();
   const restore = useApiAction();
   const setStatus = (p: Performance, status: "scheduled" | "cancelled") =>
     apiRequest("PATCH", "/performances/{id}", { params: { id: p.id }, body: { status } });
@@ -392,7 +394,14 @@ export function PerformanceList({
   const remove = useConfirm(async (dates: Performance[]) => {
     // Trying again after one was refused: those before it are gone already.
     let result: Awaited<ReturnType<typeof drop>> = { ok: true, data: undefined };
-    for (const p of dates) if (result.ok) result = await drop(p);
+    let gone = 0;
+    for (const p of dates) {
+      result = await drop(p);
+      if (!result.ok) break;
+      gone++;
+    }
+    // Some went before it stopped: the list shows what is left (a success refreshes it by itself).
+    if (!result.ok && gone > 0) router.refresh();
     return result;
   });
   // The days with time slots that are open, by their first slot.
@@ -516,13 +525,22 @@ export function PerformanceList({
                       />
                     )}
                     {!isDraft && p.status === "cancelled" && (
-                      <IconButton
-                        icon={<RotateCcwIcon />}
-                        label={t("restore")}
-                        subject={when(p)}
-                        disabled={restore.pending}
-                        onClick={() => void restore.run(() => setStatus(p, "scheduled"))}
-                      />
+                      <>
+                        {/* Cancelling that was interrupted, or an order that could not be cancelled then: go on. */}
+                        <IconButton
+                          icon={<CircleXIcon />}
+                          label={t("cancelRemaining")}
+                          subject={when(p)}
+                          onClick={() => setCancelling(p)}
+                        />
+                        <IconButton
+                          icon={<RotateCcwIcon />}
+                          label={t("restore")}
+                          subject={when(p)}
+                          disabled={restore.pending}
+                          onClick={() => void restore.run(() => setStatus(p, "scheduled"))}
+                        />
+                      </>
                     )}
                     {isDraft && <IconButton icon={<Trash2Icon />} label={t("delete")} subject={when(p)} onClick={() => remove.ask([p])} />}
                   </div>

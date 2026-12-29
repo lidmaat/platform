@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNull, lte, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { performanceSale } from "@/core/availability";
 import { DomainError } from "@/core/errors";
 import { priceInZone, type SeatStatus, soldOn, soldUntil } from "@/core/events";
@@ -18,6 +18,7 @@ import { announceOrder } from "./shared";
 import {
   type Cart,
   endOfferTime,
+  hasOfferTime,
   cartSubscriptionId,
   openCart,
   startCart,
@@ -177,9 +178,14 @@ export async function holdSeats(input: HoldInput, now = new Date()): Promise<Car
     const rule = await singleSeatRuleOf(tx, found.performance.seatingPlanVersionId, found.event.settings.preventSingleSeats);
     const lockKeys = rule ? [...new Set([...keys, ...rule.near(keys)])] : keys;
 
+    // Adding to an offer changes the time of the seats it already has (endOfferTime): locked along with the new ones.
+    const offered =
+      cart && (await hasOfferTime(tx, cart, now)) ? and(eq(performanceSeat.orderId, cart.id), eq(performanceSeat.status, "held")) : null;
+
     // Lock the seats in a fixed order (by id): two requests for overlapping seats cannot deadlock.
     const locked = await tx
       .select({
+        performanceId: performanceSeat.performanceId,
         seatId: performanceSeat.seatId,
         key: seat.seatKey,
         zoneKey: seat.zoneKey,
@@ -192,15 +198,18 @@ export async function holdSeats(input: HoldInput, now = new Date()): Promise<Car
       .innerJoin(seat, eq(seat.id, performanceSeat.seatId))
       // The version as well: then Postgres finds the seats by (version, seat_key) instead of reading the whole hall.
       .where(
-        and(
-          eq(performanceSeat.performanceId, found.performance.id),
-          found.performance.seatingPlanVersionId ? eq(seat.seatingPlanVersionId, found.performance.seatingPlanVersionId) : undefined,
-          inArray(seat.seatKey, lockKeys),
+        or(
+          and(
+            eq(performanceSeat.performanceId, found.performance.id),
+            found.performance.seatingPlanVersionId ? eq(seat.seatingPlanVersionId, found.performance.seatingPlanVersionId) : undefined,
+            inArray(seat.seatKey, lockKeys),
+          ),
+          offered ?? undefined,
         ),
       )
-      .orderBy(asc(performanceSeat.seatId))
+      .orderBy(asc(performanceSeat.seatId), asc(performanceSeat.performanceId))
       .for("update", { of: [performanceSeat] });
-    const seats = locked.filter((s) => keys.includes(s.key));
+    const seats = locked.filter((s) => s.performanceId === found.performance.id && keys.includes(s.key));
     if (seats.length !== keys.length) throw new DomainError("seat_not_found");
 
     // A seat this basket already holds is free to it: re-holding it (a click after a page refresh,
