@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { APIRequestContext } from "@playwright/test";
 import { Client } from "pg";
-import { expect, test } from "./helpers";
+import { ADMIN, expect, test } from "./helpers";
 import { E2E_PORT } from "../playwright.config";
 
 // Everything behind a login is under /dashboard (design doc 14 §4): a visitor without a session goes to the login from every
@@ -59,6 +59,24 @@ test("a visitor without a session goes to the login from any dashboard path", as
     await expect(page, path).toHaveURL(/\/dashboard\/auth\/login$/);
   }
   await context.close();
+});
+
+test("on a phone the menu closes after every link in it", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto("/dashboard/tickets/orders");
+  const menu = page.locator("[data-sidebar=sidebar][data-mobile=true]");
+  const open = async () => {
+    await page.getByRole("button", { name: "Zijbalk tonen of verbergen" }).first().click();
+    await expect(menu).toBeVisible();
+  };
+  await open();
+  await menu.getByRole("link", { name: /Lidmaat/ }).click();
+  await expect(menu).toBeHidden();
+  await open();
+  await menu.getByRole("button", { name: ADMIN.name }).click();
+  await page.getByRole("menuitem", { name: "Accountinstellingen" }).click();
+  await expect(menu).toBeHidden();
+  await expect(page).toHaveURL(/\/dashboard\/account$/);
 });
 
 test("an address with something that only looks like an id is a missing page", async ({ page }) => {

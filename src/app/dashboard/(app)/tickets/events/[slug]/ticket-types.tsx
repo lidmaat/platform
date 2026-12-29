@@ -81,7 +81,7 @@ async function save(
     const typed = text(`early-zone-${z.key}`);
     const cents = parseEuros(typed);
     if (typed && !cents) {
-      fail(t("priceInvalid"), "earlyPrice");
+      fail(t("priceInvalid"), `early-zone-${z.key}`);
       return false;
     }
     if (cents) earlyZonePrices[z.key] = cents;
@@ -276,7 +276,7 @@ function TicketTypeFields({
                   <FieldDescription>{t("earlyZonesHint")}</FieldDescription>
                   <div className="grid gap-4 sm:grid-cols-3">
                     {zones.map((z) => (
-                      <Field key={z.key}>
+                      <Field key={z.key} data-invalid={!!errorFor(`early-zone-${z.key}`) || undefined}>
                         <FieldLabel htmlFor={id(`early-zone-${z.key}`)}>
                           {t("earlyZone", { zone: resolveText(z.name, defaultLocale, defaultLocale) || z.key })}
                         </FieldLabel>
@@ -285,7 +285,11 @@ function TicketTypeFields({
                           name={`early-zone-${z.key}`}
                           inputMode="decimal"
                           defaultValue={ticketType?.earlyZonePrices[z.key] ? centsToInput(ticketType.earlyZonePrices[z.key]!) : ""}
+                          {...invalidProps(id(`early-zone-${z.key}`), errorFor(`early-zone-${z.key}`))}
                         />
+                        {errorFor(`early-zone-${z.key}`) && (
+                          <FieldError id={errorId(id(`early-zone-${z.key}`))}>{errorFor(`early-zone-${z.key}`)}</FieldError>
+                        )}
                       </Field>
                     ))}
                   </div>
@@ -715,14 +719,16 @@ export function TicketTypeList({
                       icon={<ArrowUpIcon />}
                       label={t("moveUp")}
                       subject={name(tt)}
-                      disabled={reorder.pending || i === 0}
+                      pending={reorder.pending}
+                      disabled={i === 0}
                       onClick={() => move(i, -1)}
                     />
                     <IconButton
                       icon={<ArrowDownIcon />}
                       label={t("moveDown")}
                       subject={name(tt)}
-                      disabled={reorder.pending || i === ticketTypes.length - 1}
+                      pending={reorder.pending}
+                      disabled={i === ticketTypes.length - 1}
                       onClick={() => move(i, 1)}
                     />
                     <IconButton

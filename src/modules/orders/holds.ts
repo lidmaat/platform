@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNull, lte, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { performanceSale } from "@/core/availability";
 import { DomainError } from "@/core/errors";
 import { priceInZone, type SeatStatus, soldOn, soldUntil } from "@/core/events";
@@ -17,6 +17,8 @@ import { getRegional } from "@/modules/organization";
 import { announceOrder } from "./shared";
 import {
   type Cart,
+  endOfferTime,
+  hasOfferTime,
   cartSubscriptionId,
   openCart,
   startCart,
@@ -98,14 +100,21 @@ export async function refuseSingleSeats(
   );
 }
 
-/** A performance a buyer may order from now, with its event; the errors say why not. */
-export async function sellablePerformance(tx: Tx, performanceId: string, now: Date) {
+/** A performance with its event, also when its sale is over: a buyer can still empty their basket of it. */
+export async function anyPerformance(tx: Tx, performanceId: string) {
   const [found] = await tx
     .select({ performance, event })
     .from(performance)
     .innerJoin(event, eq(event.id, performance.eventId))
     .where(eq(performance.id, performanceId));
-  if (!found || (found.event.status !== "published" && found.event.status !== "closed") || found.event.visibility === "private") {
+  if (!found) throw new DomainError("performance_not_found");
+  return found;
+}
+
+/** A performance a buyer may order from now, with its event; the errors say why not. */
+export async function sellablePerformance(tx: Tx, performanceId: string, now: Date) {
+  const found = await anyPerformance(tx, performanceId);
+  if ((found.event.status !== "published" && found.event.status !== "closed") || found.event.visibility === "private") {
     throw new DomainError("performance_not_found");
   }
   const salesUntil = (await salesEnds(tx, [found.performance], now)).get(performanceId);
@@ -127,7 +136,8 @@ export type HoldInput = {
 
 /**
  * Seats that change hands leave the basket that held them: its lines go. Only of the order that holds the seat now: an
- * earlier one that bought it and was cancelled keeps its line (and its tickets point at it).
+ * earlier one that bought it and was cancelled keeps its line (and its tickets point at it). An order that waits for
+ * payment keeps them too, until it is ended: a payment that still comes in then finds a seat it lost (`stillHeld`).
  */
 export async function dropHeldLines(
   tx: Tx,
@@ -140,7 +150,11 @@ export async function dropHeldLines(
   await tx
     .delete(orderLine)
     .where(
-      and(eq(orderLine.performanceId, performanceId), sql`(${orderLine.orderId}, ${orderLine.seatId}) in (${sql.join(pairs, sql`, `)})`),
+      and(
+        eq(orderLine.performanceId, performanceId),
+        sql`(${orderLine.orderId}, ${orderLine.seatId}) in (${sql.join(pairs, sql`, `)})`,
+        inArray(orderLine.orderId, tx.select({ id: order.id }).from(order).where(eq(order.status, "cart"))),
+      ),
     );
 }
 
@@ -164,9 +178,14 @@ export async function holdSeats(input: HoldInput, now = new Date()): Promise<Car
     const rule = await singleSeatRuleOf(tx, found.performance.seatingPlanVersionId, found.event.settings.preventSingleSeats);
     const lockKeys = rule ? [...new Set([...keys, ...rule.near(keys)])] : keys;
 
+    // Adding to an offer changes the time of the seats it already has (endOfferTime): locked along with the new ones.
+    const offered =
+      cart && (await hasOfferTime(tx, cart, now)) ? and(eq(performanceSeat.orderId, cart.id), eq(performanceSeat.status, "held")) : null;
+
     // Lock the seats in a fixed order (by id): two requests for overlapping seats cannot deadlock.
     const locked = await tx
       .select({
+        performanceId: performanceSeat.performanceId,
         seatId: performanceSeat.seatId,
         key: seat.seatKey,
         zoneKey: seat.zoneKey,
@@ -179,15 +198,18 @@ export async function holdSeats(input: HoldInput, now = new Date()): Promise<Car
       .innerJoin(seat, eq(seat.id, performanceSeat.seatId))
       // The version as well: then Postgres finds the seats by (version, seat_key) instead of reading the whole hall.
       .where(
-        and(
-          eq(performanceSeat.performanceId, found.performance.id),
-          found.performance.seatingPlanVersionId ? eq(seat.seatingPlanVersionId, found.performance.seatingPlanVersionId) : undefined,
-          inArray(seat.seatKey, lockKeys),
+        or(
+          and(
+            eq(performanceSeat.performanceId, found.performance.id),
+            found.performance.seatingPlanVersionId ? eq(seat.seatingPlanVersionId, found.performance.seatingPlanVersionId) : undefined,
+            inArray(seat.seatKey, lockKeys),
+          ),
+          offered ?? undefined,
         ),
       )
-      .orderBy(asc(performanceSeat.seatId))
+      .orderBy(asc(performanceSeat.seatId), asc(performanceSeat.performanceId))
       .for("update", { of: [performanceSeat] });
-    const seats = locked.filter((s) => keys.includes(s.key));
+    const seats = locked.filter((s) => s.performanceId === found.performance.id && keys.includes(s.key));
     if (seats.length !== keys.length) throw new DomainError("seat_not_found");
 
     // A seat this basket already holds is free to it: re-holding it (a click after a page refresh,
@@ -210,7 +232,13 @@ export async function holdSeats(input: HoldInput, now = new Date()): Promise<Car
     // A ticket type to start from: the first public one that sells now on this date in the seat's zone.
     const { timezone } = await getRegional(tx);
     const types = (await atCurrentPrice(tx, await listTicketTypes(found.event.id, tx), now))
-      .filter((t) => t.visibility === "public" && soldOn(t, found.performance.id) && soldUntil(t, found.performance, timezone) > now)
+      .filter(
+        (t) =>
+          t.visibility === "public" &&
+          t.flexDates === null &&
+          soldOn(t, found.performance.id) &&
+          soldUntil(t, found.performance, timezone) > now,
+      )
       // One seat is no family yet: that ticket type is chosen at checkout, unless there is no other.
       .sort((a, b) => Number(a.persons > 1) - Number(b.persons > 1));
     const lines = seats.map((s) => {
@@ -226,6 +254,7 @@ export async function holdSeats(input: HoldInput, now = new Date()): Promise<Car
     else {
       cart = await restartIfEmpty(tx, cart, now);
       await refuseOtherEvent(tx, cart.id, found.event.id);
+      if (seats.some((s) => !mine(s))) cart = await endOfferTime(tx, cart, now);
     }
     // Re-held seats are already counted in `held`: they replace their line, they do not add a ticket.
     const reheld = seats.filter((s) => s.status === "held" && mine(s));

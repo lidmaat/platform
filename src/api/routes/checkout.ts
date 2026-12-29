@@ -123,6 +123,7 @@ const checkoutRoute = defineRoute({
     "extra_not_available",
     "price_changed",
     "discount_code_rejected",
+    "amount_too_low",
     "attendee_names_required",
   ],
 });

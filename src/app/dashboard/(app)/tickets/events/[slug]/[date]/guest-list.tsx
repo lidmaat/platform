@@ -22,7 +22,7 @@ export function GuestList({ room, tickets }: { room: string; tickets: HallTicket
   const listed = tickets.filter(
     (tk) =>
       (filter === "all" || (filter === "in" ? tk.checkedIn : !tk.checkedIn)) &&
-      (!q || [tk.buyerName, tk.orderNumber, tk.seat ?? "", tk.ticketType].some((v) => v.toLowerCase().includes(q))),
+      (!q || [tk.buyerName, tk.attendeeName ?? "", tk.orderNumber, tk.seat ?? "", tk.ticketType].some((v) => v.toLowerCase().includes(q))),
   );
 
   return (
@@ -56,7 +56,8 @@ export function GuestList({ room, tickets }: { room: string; tickets: HallTicket
           {listed.map((tk) => (
             <li key={tk.id} className="flex flex-wrap items-center justify-between gap-3 p-3">
               <span>
-                <span className="font-medium">{tk.buyerName}</span>
+                <span className="font-medium">{tk.attendeeName ?? tk.buyerName}</span>
+                {tk.attendeeName && <span className="text-muted-foreground"> · {t("boughtBy", { name: tk.buyerName })}</span>}
                 <span className="block text-muted-foreground">
                   {tk.seat ? `${tk.seat} · ` : ""}
                   {tk.ticketType} ·{" "}

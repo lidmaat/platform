@@ -34,6 +34,7 @@ export async function previewEmail(logId: string, orderId: string): Promise<{ su
     organizationName: displayName(org, log.locale),
     appUrl: env().APP_URL,
     brandColor: org?.brandColor,
+    canReply: !!org?.contactEmail,
   });
   return { subject: mail.subject, html: mail.html.replace(HIDDEN_LINK, 'href="#"') };
 }

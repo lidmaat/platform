@@ -21,11 +21,12 @@ youth groups. Seat maps with live seat selection, free and paid tickets, online 
 Requirements: a server with Docker, a domain pointing to it, and an SMTP account for mail.
 [`compose.prod.yaml`](compose.prod.yaml) runs Lidmaat, its background worker, PostgreSQL, Caddy (automatic HTTPS)
 and a daily backup, each with a memory limit you can raise in `.env`.
-It needs the `Caddyfile` and `docker/postgres-init/` next to it, so start from a clone of
-this repository. The app connects as its own database role, not as the PostgreSQL superuser.
+It needs the `Caddyfile` and `docker/postgres-init/` next to it, so start from a clone of the
+[release](https://github.com/lidmaat/platform/releases) you run. The app connects as its own database role, not as the PostgreSQL superuser.
 
 ```bash
-cp .env.example .env        # fill in DOMAIN, APP_URL=https://DOMAIN, LIDMAAT_VERSION,
+git clone --branch vX.Y.Z https://github.com/lidmaat/platform.git lidmaat && cd lidmaat
+cp .env.example .env        # fill in DOMAIN, APP_URL=https://DOMAIN, LIDMAAT_VERSION (X.Y.Z),
                             # POSTGRES_PASSWORD and LIDMAAT_DB_PASSWORD (two different ones),
                             # BETTER_AUTH_SECRET (openssl rand -base64 32), SMTP_URL, MAIL_FROM
 docker compose -f compose.prod.yaml up -d
@@ -40,6 +41,30 @@ background worker as its own container (see `compose.prod.yaml`), never a second
 Running behind your own reverse proxy instead of Caddy? Lidmaat always needs one (it serves plain
 HTTP and trusts `X-Forwarded-For`): set `TRUSTED_PROXIES` to its address (production refuses to start without it) and make sure the app
 port is not reachable from outside.
+
+**Without internet** (a closed network) Lidmaat runs in full, with four things to arrange:
+- **HTTPS**: a public `DOMAIN` needs the internet for its certificate, also to renew it. Use a name that ends in `.internal`
+  (`DOMAIN=tickets.internal`, in the DNS of your network): Caddy then makes the certificate itself. Trust its root on the devices:
+  `docker compose -f compose.prod.yaml cp caddy:/data/caddy/pki/authorities/local/root.crt .`
+- **Mail**: `SMTP_URL` of a mail server in that network.
+- **Updates**: `UPDATE_CHECK=off`, so it does not ask GitHub for a newer release.
+- **Images**: on a machine with internet and the same kind of processor, with this folder and an `.env` that has the same `LIDMAAT_VERSION`:
+
+  ```sh
+  docker compose -f compose.prod.yaml pull
+  for i in $(docker compose -f compose.prod.yaml config --images | sort -u); do docker tag "$i" "${i%@*}"; echo "${i%@*}"; done | xargs docker save -o lidmaat-images.tar
+  ```
+
+  Then on the server. A saved image does not keep its digest everywhere, so the file goes by the version alone (run
+  `git checkout -- compose.prod.yaml` before you fetch the next release):
+
+  ```sh
+  docker load -i lidmaat-images.tar
+  sed -i 's/@sha256:[0-9a-f]*//' compose.prod.yaml
+  ```
+
+Payments through Stripe or Bancontact need the internet; paying at the box office does not.
+
 Security problems: see [SECURITY.md](SECURITY.md).
 
 ### Backups, restoring and upgrading
@@ -63,7 +88,7 @@ The optional `backup-offsite` service copies new backups from `./backups` to S3-
    `OFFSITE_REGION`, `OFFSITE_BUCKET`, `OFFSITE_KEY_ID`, `OFFSITE_APPLICATION_KEY` (and optionally
    `OFFSITE_PREFIX`, default `lidmaat`).
 4. `docker compose -f compose.prod.yaml up -d`, then `docker compose -f compose.prod.yaml logs backup-offsite`
-   must say `offsite copy done`. `docker compose ps` shows it unhealthy when no copy succeeded for 25 hours.
+   must say `offsite copy done`. `docker compose -f compose.prod.yaml ps` shows it unhealthy when no copy succeeded for 25 hours.
 
 Old remote backups disappear only when their lock has expired and a bucket lifecycle rule removes them (set
 "keep only the last version, delete after N days" on the bucket). Keep `.env` apart from the backups, as described below.
@@ -78,7 +103,7 @@ everyone has to sign in again.
 
 **Rotating `BETTER_AUTH_SECRET` as routine** (the secret did not leak): put the new secret in
 `BETTER_AUTH_SECRET` and the old one in `BETTER_AUTH_SECRET_PREVIOUS` (comma-separated for several), then
-restart. Sealed values (payment keys, mail links) and printed ticket QR codes keep working; new seals and QR
+run `docker compose -f compose.prod.yaml up -d` (`restart` does not read `.env` again). Sealed values (payment keys, mail links) and printed ticket QR codes keep working; new seals and QR
 codes use the new secret. Sessions do not survive a rotation: everyone signs in again. Remove the old secret
 from `BETTER_AUTH_SECRET_PREVIOUS` only after the last event whose tickets were printed under it is over.
 
@@ -87,8 +112,8 @@ old secret in `BETTER_AUTH_SECRET_PREVIOUS`: everything it still accepts, whoeve
 With the old secret and the ticket codes (from a copy of the database or a backup), someone can make QR codes
 that scan as genuine tickets. So:
 
-1. Put a new secret in `BETTER_AUTH_SECRET`, leave `BETTER_AUTH_SECRET_PREVIOUS` empty and restart. Everyone
-   signs in again.
+1. Put a new secret in `BETTER_AUTH_SECRET`, leave `BETTER_AUTH_SECRET_PREVIOUS` empty and run
+   `docker compose -f compose.prod.yaml up -d` (`restart` does not read `.env` again). Everyone signs in again.
 2. **Payment keys**: they can no longer be read, so the payment settings show them as empty. Make new keys at the
    provider (in Stripe: a new restricted key and a new webhook secret, and revoke the old ones), enter them under
    Settings → Payments. Do this as soon as possible: until then no one can pay online. Revoking at the provider
@@ -100,7 +125,9 @@ that scan as genuine tickets. So:
    in the scanner's manual search.
 4. **Queued mails** with a one-time link (an invitation, a password reset) are not sent: ask for them again.
 
-Restoring a backup (replace `DATE`; this overwrites what is there now). After losing the database, the newest dump is
+Restoring a backup (replace `DATE`; this overwrites what is there now). To go back to an older version of Lidmaat,
+first set the old `LIDMAAT_VERSION` in `.env` and `git checkout` its tag: a newer version changes the restored database again as
+soon as it starts. After losing the database, the newest dump is
 a nearly empty one, made when the new stack started: take the last one from before the loss.
 
 ```bash
@@ -111,14 +138,21 @@ $C exec -T postgres createdb -U postgres -O lidmaat lidmaat
 $C exec -T postgres pg_restore -U postgres -d lidmaat --no-owner --role=lidmaat < backups/lidmaat-DATE.dump
 $C run --rm --no-deps --entrypoint sh -v ./backups:/backups:ro app \
   -c "find /app/storage -mindepth 1 -delete && tar -xzf /backups/storage-DATE.tar.gz -C /app/storage"
-$C start app worker
+$C up -d && $C restart caddy   # Caddy reads a changed Caddyfile only when it starts
 ```
 
-Upgrading: read the release notes, make a backup now
-(`docker compose -f compose.prod.yaml restart backup` makes one), then set the new
-`LIDMAAT_VERSION` in `.env` and run `docker compose -f compose.prod.yaml up -d`. Migrations run when
-the app starts and only go forward: to go back to the previous version, restore the backup from
-before the upgrade, then set the old `LIDMAAT_VERSION` again. Images are only published per release, never as `latest`:
+Upgrading: read the release notes, then:
+
+```bash
+C="docker compose -f compose.prod.yaml"
+$C restart backup && $C logs -f --since 1m backup   # wait for "backup DATE done", then Ctrl+C
+git fetch --tags && git checkout vX.Y.Z             # the compose file and Caddyfile of that version
+# set LIDMAAT_VERSION=X.Y.Z in .env
+$C pull && $C up -d && $C restart caddy   # Caddy reads a changed Caddyfile only when it starts
+```
+
+Migrations run when the app starts and only go forward: to go back to the previous version, set the old
+`LIDMAAT_VERSION` (and check out its tag), then restore the backup from before the upgrade. Images are only published per release, never as `latest`:
 nothing updates by itself. The sidebar of the dashboard shows the version, and tells an administrator when a newer release exists,
 with these steps (`UPDATE_CHECK=off` in `.env` stops that hourly check of GitHub).
 
@@ -140,7 +174,7 @@ has not finished for 3 minutes, and after 5 minutes it exits so Docker restarts 
 does not crash by itself). The `backup` container turns unhealthy
 (`docker compose -f compose.prod.yaml ps`) when the last database dump or the last copy of the uploaded files is older than 25 hours. The
 Caddy access log leaves out query strings and the tokens in ticket, order, invite and reset links. Error
-responses carry a `requestId`; it finds the line in `docker compose logs app`.
+responses carry a `requestId`; it finds the line in `docker compose -f compose.prod.yaml logs app`.
 
 ## Development
 

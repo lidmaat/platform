@@ -6,6 +6,7 @@
     "language": "Taal",
     "unexpectedError": "Er ging iets mis. Probeer opnieuw.",
     "networkError": "Geen verbinding met de server. Probeer opnieuw.",
+    "timeout": "Dit duurde te lang. Kijk eerst na of het gelukt is voor je opnieuw probeert.",
     "noAccess": "Je hebt hier geen toegang (meer) toe. Meld je opnieuw aan of vraag een beheerder om hulp.",
     "tooManyRequests": "Te veel verzoeken. Wacht even en probeer opnieuw.",
     "cancel": "Annuleren",
@@ -42,6 +43,7 @@
       "available": "Beschikbaar",
       "few_left": "Bijna uitverkocht",
       "all_held": "Alle plaatsen zijn momenteel gereserveerd, probeer het later opnieuw",
+      "all_held_short": "Gereserveerd",
       "sold_out": "Uitverkocht",
       "cancelled": "Geannuleerd",
       "closed": "Verkoop gesloten",
@@ -147,7 +149,7 @@
       "otherEventTitle": "Je winkelmandje is voor een ander evenement",
       "otherEventText": "Een winkelmandje bevat tickets voor één evenement. Rond eerst die bestelling af, of laat de tijd verlopen om hier te kiezen.",
       "otherEventGo": "Naar dat winkelmandje",
-      "expiredText": "Je tijd is om: je plaatsen zijn vrijgegeven. Wat je hier invulde, blijft bewaard: kies opnieuw en kom terug.",
+      "expiredText": "Je tijd is om: je plaatsen zijn vrijgegeven. Je contactgegevens blijven bewaard: kies opnieuw en kom terug.",
       "chooseAgain": "Opnieuw kiezen",
       "free": "Gratis",
       "submitFree": "Bestelling bevestigen",
@@ -167,6 +169,7 @@
       "metaTitle": "Je bestelling",
       "title": "Bestelling {number}",
       "orderedBy": "Besteld door {name} ({email})",
+      "orderedByName": "Besteld door {name}",
       "total": "Totaal",
       "pendingPayment": "In afwachting van betaling. Betaal binnen de tijd om je plaatsen te houden.",
       "tickets": "Tickets",
@@ -283,7 +286,11 @@
         "ordered": "Je hebt je plaatsen besteld. Je vindt ze in de mail van je bestelling.",
         "expired": "De tijd om te bestellen is voorbij. Je staat niet meer op de wachtlijst.",
         "left": "Je staat niet meer op de wachtlijst."
-      }
+      },
+      "leaveTitle": "Van de wachtlijst gaan?",
+      "leaveBody": "Je verliest je plaats in de rij. Je kunt je opnieuw inschrijven, maar dan sta je achteraan.",
+      "declineBody": "De plaatsen die we voor je vasthouden gaan naar de volgende op de lijst. Dit kan niet ongedaan gemaakt worden.",
+      "stay": "Op de lijst blijven"
     }
   },
   "testPayment": {
@@ -439,6 +446,7 @@
     "unknown": "onbekend",
     "cancelled": "Geannuleerd",
     "relatedIn": "binnen",
+    "searching": "Zoeken…",
     "noResults": "Geen resultaten gevonden",
     "counter": "binnen: {count} / {total}",
     "doorCount": "{count} van {total} tickets binnen",
@@ -700,6 +708,8 @@
       "nameHint": "Zoals in de statuten, bv. Toneelschool De Planken vzw.",
       "displayName": "Naam voor bezoekers",
       "displayNameHint": "Optioneel, per taal. Leeg = de officiële naam.",
+      "contactEmail": "Contactadres",
+      "contactEmailHint": "Antwoorden op mails komen hier aan, bv. info@deplanken.be. Leeg = mails vragen niet om te antwoorden.",
       "legalForm": "Rechtsvorm",
       "legalForms": {
         "none": "Kies…",
@@ -898,7 +908,9 @@
       "subject": "Je bestelling {number} is verlopen",
       "preview": "De betaling is niet op tijd gebeurd. Je plaatsen zijn vrijgegeven.",
       "heading": "Je bestelling is verlopen",
-      "body": "We hebben de betaling voor bestelling {number} niet ontvangen binnen de tijd, dus je plaatsen zijn weer vrijgegeven. Heb je wel betaald? Antwoord dan op deze mail, dan zoeken we het uit.",
+      "body": "We hebben de betaling voor bestelling {number} niet ontvangen binnen de tijd, dus je plaatsen zijn weer vrijgegeven.",
+      "paidReply": "Heb je wel betaald? Antwoord dan op deze mail, dan zoeken we het uit.",
+      "paid": "Heb je wel betaald? Neem dan contact op met {organization}, dan zoeken we het uit.",
       "button": "Opnieuw bestellen"
     },
     "orderCancelled": {
@@ -906,21 +918,22 @@
       "preview": "De bestelling is geannuleerd en je tickets zijn niet meer geldig.",
       "heading": "Je bestelling is geannuleerd",
       "body": "Bestelling {number} is geannuleerd. De tickets zijn niet meer geldig en de plaatsen zijn vrijgegeven.",
-      "refund": "Heb je al betaald, dan krijg je je geld terug. We nemen contact met je op over hoe en wanneer. Heb je vragen? Antwoord gewoon op deze mail."
+      "refund": "Heb je al betaald, dan krijg je je geld terug. We nemen contact met je op over hoe en wanneer."
     },
     "ticketsCancelled": {
       "subject": "Tickets van je bestelling {number} geannuleerd",
       "preview": "We hebben {count, plural, one {# ticket} other {# tickets}} geannuleerd; je andere tickets blijven geldig.",
       "heading": "Tickets geannuleerd",
       "body": "Bij bestelling {number} hebben we {count, plural, one {# ticket} other {# tickets}} geannuleerd. Die zijn niet meer geldig; je andere tickets blijven geldig en je kan ze gewoon gebruiken.",
-      "refund": "Heb je al betaald, dan krijg je je geld terug. We nemen contact met je op over hoe en wanneer. Heb je vragen? Antwoord gewoon op deze mail.",
+      "refund": "Heb je al betaald, dan krijg je je geld terug. We nemen contact met je op over hoe en wanneer.",
       "button": "Bekijk je tickets",
       "extrasSubject": "Extra's van je bestelling {number} geannuleerd",
       "extrasHeading": "Extra's geannuleerd",
       "extras": "Bij bestelling {number} hebben we {count, plural, one {# extra} other {# extra's}} geannuleerd."
     },
-    "refunded": "We hebben {amount} teruggestort. Het kan enkele dagen duren voor je het op je rekening ziet. Heb je vragen? Antwoord gewoon op deze mail.",
-    "refundSoon": "We betalen {amount} aan je terug, op de manier waarop je betaald hebt. Het kan enkele dagen duren voor je het op je rekening ziet. Heb je vragen? Antwoord gewoon op deze mail.",
+    "questions": "Heb je vragen? Antwoord gewoon op deze mail.",
+    "refunded": "We hebben {amount} teruggestort. Het kan enkele dagen duren voor je het op je rekening ziet.",
+    "refundSoon": "We betalen {amount} aan je terug, op de manier waarop je betaald hebt. Het kan enkele dagen duren voor je het op je rekening ziet.",
     "performanceCancelled": {
       "subject": "De voorstelling van je bestelling {number} gaat niet door",
       "preview": "De voorstelling is geannuleerd en je tickets zijn niet meer geldig.",
@@ -1433,6 +1446,7 @@
         "passes": "{count, plural, one {# pas blijft} other {# passen blijven}} geldig voor de andere datums. Die kopers krijgen geen mail."
       },
       "cancelPerformance": "Voorstelling annuleren",
+      "cancelRemaining": "Resterende bestellingen annuleren",
       "restore": "Terugzetten",
       "publishedWarning": "Dit evenement is gepubliceerd. Wijzig je datum of uur, verwittig dan zelf de kopers (automatisch volgt later). Het webadres van de voorstelling blijft hetzelfde.",
       "plan": "Zaalplan",
@@ -1495,7 +1509,8 @@
       "tooLarge": "Deze foto is te groot (max. {mb} MB).",
       "save": "Beschrijving opslaan",
       "saved": "Beschrijving opgeslagen.",
-      "savedWithoutAlt": "{count, plural, one {# foto heeft nog geen beschrijving: wie hem niet ziet, mist wat erop staat.} other {# foto's hebben nog geen beschrijving: wie ze niet ziet, mist wat erop staat.}}"
+      "savedWithoutAlt": "{count, plural, one {# foto heeft nog geen beschrijving: wie hem niet ziet, mist wat erop staat.} other {# foto's hebben nog geen beschrijving: wie ze niet ziet, mist wat erop staat.}}",
+      "linkInvalid": "Dit is geen webadres. Voorbeeld: https://voorbeeld.be"
     },
     "image": {
       "title": "Hoofdfoto",
@@ -2294,6 +2309,7 @@
     "cart_empty": "Je winkelmandje is leeg.",
     "order_not_found": "Deze bestelling bestaat niet.",
     "order_not_payable": "Deze bestelling kan niet meer betaald worden: ze is al betaald of de tijd is verstreken.",
+    "amount_too_low": "Dit bedrag is te klein om online te betalen. Kies meer tickets of neem contact op met de organisatie.",
     "payments_unavailable": "Online betalen is nog niet ingesteld.",
     "payment_provider_error": "De betaalprovider nam de betaling niet aan. Probeer het zo meteen opnieuw.",
     "webhook_invalid": "Dit bericht van de betaalprovider kon niet gecontroleerd worden.",
@@ -2482,8 +2498,8 @@
       "refundSettleFailedTitle": "Is {amount} niet teruggestort?",
       "refundSettleFailedBody": "Bevestig dit alleen als je in het dashboard van de betaalprovider ziet dat er geen terugbetaling is, of dat ze mislukt is. Het bedrag kan dan opnieuw terugbetaald worden.",
       "refunded": "Terugbetaald",
-      "attentionTitle": "Betaling die de bestelling niet bevestigt",
-      "attentionBody": "Er is betaald, maar deze betaling kon de bestelling niet bevestigen: ze was al verlopen of geannuleerd, (een deel van) de plaatsen was al ingenomen, of een andere betaling bevestigde haar al. Beslis met de koper: terugbetalen (bij de betaalprovider, en hier registreren) of een nieuwe bestelling maken. Een volledige terugbetaling handelt dit vanzelf af; anders duid je zelf aan dat het afgehandeld is.",
+      "attentionTitle": "Betaling die aandacht vraagt",
+      "attentionBody": "Er is betaald, maar deze betaling kon de bestelling niet bevestigen (ze was al verlopen of geannuleerd, (een deel van) de plaatsen was al ingenomen, of een andere betaling bevestigde haar al), of een terugbetaling is mislukt of kan niet via Lidmaat. Beslis met de koper: terugbetalen (bij de betaalprovider, en hier registreren) of een nieuwe bestelling maken. Een volledige terugbetaling handelt dit vanzelf af; anders duid je zelf aan dat het afgehandeld is.",
       "attentionResolve": "Afgehandeld",
       "attentionResolveTitle": "Als afgehandeld aanduiden?",
       "attentionResolveBody": "De melding verdwijnt voor iedereen. Doe dit pas als je met de koper hebt afgesproken wat er met het geld gebeurt (terugbetaald of een nieuwe bestelling).",
@@ -2634,7 +2650,8 @@
     "justSold": "Net verkocht; de gegevens worden geladen.",
     "noPlan": "Deze speeldatum heeft geen zaalplan: de plaatsen zijn vrij.",
     "toGuests": "Bekijk wie er komt.",
-    "keptForRenewal": "vrijgehouden voor een abonnee van vorig seizoen"
+    "keptForRenewal": "vrijgehouden voor een abonnee van vorig seizoen",
+    "boughtBy": "besteld door {name}"
   },
   "settingsTabs": {
     "title": "Instellingen",
@@ -2858,7 +2875,7 @@
   },
   "twoFactorReminder": {
     "title": "Zet tweestapsverificatie aan",
-    "description": "Met je rol kun je accounts en instellingen beheren. We raden sterk aan om tweestapsverificatie (2FA) te gebruiken: met één gelekt wachtwoord kan iemand anders anders alles overnemen.",
+    "description": "Met je rol kun je accounts en instellingen beheren. We raden sterk aan om tweestapsverificatie (2FA) te gebruiken: met één gelekt wachtwoord kan iemand anders alles overnemen.",
     "action": "2FA instellen",
     "dismiss": "Verberg voor vandaag"
   },
@@ -2877,11 +2894,12 @@
     "title": "Lidmaat {version} is beschikbaar",
     "running": "Je draait {current}.",
     "notes": "Wat is er nieuw?",
-    "stepBackup": "Maak eerst een back-up:",
+    "stepBackup": "Maak eerst een back-up en wacht tot er \"backup … done\" staat (stop met Ctrl+C):",
     "stepVersion": "Zet de versie in het .env-bestand naast compose.prod.yaml:",
     "stepPull": "Haal de nieuwe versie op en start opnieuw:",
     "hosted": "Je instantie wordt gehost door Lidmaat. Bijwerken doe je in het Lidmaat-dashboard: nu meteen, of automatisch 's nachts.",
-    "toDashboard": "Naar het dashboard"
+    "toDashboard": "Naar het dashboard",
+    "stepFiles": "Haal de bestanden van die versie op, in de map met compose.prod.yaml:"
   },
   "subscriptions": {
     "title": "Abonnementen",
@@ -2974,7 +2992,11 @@
       "order": "Bestelling",
       "previous": "{number} (vorige)",
       "link": "Persoonlijke link",
-      "openLink": "Openen"
+      "openLink": "Openen",
+      "startTitle": "Verlengen starten?",
+      "startBody": "Alle abonnees van het vorige abonnement krijgen nu een mail met hun persoonlijke link, en hun stoelen worden vrijgehouden. Verstuurde mails kun je niet terughalen.",
+      "remindTitle": "Herinnering sturen?",
+      "remindBody": "{count, plural, one {# abonnee die nog niet verlengde krijgt} other {# abonnees die nog niet verlengden krijgen}} nu een mail."
     }
   },
   "discounts": {

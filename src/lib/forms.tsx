@@ -2,7 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
-import { type FormEvent, useState, useTransition } from "react";
+import { type FormEvent, useRef, useState, useTransition } from "react";
 import type { Problem } from "@/core/errors";
 import { type LocalizedText } from "@/core/text";
 import type { Locale } from "@/core/locale";
@@ -71,6 +71,7 @@ export function useProblemText() {
     // A code that carries a number (price_changed, capacity_below_taken) has it as the first problem's message.
     if (t.has(`errors.${code}` as never)) return t(`errors.${code}` as never, { value: problem.errors?.[0]?.message ?? "" } as never);
     if (code === "network_error") return t("common.networkError");
+    if (code === "timeout") return t("common.timeout");
     if (NO_ACCESS.includes(code)) return t("common.noAccess");
     if (code === "too_many_requests") return t("common.tooManyRequests");
     return t("common.unexpectedError");
@@ -112,6 +113,8 @@ export function useApiAction({ fields = {}, refresh = true }: { fields?: ErrorFi
 
   return {
     run,
+    /** Opens a page after a success; busy until it is there, so nothing is sent twice. */
+    go: (path: string, how: "push" | "replace" = "push") => startRefresh(() => router[how](path)),
     pending: calling > 0 || refreshing,
     /** The error of the whole form, if any. */
     error: failure && !failure.field ? failure.text : null,
@@ -120,6 +123,26 @@ export function useApiAction({ fields = {}, refresh = true }: { fields?: ErrorFi
     /** An error found before calling the API. */
     fail: (text: string, field: string | null = null) => setFailure({ text, field }),
     clearError: () => setFailure(null),
+  };
+}
+
+const randomId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+
+/**
+ * The `requestId` of a request that must happen once: the same as long as its content is, so sending it again after its
+ * answer got lost repeats it. `renew` when it got its answer: the same content is then a new request.
+ */
+export function useRequestId() {
+  const attempt = useRef<{ content: string; id: string } | null>(null);
+  return {
+    of(body: unknown): string {
+      const content = JSON.stringify(body);
+      if (attempt.current?.content !== content) attempt.current = { content, id: randomId() };
+      return attempt.current.id;
+    },
+    renew() {
+      attempt.current = null;
+    },
   };
 }
 

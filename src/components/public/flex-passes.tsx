@@ -1,17 +1,17 @@
 "use client";
 
 import { useFormatter, useLocale, useTranslations } from "next-intl";
-import { useCallback, useEffect, useState } from "react";
-import { type Cart, CartSummary, ticketCount, useBasketText, useCountdown } from "@/components/public/cart-summary";
-import { releaseSeat, useAnnouncer } from "@/components/public/use-basket";
+import { useCallback, useRef, useState } from "react";
+import { type Cart, CartSummary, endOf, ticketCount, useBasketEnd, useBasketText } from "@/components/public/cart-summary";
+import { releaseSeat, useAnnouncer, useBasketRead } from "@/components/public/use-basket";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
 import { earlyText } from "@/core/events";
 import type { Locale } from "@/core/locale";
 import { resolveText } from "@/core/text";
 import { type ApiResult, apiRequest } from "@/lib/api-client";
 import { useApiAction } from "@/lib/forms";
 import type { PublicFlexPass } from "@/modules/events";
+import { BusyButton } from "@/components/common/busy-button";
 
 // Flex passes on the event's page: the buyer ticks as many dates as the pass is for, and it goes in the basket below. Again
 // for somebody else.
@@ -40,21 +40,14 @@ export function FlexPasses({
   const [expired, setExpired] = useState(false);
   const [chosen, setChosen] = useState<Record<string, string[]>>({});
 
-  useEffect(() => {
-    let cancelled = false;
-    void apiRequest("GET", "/cart").then((r) => {
-      if (!cancelled && r.ok) setCart(r.data.cart);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const basket = useBasketRead(setCart);
+  const heading = useRef<HTMLHeadingElement>(null);
   const over = useCallback(() => {
     setCart(null);
     setExpired(true);
   }, []);
   const empty = ticketCount(cart) === 0;
-  const left = useCountdown(empty ? null : cart!.expiresAt, over);
+  useBasketEnd(endOf(cart), over);
 
   async function change(call: () => Promise<ApiResult<Cart>>, done?: () => void) {
     if (pending) return;
@@ -64,6 +57,8 @@ export function FlexPasses({
       const result = await call();
       if (result.ok) {
         setCart(result.data);
+        // The basket goes with its last line, and the focus on it.
+        if (!empty && ticketCount(result.data) === 0) heading.current?.focus();
         announce(basketText(result.data));
         done?.();
       }
@@ -75,7 +70,7 @@ export function FlexPasses({
   return (
     <section aria-labelledby="flex" className="space-y-5 rounded-xl border bg-card p-5 text-sm shadow-sm">
       {region}
-      <h2 id="flex" className="font-semibold text-muted-foreground">
+      <h2 id="flex" ref={heading} tabIndex={-1} className="font-semibold text-muted-foreground focus:outline-none">
         {t("title")}
       </h2>
       {passes.map((pass) => {
@@ -123,10 +118,11 @@ export function FlexPasses({
                 );
               })}
             </ul>
-            <Button
+            <BusyButton
               type="button"
               size="sm"
-              disabled={pending || !enough}
+              pending={pending}
+              disabled={!enough}
               onClick={() =>
                 void change(
                   () => apiRequest("POST", "/cart/flex-passes", { body: { eventSlug, ticketTypeId: pass.id, performanceSlugs: dates } }),
@@ -135,10 +131,11 @@ export function FlexPasses({
               }
             >
               {enough ? t("add") : t("chosen", { count: dates.length, total: pass.flexDates })}
-            </Button>
+            </BusyButton>
           </fieldset>
         );
       })}
+      {basket.alert}
       {(error || expired) && (
         <Alert variant={error ? "destructive" : undefined}>
           <AlertDescription>{error ?? tCart("expired")}</AlertDescription>
@@ -151,7 +148,6 @@ export function FlexPasses({
           </h3>
           <CartSummary
             cart={cart}
-            left={left}
             performanceSlug=""
             timeZone={timeZone}
             fallback={fallback}

@@ -10,7 +10,7 @@ import { db, lockRow, one, type Reader, type Tx } from "@/db";
 import { event, order, orderLine, performance, performanceSeat, seat, waitingListEntry } from "@/db/schema";
 import { recordChange } from "@/modules/audit";
 import { frozenLayout } from "@/modules/events/frozen-layout";
-import { liveStatus, placesOf, salesEnds } from "@/modules/events/places";
+import { liveStatus, placesOf, salesEnds, zonesNotForSale } from "@/modules/events/places";
 import { listTicketTypes } from "@/modules/events/ticket-types";
 import { queueEmail } from "@/modules/mail/send";
 import { type Cart, holdSeats, setPlaces } from "@/modules/orders";
@@ -99,25 +99,35 @@ export async function joinWaitingList(input: JoinInput, now = new Date()): Promi
       .from(waitingListEntry)
       .where(and(eq(waitingListEntry.performanceId, input.performanceId), inArray(waitingListEntry.status, ["waiting", "offered"])));
     let entry = active.find((e) => e.email === input.email);
-    if (!entry) {
+    const [bought] = entry?.orderId
+      ? await tx
+          .select({ id: order.id })
+          .from(order)
+          .where(and(eq(order.id, entry.orderId), inArray(order.status, ["pending_payment", "confirmed"])))
+      : [];
+    if (!entry || bought) {
       const free = (await placesOf(tx, [found.performance], now)).get(input.performanceId)!.free;
       if (free >= quantity && !active.some((e) => e.status === "waiting")) throw new DomainError("waiting_list_closed");
       const token = newToken();
+      const wanted = { firstName: input.firstName, lastName: input.lastName, locale: input.locale, quantity, tickets };
       entry = one(
-        await tx
-          .insert(waitingListEntry)
-          .values({
-            performanceId: input.performanceId,
-            firstName: input.firstName,
-            lastName: input.lastName,
-            email: input.email,
-            locale: input.locale,
-            quantity,
-            tickets,
-            tokenHash: hashToken(token),
-            tokenSealed: seal(token, TOKEN_PURPOSE),
-          })
-          .returning(),
+        entry
+          ? // Bought what was offered, and wants more: they start again at the end, with the page they have.
+            await tx
+              .update(waitingListEntry)
+              .set({ ...wanted, status: "waiting", orderId: null, offeredAt: null, skippedAt: null, createdAt: sql`now()` })
+              .where(eq(waitingListEntry.id, entry.id))
+              .returning()
+          : await tx
+              .insert(waitingListEntry)
+              .values({
+                ...wanted,
+                performanceId: input.performanceId,
+                email: input.email,
+                tokenHash: hashToken(token),
+                tokenSealed: seal(token, TOKEN_PURPOSE),
+              })
+              .returning(),
       );
     }
     const token = unsealOrNull(entry.tokenSealed, TOKEN_PURPOSE) as string | null;
@@ -298,12 +308,13 @@ async function endOffers(): Promise<number> {
 /** The free seats for an offer: next to each other when there are, else the first ones of the plan. */
 async function seatsToOffer(p: typeof performance.$inferSelect, quantity: number, now: Date): Promise<string[]> {
   const rows = await db()
-    .select({ key: seat.seatKey, status: liveStatus(now) })
+    .select({ key: seat.seatKey, zone: seat.zoneKey, status: liveStatus(now) })
     .from(performanceSeat)
     .innerJoin(seat, eq(seat.id, performanceSeat.seatId))
     .where(eq(performanceSeat.performanceId, p.id))
     .orderBy(asc(seat.sortOrder), asc(seat.id));
-  const free = rows.filter((r) => r.status === ("available" satisfies SeatStatus)).map((r) => r.key);
+  const offSale = (await zonesNotForSale(db(), [p.id])).get(p.id) ?? [];
+  const free = rows.filter((r) => r.status === ("available" satisfies SeatStatus) && !offSale.includes(r.zone ?? "")).map((r) => r.key);
   const layout = p.seatingPlanVersionId ? await frozenLayout(db(), p.seatingPlanVersionId) : null;
   return (layout && bestSeats(layout, quantity, (key) => free.includes(key))) ?? free.slice(0, quantity);
 }
@@ -312,6 +323,8 @@ async function seatsToOffer(p: typeof performance.$inferSelect, quantity: number
 async function holdFor(p: typeof performance.$inferSelect, entry: Entry, now: Date): Promise<string> {
   if (p.seatingPlanId !== null) {
     const seatKeys = await seatsToOffer(p, entry.quantity, now);
+    // Some were sold since they were counted: nobody gets fewer than they asked for, they keep their turn.
+    if (seatKeys.length < entry.quantity) throw new DomainError("seat_taken");
     return (await holdSeats({ token: null, performanceId: p.id, seatKeys, allowSingles: true, forWaiting: true }, now)).token!;
   }
   let token: string | null = null;
@@ -324,7 +337,9 @@ async function holdFor(p: typeof performance.$inferSelect, entry: Entry, now: Da
     if (token) await dropHold(token, now);
     throw err;
   }
-  return token!;
+  // Joined while the date had seats, so no ticket types were asked for.
+  if (!token) throw new DomainError("ticket_type_not_found");
+  return token;
 }
 
 const dropHold = (cartToken: string, now: Date) =>
@@ -407,8 +422,12 @@ export async function offerFreePlaces(now = new Date()): Promise<{ offered: numb
         const cartToken = await holdFor(p, next, now);
         if (await sendOffer(next.id, cartToken, e.settings.offerHours ?? DEFAULT_OFFER_HOURS, salesEnd, now)) offered++;
       } catch (err) {
-        if (!(err instanceof DomainError)) throw err;
-        logger.info({ code: err.code, performanceId: p.id }, "could not offer places to someone on the waiting list");
+        const code = err instanceof DomainError ? err.code : null;
+        if (code) logger.info({ code, performanceId: p.id }, "could not offer places to someone on the waiting list");
+        else logger.error({ err, performanceId: p.id }, "offering places to someone on the waiting list failed");
+        // Someone was faster (the box office): no reason to lose their turn. Not when a ticket type's own limit is full.
+        const lost = code === "seat_taken" || (await placesOf(db(), [p], now)).get(p.id)!.free < next.quantity;
+        if (lost) continue;
         await db()
           .update(waitingListEntry)
           .set({ skippedAt: now })

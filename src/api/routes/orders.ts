@@ -192,7 +192,13 @@ const refundRoute = defineRoute({
     "otherwise the money was paid back outside Lidmaat (the provider's portal, a bank transfer) and only recorded here. " +
     "A confirmed order keeps the value of its valid tickets: cancel tickets first to pay them back.",
   params: IdParams,
-  body: RefundBody.extend({ paymentId: z.uuid(), viaProvider: z.boolean().default(false) }),
+  body: RefundBody.extend({
+    paymentId: z.uuid(),
+    viaProvider: z.boolean().default(false),
+    requestId: z.string().min(16).max(100).optional().openapi({
+      description: "Random, new for every refund. Send the same one again when no answer came: the refund is made once.",
+    }),
+  }),
   ok: [
     201,
     "Recorded",
@@ -234,6 +240,9 @@ const boxOfficeBuyer = {
   }),
   locale: LocaleSchema,
   payment: z.enum(BOX_OFFICE_PAYMENTS),
+  requestId: z.string().min(16).max(100).optional().openapi({
+    description: "Random, new for every sale. Send the same one again when no answer came: the sale is made once.",
+  }),
   discountCode: TypedCodeSchema.default(null),
   expectedTotalCents: z.number().int().min(0).optional().openapi({
     description: "The total on the screen at the desk. When it is another one now, nothing is sold: `price_changed`.",
@@ -332,6 +341,8 @@ const sellRoute = defineRoute({
     "price_changed",
     "discount_code_rejected",
     "payments_unavailable",
+    "order_not_payable",
+    "amount_too_low",
   ],
 });
 
@@ -356,6 +367,8 @@ const sellSubscriptionRoute = defineRoute({
     "price_changed",
     "discount_code_rejected",
     "payments_unavailable",
+    "order_not_payable",
+    "amount_too_low",
   ],
 });
 

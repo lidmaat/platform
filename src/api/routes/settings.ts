@@ -35,6 +35,7 @@ const SettingsSchema = z
     icon: orNull(FileSchema).openapi({ description: "Browser tab icon of the public pages." }),
     iconDark: orNull(FileSchema).openapi({ description: "Tab icon for dark mode; empty = `icon`." }),
     websiteUrl: z.string().nullable().openapi({ example: "https://www.deplanken.be" }),
+    contactEmail: z.string().nullable().openapi({ description: "Where replies to the mails go.", example: "info@deplanken.be" }),
     termsUrl: z
       .string()
       .nullable()
@@ -106,6 +107,7 @@ const PatchSchema = z
     iconFileId: z.uuid().nullable().openapi({ description: "Id of a file uploaded with purpose `icon`." }),
     iconDarkFileId: z.uuid().nullable().openapi({ description: "Id of a file uploaded with purpose `icon`." }),
     websiteUrl: PublicUrlSchema,
+    contactEmail: orNull(z.string().trim().pipe(z.email().max(254))),
     termsUrl: PublicUrlSchema,
     privacyUrl: PublicUrlSchema,
   })

@@ -103,20 +103,28 @@ services:
     command:
       - |
         set -o pipefail
+        started=0
         while true; do
-          stamp=$$(date +%Y%m%d-%H%M%S)
+          # After a restart of the server this container can be ready before the database is.
+          until pg_isready -h db -q; do sleep 2; done
+          # A new name once a day: a retry makes only what is missing, or failing uploads would fill the shared disk with dumps.
+          if [ $$(($$(date +%s) - started)) -ge 82800 ]; then
+            started=$$(date +%s)
+            stamp=$$(date +%Y%m%d-%H%M%S)
+          fi
           file=/backups/lidmaat-$$stamp.dump
           uploads=/backups/storage-$$stamp.tar.gz
           # The database, then the uploaded files. Tar ends with 1 when a file changed while it was read: still a good archive.
-          if pg_dump -h db -U postgres -Fc lidmaat > "$$file.tmp" && mv "$$file.tmp" "$$file" && touch /tmp/backup-ok &&
+          if { [ -e "$$file" ] || { pg_dump -h db -U postgres -Fc lidmaat > "$$file.tmp" && mv "$$file.tmp" "$$file"; }; } && touch /tmp/backup-ok &&
             { tar -czf "$$uploads.tmp" -C /storage . || [ $$? -eq 1 ]; } && mv "$$uploads.tmp" "$$uploads"; then
             echo "backup ok: $$file $$uploads"
             # Only after a good backup: while they fail, the old ones are all there is.
             find /backups -name 'lidmaat-*.dump' -mtime +14 -delete
             find /backups -name 'storage-*.tar.gz' -mtime +14 -delete
           else
-            rm -f /tmp/backup-ok "$$file.tmp" "$$uploads.tmp"; echo "backup FAILED, trying again in an hour" >&2
-            sleep 3600
+            rm -f /tmp/backup-ok "$$file.tmp" "$$uploads.tmp"; echo "backup FAILED, trying again in 5 minutes" >&2
+            # Not longer: a changed setting (a domain, mail) stops the app until this container is healthy.
+            sleep 300
             continue
           fi
           sleep 86400

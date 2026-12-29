@@ -5,7 +5,7 @@
 export const NAME_CARD_FIELDS = ["name", "seat"] as const;
 export type NameCardFieldKind = (typeof NAME_CARD_FIELDS)[number];
 
-/** The three fonts every PDF reader has (Helvetica, Times, Courier): nothing to embed. */
+/** The three fonts every PDF reader has (Helvetica, Times, Courier); a name with other letters gets an embedded stand-in (pdf-fonts.ts). */
 export const NAME_CARD_FONTS = ["sans", "serif", "mono"] as const;
 export type NameCardFont = (typeof NAME_CARD_FONTS)[number];
 

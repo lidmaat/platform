@@ -30,7 +30,7 @@ Not shipped: `test/`, `e2e/`, `scripts/` (load tests, build helpers), `**/*.test
   Controls: every staff API body, uploads, scans. Trusted for: exactly the permissions of their role
   (`src/core/security/permissions.ts`).
 - P6 Administrator / owner: staff with `settings.manage`, `staff.manage`, `roles.manage`. Controls: organization
-  settings, payment provider keys, SMTP server, roles, invites, event content. Trusted for: running the organization;
+  settings, payment provider keys, roles, invites, event content. Trusted for: running the organization;
   not for taking over from the owner or removing the last admin.
 - P7 Setup-code holder: before the instance is set up, whoever has `SETUP_TOKEN` or the one-time code from the server
   log. Controls: organization name, first admin, payment and mail settings. Trusted for: setting up once.
@@ -47,7 +47,7 @@ Not shipped: `test/`, `e2e/`, `scripts/` (load tests, build helpers), `**/*.test
   log (GDPR).
 - A4 Staff accounts and roles: control over the organization, its exports, refunds and settings.
 - A5 Ticket validity: a forged or reused ticket admitted at the door.
-- A6 `BETTER_AUTH_SECRET` and what is derived from it: sessions, sealed secrets (payment keys, SMTP password, queued
+- A6 `BETTER_AUTH_SECRET` and what is derived from it: sessions, sealed secrets (payment keys, queued
   mail links), the ticket signing key.
 - A7 Mail reputation: the instance sends mail from the organization's server.
 - A8 Availability during a sale (one web process).
@@ -146,7 +146,7 @@ Not shipped: `test/`, `e2e/`, `scripts/` (load tests, build helpers), `**/*.test
 ### S4 Staff API and dashboard
 - paths: `src/api/app.ts`, `src/api/kit.ts`, `src/api/middleware.ts`, `src/api/routes/*.ts`, `src/app/dashboard/**`, `src/modules/venues/**`, `src/modules/seasons/**`, `src/modules/organization/**`, `src/modules/mail/**`, `src/modules/audit/**`, `src/core/**`
 - reached by: P5, P6
-- input: JSON bodies (seating layouts up to 2 MB), uploads, rich text, CSV export requests, SMTP and payment settings
+- input: JSON bodies (seating layouts up to 2 MB), uploads, rich text, CSV export requests, payment settings
 - invariants:
   - I14 Every route made with `defineRoute` requires a staff session, plus its `perm`, unless it says `auth: "public"`
     or `"user"`. Enforced: `src/api/kit.ts` `defineRoute`; `src/api/middleware.ts` `requireStaff`.
@@ -178,14 +178,14 @@ Not shipped: `test/`, `e2e/`, `scripts/` (load tests, build helpers), `**/*.test
 ### S6 Setup, health and usage
 - paths: `src/api/routes/setup.ts`, `src/api/routes/usage.ts`, `src/modules/setup/**`, `src/modules/usage/**`, `src/app/setup/**`
 - reached by: P1, P7, P8
-- input: setup code (body or Bearer), organization and admin details, SMTP test target, usage token
+- input: setup code (body or Bearer), organization and admin details, usage token
 - invariants:
-  - I22 Setup and its mail test are refused once the instance is set up, need the setup code (constant-time compare)
-    and are limited per network; only one organization row can ever be inserted. Enforced: `src/api/routes/setup.ts`
+  - I22 Setup is refused once the instance is set up, needs the setup code (constant-time compare)
+    and is limited per network; only one organization row can ever be inserted. Enforced: `src/api/routes/setup.ts`
     `requireSetupCode`; `src/modules/setup/index.ts` `checkSetupCode` `completeSetup`.
   - I23 `/usage` answers 404 unless a valid dashboard-signed token is sent and a dashboard key is configured.
     Enforced: `src/modules/usage/index.ts` `dashboardMayReadUsage`.
-- sinks: first admin account, sealed payment keys, outgoing SMTP connection
+- sinks: first admin account
 
 ### S7 Live updates
 - paths: `src/api/routes/realtime.ts`, `src/modules/realtime/**`, `src/core/security/realtime-rooms.ts`

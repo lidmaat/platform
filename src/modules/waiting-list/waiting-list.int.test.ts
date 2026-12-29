@@ -1,9 +1,10 @@
-import { asc } from "drizzle-orm";
+import { asc, eq, inArray } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createApi } from "@/api/app";
 import { db } from "@/db";
-import { emailLog, waitingListEntry } from "@/db/schema";
+import { emailLog, seat, ticketType, waitingListEntry } from "@/db/schema";
 import { SYSTEM_ACTOR } from "@/modules/audit";
+import { standingOfPerformance } from "@/modules/events/places";
 import { cancelOrder, checkout, expireCarts, getCart, holdSeats, sellAtBoxOffice, setPlaces } from "@/modules/orders";
 import { unsealOrNull } from "@/server/seal";
 import { apiCall, failure, json, resetDatabase, seedOrg, signInAs } from "@test/helpers";
@@ -131,6 +132,12 @@ describe("places that come free", () => {
     await checkout({ token: cartToken, buyer: { ...buyer, email: "cis@example.com" }, locale: "nl", choices: [] });
     expect((await findWaiting(await tokenOf("cis")))!.standing).toBe("ordered");
     expect((await failure(leaveWaitingList(await tokenOf("cis")))).code).toBe("waiting_list_no_offer");
+
+    // Who bought can wait for more places, behind the others.
+    await join(date.id, "cis", typeId, 2);
+    expect(await standing(ev.id)).toEqual(["bo:waiting", "dirk:waiting", "cis:waiting"]);
+    expect(await findWaiting(await tokenOf("cis"))).toMatchObject({ standing: "waiting", quantity: 2 });
+    expect((await mails()).at(-1)).toBe("cis:waitingJoined");
   });
 
   it("go to the next when the offer runs out, and when someone says no", async () => {
@@ -213,4 +220,67 @@ it("gives the basket to the browser with the link, and forgets everyone after th
   expect(await standing(ev.id)).toEqual(["bo:left"]);
   expect(await pruneWaitingLists()).toBe(0);
   expect(await pruneWaitingLists(new Date(`${year}-07-03T20:00:00+02:00`))).toBe(1);
+});
+
+describe("a waiting list that does not fit", () => {
+  it("does not count free seats no buyer can have", async () => {
+    const { eventId, performanceId, typeIds } = await publishedRowEvent(admin);
+    const keys = await seatKeysOf(performanceId);
+    // The last three seats are a balcony that only the box office sells.
+    await db()
+      .update(seat)
+      .set({ zoneKey: "balcony" })
+      .where(inArray(seat.seatKey, keys.slice(3)));
+    await db()
+      .update(ticketType)
+      .set({ zonePrices: { balcony: null } })
+      .where(eq(ticketType.id, typeIds[0]!));
+    expect((await call("PATCH", `/events/${eventId}`, { waitingList: true })).status).toBe(200);
+    const sold: string[] = [];
+    for (const seatKey of keys.slice(0, 3))
+      sold.push(
+        (
+          await sellAtBoxOffice(
+            {
+              ...{ performanceId, places: [], buyer, locale: "nl", payment: "cash", allowSingles: true },
+              seats: [{ seatKey, ticketTypeId: typeIds[0]! }],
+            },
+            SYSTEM_ACTOR,
+          )
+        ).id,
+      );
+    expect(await standingOfPerformance(db(), performanceId)).toMatchObject({ availability: "sold_out" });
+    await joinWaitingList({ performanceId, firstName: "bo", lastName: "X", email: "bo@example.com", locale: "nl", quantity: 1 });
+    expect(await offerFreePlaces()).toEqual({ offered: 0, ended: 0 });
+    await cancel(sold[1]!);
+    expect(await offerFreePlaces()).toEqual({ offered: 1, ended: 0 });
+    expect(await findWaiting(await tokenOf("bo"))).toMatchObject({ seats: [{ label: "2" }] });
+  });
+
+  it("does not stop the offers of other dates", async () => {
+    const first = await soldOut();
+    const second = await soldOut();
+    await join(first.date.id, "bo", first.typeId, 1);
+    await join(second.date.id, "cis", second.typeId, 1);
+    // Asked for when the date had seats: the entry names no ticket types.
+    await db().update(waitingListEntry).set({ tickets: [] }).where(eq(waitingListEntry.firstName, "bo"));
+    await cancel(first.orders[0]!);
+    await cancel(second.orders[0]!);
+    expect(await offerFreePlaces()).toEqual({ offered: 1, ended: 0 });
+    expect(await standing(second.ev.id)).toEqual(["cis:offered"]);
+  });
+
+  it("gives an offered basket the normal time once more is added to it", async () => {
+    const { ev, date, typeId, orders } = await soldOut();
+    const other = await json<{ id: string }>(
+      call("POST", `/events/${ev.id}/performances`, { startsAt: `${year}-07-02T20:00:00+02:00`, capacity: 5 }),
+    );
+    await join(date.id, "bo", typeId, 1);
+    await cancel(orders[0]!);
+    await offerFreePlaces();
+    const { cartToken, expiresAt } = await openOffer(await tokenOf("bo"));
+    expect(expiresAt.getTime()).toBeGreaterThan(later(11).getTime());
+    const more = await setPlaces({ token: cartToken, performanceId: other.id, ticketTypeId: typeId, quantity: 2 });
+    expect(more.expiresAt.getTime()).toBeLessThan(later(1).getTime());
+  });
 });

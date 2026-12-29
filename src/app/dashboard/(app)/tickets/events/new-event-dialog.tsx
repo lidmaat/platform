@@ -4,7 +4,6 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { submitHandler, useApiAction } from "@/lib/forms";
 import { PlusIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { MAX_TITLE_LENGTH, ROUTES } from "@/core/constants";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -14,6 +13,7 @@ import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui
 import { Input } from "@/components/ui/input";
 import { LOCALE_NAMES, type Locale } from "@/core/locale";
 import { apiRequest } from "@/lib/api-client";
+import { BusyButton } from "@/components/common/busy-button";
 
 /** Only a title (default language) and a season: the rest is filled in on the event page. */
 export function NewEventDialog({
@@ -26,9 +26,8 @@ export function NewEventDialog({
   suggestedSeasonId: string | null;
 }) {
   const t = useTranslations("events.new");
-  const router = useRouter();
   const [open, setOpen] = useState(false);
-  const { run, pending, error, clearError } = useApiAction({ refresh: false });
+  const { run, go, pending, error, clearError } = useApiAction({ refresh: false });
 
   async function onSubmit(form: FormData) {
     const seasonId = String(form.get("seasonId") ?? "");
@@ -43,13 +42,14 @@ export function NewEventDialog({
       if (result.ok) slug = result.data.slug;
       return result;
     });
-    if (ok) router.push(ROUTES.eventSettings(slug));
+    if (ok) go(ROUTES.eventSettings(slug));
   }
 
   return (
     <Dialog
       open={open}
       onOpenChange={(next) => {
+        if (pending) return;
         setOpen(next);
         if (next) clearError();
       }}
@@ -100,9 +100,9 @@ export function NewEventDialog({
             )}
           </FieldGroup>
           <DialogFooter>
-            <Button type="submit" disabled={pending}>
+            <BusyButton type="submit" pending={pending}>
               {t("submit")}
-            </Button>
+            </BusyButton>
           </DialogFooter>
         </form>
       </DialogContent>

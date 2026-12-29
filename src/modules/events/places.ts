@@ -35,6 +35,21 @@ export const passesOn = (q: Reader, performanceIds: readonly string[]) =>
     .innerJoin(ticketType, and(eq(ticketType.id, ticketTypePerformance.ticketTypeId), isNotNull(ticketType.passScan)))
     .where(inArray(ticketTypePerformance.performanceId, [...performanceIds]));
 
+/** Which of these performances a pass or a flex pass names as one of its dates: those have no numbered seats. */
+export async function datesInPass(q: Reader, performanceIds: readonly string[]): Promise<Set<string>> {
+  const rows = await q
+    .selectDistinct({ id: ticketTypePerformance.performanceId })
+    .from(ticketTypePerformance)
+    .innerJoin(ticketType, eq(ticketType.id, ticketTypePerformance.ticketTypeId))
+    .where(
+      and(
+        inArray(ticketTypePerformance.performanceId, [...performanceIds]),
+        or(isNotNull(ticketType.passScan), isNotNull(ticketType.flexDates)),
+      ),
+    );
+  return new Set(rows.map((r) => r.id));
+}
+
 type PassDateRow = PassDate & { ticketTypeId: string; performanceId: string; endsAt: Date | null; status: PerformanceStatus };
 
 /** The dates of those of these ticket types that are passes, soonest first. The others are not in the map. */
@@ -174,7 +189,37 @@ export async function placesTaken(
 }
 
 /**
- * Places per performance: seats by status (blocked ones are not for sale), or free places without seats (Infinity without a capacity). A capacity
+ * The zones a buyer cannot have on these performances, as every ticket type sold there says they are not for sale (the box
+ * office may still sell them). Only for performances that have such zones.
+ */
+export async function zonesNotForSale(q: Reader, performanceIds: readonly string[]): Promise<Map<string, string[]>> {
+  if (performanceIds.length === 0) return new Map();
+  const rows = await q
+    .select({ id: performance.id, zonePrices: ticketType.zonePrices })
+    .from(performance)
+    .innerJoin(ticketType, eq(ticketType.eventId, performance.eventId))
+    .where(
+      and(
+        inArray(performance.id, [...performanceIds]),
+        eq(ticketType.visibility, "public"),
+        isNull(ticketType.passScan),
+        isNull(ticketType.flexDates),
+        or(
+          ticketType.allDates,
+          sql`exists (select 1 from ticket_type_performance d where d.ticket_type_id = ${ticketType.id} and d.performance_id = ${performance.id})`,
+        ),
+      ),
+    );
+  const result = new Map<string, string[]>();
+  for (const [id, types] of Map.groupBy(rows, (r) => r.id)) {
+    const zones = Object.keys(types[0]!.zonePrices).filter((zone) => types.every((t) => t.zonePrices[zone] === null));
+    if (zones.length) result.set(id, zones);
+  }
+  return result;
+}
+
+/**
+ * Places per performance: seats by status (blocked ones and zones without a price are not for sale), or free places without seats (Infinity without a capacity). A capacity
  * next to seats is not counted: free places are not sold there (online nor at the box office), so they would keep a
  * sold-out date "available".
  */
@@ -185,13 +230,20 @@ export async function placesOf(
 ): Promise<Map<string, PlaceCounts>> {
   const result = new Map<string, PlaceCounts>(performances.map((p) => [p.id, { total: 0, free: 0, held: 0 }]));
   if (performances.length === 0) return result;
+  const seatedIds = performances.filter((p) => p.seatingPlanId).map((p) => p.id);
+  const offSale = [...(await zonesNotForSale(q, seatedIds))].flatMap(([id, zones]) => zones.map((z) => sql`(${id}::uuid, ${z})`));
   const rows = await q
     .select({ id: performanceSeat.performanceId, status: liveStatus(now), n: sql<number>`count(*)::int` })
     .from(performanceSeat)
     .where(
-      inArray(
-        performanceSeat.performanceId,
-        performances.map((p) => p.id),
+      and(
+        inArray(
+          performanceSeat.performanceId,
+          performances.map((p) => p.id),
+        ),
+        offSale.length
+          ? sql`not exists (select 1 from seat s where s.id = ${performanceSeat.seatId} and (${performanceSeat.performanceId}, s.zone_key) in (${sql.join(offSale, sql`, `)}))`
+          : undefined,
       ),
     )
     // By position: the status is an expression with a parameter, which Postgres would not see as the same twice.

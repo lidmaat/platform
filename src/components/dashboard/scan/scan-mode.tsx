@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLocale, useTranslations } from "next-intl";
 import { CheckIcon, CircleCheckIcon, CircleXIcon, Clock3Icon, LoaderIcon, PowerIcon, ScanLineIcon, SearchIcon } from "lucide-react";
+import { BusyButton } from "@/components/common/busy-button";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { resolveText } from "@/core/text";
@@ -99,7 +100,7 @@ export function ScanMode({
   const problemText = useProblemText();
   const session = useScanSession(performances, performanceId);
   const { selectedPerformance: performance, scanResult } = session;
-  const group = useOrderGroup(scanResult, session.relatedTickets, performanceId);
+  const group = useOrderGroup(scanResult, session.relatedTickets, performanceId, session.updateCounts);
   const verdictOf = useVerdict();
   const whatNowOf = useWhatNow();
   const [searchOpen, setSearchOpen] = useState(false);
@@ -154,7 +155,7 @@ export function ScanMode({
   const verdict = scanResult ? verdictOf(scanResult.outcome, startsAt) : null;
   const whatNow = scanResult ? whatNowOf(scanResult.outcome) : null;
   const ticket = scanResult && hasTicket(scanResult.outcome) ? scanResult.outcome.ticket : null;
-  const counts = group.counts ?? session.counts;
+  const { counts } = session;
   const Icon = verdict?.color === "green" ? CircleCheckIcon : verdict?.color === "orange" ? Clock3Icon : CircleXIcon;
   // Everything above the order (bar, camera, verdict) takes the result's colour; dark while waiting.
   const tone = verdict ? COLOR_CLASSES[verdict.color].solid : "bg-backdrop text-white";
@@ -294,19 +295,21 @@ export function ScanMode({
                               ? t("memberCancelled")
                               : m.checkedInAt
                                 ? t("memberIn", { time: dates.time(m.checkedInAt) })
-                                : t("memberNotIn")}
+                                : m.refused
+                                  ? tScan(`result.${m.refused}`)
+                                  : t("memberNotIn")}
                           </p>
                         </div>
                         <span className="shrink-0 font-semibold">{m.seat ?? ""}</span>
                         {canLetIn && (
-                          <Button
+                          <BusyButton
                             variant="outline"
                             className="min-h-11 shrink-0"
-                            disabled={group.busy}
+                            pending={group.busy}
                             onClick={() => void group.checkIn([m])}
                           >
                             {t("letIn")}
-                          </Button>
+                          </BusyButton>
                         )}
                       </li>
                     );

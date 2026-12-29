@@ -20,9 +20,10 @@ import { type Locale } from "@/core/locale";
 import { CURRENCY } from "@/core/money";
 import { MAX_ATTENDEE_NAME_LENGTH } from "@/core/orders";
 import { apiRequest } from "@/lib/api-client";
-import { useProblemText } from "@/lib/forms";
+import { useProblemText, useRequestId } from "@/lib/forms";
 import type { ExtraForSale } from "@/modules/events";
 import { type Layout, listSeats } from "@/seating/layout";
+import { BusyButton } from "@/components/common/busy-button";
 
 // The box office's sale form (design doc 05 §7). The server decides again: a seat someone else took in the meantime
 // answers seat_taken (the plan is read again), a single seat is a warning staff can go past.
@@ -51,6 +52,9 @@ const MAX_NAME_FIELDS = 200;
 
 /** Free and blocked seats can be sold; blocking keeps seats back for exactly this. */
 const pickable = (state: SeatStatus) => state === "available" || state === "blocked";
+
+/** The sale and its result take each other's place: the focus goes along, or it is lost with the button that was pressed. */
+const focusIt = (el: HTMLElement | null) => el?.focus();
 
 export function BoxOfficeSale({
   performanceId,
@@ -197,6 +201,7 @@ export function BoxOfficeSale({
     });
   }
 
+  const attempt = useRequestId();
   async function submit(form: FormData, allowSingles: boolean) {
     if (discount.unapplied) {
       discount.apply();
@@ -232,12 +237,18 @@ export function BoxOfficeSale({
       extras: bought,
       allowSingles,
     });
-    const result = subscriptionId
-      ? await apiRequest("POST", "/box-office/subscriptions", { body: { ...sale, subscriptionId } })
-      : await apiRequest("POST", "/box-office/orders", { body: forPerformance() });
+    const body = subscriptionId ? { ...sale, subscriptionId } : forPerformance();
+    // The same sale sent again (its answer got lost) keeps its id, so it is made once.
+    const requestId = attempt.of(body);
+    const result =
+      "subscriptionId" in body
+        ? await apiRequest("POST", "/box-office/subscriptions", { body: { ...body, requestId } })
+        : await apiRequest("POST", "/box-office/orders", { body: { ...body, requestId } });
     setPending(false);
     if (!result.ok) {
       const problem: Problem = result.problem;
+      // The sale it made is cancelled or ran out since: the next try is a new sale.
+      if (problem.code === "order_not_payable") attempt.renew();
       if (problem.code === "single_seat") setSingles(true);
       else setError(problemText(problem));
       if (problem.code === "price_changed" || problem.code === "discount_code_rejected") discount.refresh();
@@ -251,6 +262,7 @@ export function BoxOfficeSale({
       }
       return;
     }
+    attempt.renew();
     setSold(result.data);
     setSingles(false);
     router.refresh();
@@ -270,7 +282,7 @@ export function BoxOfficeSale({
 
   if (sold) {
     return (
-      <div className="max-w-xl space-y-4">
+      <div ref={focusIt} tabIndex={-1} className="max-w-xl space-y-4 outline-none">
         <Alert role="status">
           <AlertTitle>{t(sold.status === "confirmed" ? "soldTitle" : "waitingTitle", { number: sold.number })}</AlertTitle>
           <AlertDescription>
@@ -297,7 +309,9 @@ export function BoxOfficeSale({
   return (
     <form
       key={round}
-      className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]"
+      ref={round > 0 ? focusIt : undefined}
+      tabIndex={-1}
+      className="grid gap-6 outline-none lg:grid-cols-[minmax(0,1fr)_22rem]"
       onSubmit={(e) => {
         e.preventDefault();
         void submit(new FormData(e.currentTarget), false);
@@ -533,21 +547,22 @@ export function BoxOfficeSale({
             <AlertTitle>{t("singlesTitle")}</AlertTitle>
             <AlertDescription className="space-y-3">
               <p>{t("singlesBody")}</p>
-              <Button
+              <BusyButton
+                ref={focusIt}
                 type="button"
                 variant="outline"
-                disabled={pending}
+                pending={pending}
                 onClick={(e) => {
                   const form = e.currentTarget.closest("form");
                   if (form?.reportValidity()) void submit(new FormData(form), true);
                 }}
               >
                 {t("sellAnyway")}
-              </Button>
+              </BusyButton>
             </AlertDescription>
           </Alert>
         ) : (
-          <Button type="submit" className="w-full" disabled={pending || count === 0 || discount.pending} aria-busy={pending}>
+          <BusyButton type="submit" className="w-full" pending={pending || discount.pending} disabled={count === 0}>
             {count === 0
               ? t("sellNone")
               : total === 0
@@ -555,7 +570,7 @@ export function BoxOfficeSale({
                 : payment === "cash"
                   ? t("sellCash", { total: euros(total) })
                   : t("sellApp", { total: euros(total) })}
-          </Button>
+          </BusyButton>
         )}
       </aside>
     </form>

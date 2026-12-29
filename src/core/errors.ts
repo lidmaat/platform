@@ -170,6 +170,7 @@ export const ERRORS = {
   order_not_found: [404, "No such order."],
   order_not_payable: [409, "This order cannot be paid (anymore): it is paid already, or its time is over."],
   payments_unavailable: [503, "Online payment is not set up on this instance."],
+  amount_too_low: [409, "The total is less than the payment provider takes for one payment (`errors[0].message`, in cents)."],
   payment_provider_error: [502, "The payment provider did not accept the payment; try again in a moment."],
   webhook_invalid: [400, "The callback is not genuine or cannot be read."],
   order_not_cancellable: [409, "Only an order that waits for payment or is confirmed can be cancelled."],

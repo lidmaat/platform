@@ -137,7 +137,7 @@ export default async function CalendarPage({ params, searchParams }: PageProps<"
                 {week.map((day, i) => {
                   const performances = day ? (byDay.get(day) ?? []) : [];
                   return (
-                    <td key={day ?? `empty-${i}`} className="h-20 border align-top p-1">
+                    <td key={day ?? `empty-${i}`} className="h-20 border align-top p-0.5 sm:p-1">
                       {day && (
                         <>
                           <span className={performances.length ? "font-semibold" : "text-muted-foreground"}>{Number(day.slice(8))}</span>
@@ -156,7 +156,7 @@ export default async function CalendarPage({ params, searchParams }: PageProps<"
                                       href={
                                         p.timeSlot ? ROUTES.publicCalendar(event.slug, day) : ROUTES.publicPerformance(event.slug, p.slug)
                                       }
-                                      className="block rounded bg-primary px-1 py-0.5 text-center text-xs text-primary-foreground hover:underline"
+                                      className="block rounded bg-primary py-0.5 text-center text-xs sm:px-1 text-primary-foreground hover:underline"
                                     >
                                       {time}
                                       <span className="sr-only"> {format.dateTime(p.startsAt, { dateStyle: "full", timeZone })}</span>
@@ -166,7 +166,7 @@ export default async function CalendarPage({ params, searchParams }: PageProps<"
                                   )}
                                   {(p.sale !== "open" || p.availability !== "available") && (
                                     <span className="mt-0.5 block text-center">
-                                      <SaleBadge sale={p.sale} availability={p.availability} />
+                                      <SaleBadge sale={p.sale} availability={p.availability} narrow />
                                     </span>
                                   )}
                                 </li>

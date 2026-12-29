@@ -7,7 +7,6 @@ import { PasswordPair, useAuthForm } from "@/components/auth/auth-forms";
 import { useRouter } from "next/navigation";
 import { MAX_NAME_LENGTH, MAX_TITLE_LENGTH, MIN_PASSWORD_LENGTH, ROUTES } from "@/core/constants";
 import { authClient } from "@/lib/auth-client";
-import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { LocaleFields } from "@/components/common/locale";
@@ -18,6 +17,7 @@ import { FormError } from "@/components/dashboard/page-parts";
 import { NativeSelect } from "@/components/ui/native-select";
 import { PAYMENT_MODES } from "@/core/payments";
 import type { ProviderView } from "@/modules/payments";
+import { BusyButton } from "@/components/common/busy-button";
 
 // The fragment as it was when the page loaded. Kept, because the address bar is cleaned right after: the next render must still see it.
 let loadedFragment: string | undefined;
@@ -200,9 +200,9 @@ export function SetupForm({
         </FieldSet>
 
         <FormError message={error} />
-        <Button type="submit" disabled={pending}>
+        <BusyButton type="submit" pending={pending}>
           {t("submit")}
-        </Button>
+        </BusyButton>
       </FieldGroup>
     </form>
   );

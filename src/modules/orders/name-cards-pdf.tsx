@@ -21,6 +21,7 @@ import nl from "@/i18n/messages/nl.json";
 import { imageForPdf } from "@/modules/files";
 import { getRegional } from "@/modules/organization";
 import { type Guest, listGuests } from "./guests";
+import { type PdfFont, pdfFont } from "./pdf-fonts";
 import { renderPdf } from "./render-pdf";
 
 // The name cards of one date as a PDF to print on A4 (design doc 05 §7): the event's design, a card per ticket or per
@@ -34,7 +35,7 @@ const DPI = 300;
 const CUT_MARK_MM = 5;
 const CUT_MARK_GAP_MM = 2;
 
-const FONTS: Record<NameCardFont, [regular: string, bold: string]> = {
+const FONTS: Record<NameCardFont, [regular: PdfFont, bold: PdfFont]> = {
   sans: ["Helvetica", "Helvetica-Bold"],
   serif: ["Times-Roman", "Times-Bold"],
   mono: ["Courier", "Courier-Bold"],
@@ -71,7 +72,7 @@ function CardText({ field, text, design }: { field: NameCardField; text: string;
         left,
         top,
         width,
-        fontFamily: FONTS[field.font][field.bold ? 1 : 0],
+        fontFamily: pdfFont(FONTS[field.font][field.bold ? 1 : 0], text),
         fontSize,
         lineHeight: 1,
         color: field.color,

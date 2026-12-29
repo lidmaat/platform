@@ -1,5 +1,6 @@
 import { getTranslations } from "next-intl/server";
 import Link from "next/link";
+import { LinkSpinner } from "@/components/common/link-spinner";
 import { buttonVariants } from "@/components/ui/button";
 
 // The parts of a filtered list whose filters are in the address: reading them, and the links to the other pages.
@@ -29,6 +30,7 @@ export async function Pager({
     );
     return (
       <Link href={`${basePath}?${query}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
+        <LinkSpinner />
         {text}
       </Link>
     );

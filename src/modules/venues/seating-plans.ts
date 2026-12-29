@@ -93,6 +93,8 @@ export async function importSeatingPlan(venueId: string, input: { name?: string;
   let imported: ReturnType<typeof importGridLayout>;
   try {
     imported = importGridLayout(input.data);
+    // It may still be more than a plan can hold (size, seats).
+    readLayout(imported.layout);
   } catch (err) {
     if (err instanceof GridImportFailed) {
       throw new DomainError(
@@ -109,7 +111,7 @@ export async function importSeatingPlan(venueId: string, input: { name?: string;
 /**
  * Saves the editor's working copy. `revision` is the one the editor started from: when
  * someone else saved in between, nothing is saved (revision_conflict) and the editor
- * reloads. A draft may have issues (layoutIssues); they block using it, not saving it.
+ * reloads. Unless what is stored is this very layout: an earlier try whose answer got lost. A draft may have issues (layoutIssues); they block using it, not saving it.
  */
 export async function saveSeatingPlanLayout(id: string, input: { revision: number; layout: Layout }): Promise<SeatingPlanSummary> {
   const [row] = await db()
@@ -118,8 +120,13 @@ export async function saveSeatingPlanLayout(id: string, input: { revision: numbe
     .where(and(eq(seatingPlan.id, id), eq(seatingPlan.revision, input.revision)))
     .returning();
   if (row) return summary(row);
-  const [exists] = await db().select({ id: seatingPlan.id }).from(seatingPlan).where(eq(seatingPlan.id, id));
-  throw new DomainError(exists ? "revision_conflict" : "seating_plan_not_found");
+  const [current] = await db()
+    .select({ plan: seatingPlan, same: sql<boolean>`${seatingPlan.draftLayout} = ${JSON.stringify(input.layout)}::jsonb` })
+    .from(seatingPlan)
+    .where(eq(seatingPlan.id, id));
+  if (!current) throw new DomainError("seating_plan_not_found");
+  if (!current.same) throw new DomainError("revision_conflict");
+  return summary(current.plan);
 }
 
 export async function renameSeatingPlan(id: string, name: string, actor: Actor): Promise<SeatingPlan> {

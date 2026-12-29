@@ -9,7 +9,6 @@ import { useEffect, useState } from "react";
 import { MAX_TITLE_LENGTH, ROUTES } from "@/core/constants";
 import { Section } from "@/components/dashboard/page-parts";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { EVENT_VISIBILITIES, MAX_OFFER_HOURS } from "@/core/events";
@@ -18,6 +17,7 @@ import { MAX_SLUG_LENGTH, SLUG } from "@/core/text";
 import { type EventDetail } from "@/modules/events";
 import { apiRequest, settle } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
+import { BusyButton } from "@/components/common/busy-button";
 
 /** How long typing has to pause before the address is checked. */
 const SLUG_CHECK_DELAY_MS = 350;
@@ -92,7 +92,7 @@ export function EventForm({
 }) {
   const t = useTranslations("events.detail");
   const router = useRouter();
-  const { run, pending, error } = useApiAction({ refresh: false });
+  const { run, go, pending, error } = useApiAction({ refresh: false });
   const [saved, setSaved] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [waitingList, setWaitingList] = useState(event.waitingList);
@@ -123,7 +123,7 @@ export function EventForm({
     );
     if (!ok) return setDirty(true);
     setSaved(true);
-    if (slug !== event.slug) router.replace(ROUTES.eventSettings(slug));
+    if (slug !== event.slug) go(ROUTES.eventSettings(slug), "replace");
     else router.refresh();
   }
 
@@ -244,9 +244,9 @@ export function EventForm({
             </Alert>
           )}
           <div>
-            <Button type="submit" disabled={pending}>
+            <BusyButton type="submit" pending={pending}>
               {t("save")}
-            </Button>
+            </BusyButton>
           </div>
         </FieldGroup>
       </form>

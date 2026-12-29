@@ -154,4 +154,6 @@ export const ADVISORY_LOCKS = {
   subscriptionSlug: 4_242_007,
   /** The web process: rate limits, hold trackers and the realtime fan-out live in its memory, so only one may run (session lock, not xact). */
   webProcess: 4_242_006,
+  /** One sale at the desk (with hashtext of its secret): a repeated request waits for the first. */
+  boxOfficeSale: 4_242_008,
 } as const;

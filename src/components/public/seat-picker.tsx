@@ -15,7 +15,6 @@ import {
 import { SeatFinder, type FindResult } from "@/components/public/seat-finder";
 import { SeatMap } from "@/components/seating/seat-map";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
 import type { SeatStatus } from "@/core/events";
 import { applyChanges, type LiveSeatsMessage, type SeatStateSnapshot } from "@/core/live-seats";
 import type { Locale } from "@/core/locale";
@@ -25,6 +24,7 @@ import { apiRequest } from "@/lib/api-client";
 import { bestSeats } from "@/seating/best";
 import { listSeats, type Layout } from "@/seating/layout";
 import { singleSeatRule } from "@/seating/singles";
+import { BusyButton } from "@/components/common/busy-button";
 
 // The seating plan of a performance as a buyer uses it (design doc 05 §3): a click holds a seat in
 // the basket, another click gives it back. The server decides; this only shows the answer. The
@@ -96,7 +96,7 @@ export function SeatPicker({
   const { announce, region } = useAnnouncer();
   const seatName = useSeatName();
   const basketText = useBasketText();
-  const { cart, setCart, empty, left, notice, setNotice, availability, ask, removeFlex, pending, error, clearError } = useBasket({
+  const { basket, cart, setCart, empty, notice, setNotice, availability, ask, removeFlex, pending, error, clearError } = useBasket({
     eventSlug,
     performanceSlug,
     allHeldText: t("allHeld"),
@@ -236,7 +236,7 @@ export function SeatPicker({
 
   async function remove(seat: CartSeat) {
     if (pending) return;
-    setNotice(null);
+    startOver();
     const result = await ask(() => releaseSeat(cart, seat));
     if (result?.ok) {
       setCart(result.data);
@@ -247,7 +247,7 @@ export function SeatPicker({
 
   async function removePlace(place: CartPlace) {
     if (pending) return;
-    setNotice(null);
+    startOver();
     const result = await ask(() =>
       apiRequest("POST", "/cart/places", {
         body: { eventSlug: place.eventSlug, performanceSlug: place.performanceSlug, ticketTypeId: place.ticketTypeId, quantity: 0 },
@@ -309,13 +309,14 @@ export function SeatPicker({
                   left: advisedLeft.map(seatNameOf).join(", "),
                 })}
               </p>
-              <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => void toggle(advisedAgainst, true)}>
+              <BusyButton type="button" size="sm" variant="outline" pending={pending} onClick={() => void toggle(advisedAgainst, true)}>
                 {t("chooseAnyway")}
-              </Button>
+              </BusyButton>
             </AlertDescription>
           </Alert>
         )}
 
+        {basket.alert}
         {!advisedAgainst && (error ?? notice) && (
           <Alert variant={error ? "destructive" : undefined}>
             <AlertDescription>{error ?? notice}</AlertDescription>
@@ -326,7 +327,6 @@ export function SeatPicker({
         {empty && <p className="text-sm text-muted-foreground">{canOrder ? t("empty") : t("cannotOrder")}</p>}
         <CartSummary
           cart={cart}
-          left={left}
           performanceSlug={performanceSlug}
           timeZone={timeZone}
           fallback={fallback}
@@ -336,7 +336,7 @@ export function SeatPicker({
           onRemovePlace={(place) => void removePlace(place)}
         />
       </aside>
-      <BasketBar cart={cart} left={left} />
+      <BasketBar cart={cart} />
     </div>
   );
 }

@@ -4,10 +4,10 @@ import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { MailWarningIcon } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
 import { MAX_RESEND_AT_ONCE } from "@/core/constants";
 import { apiRequest } from "@/lib/api-client";
 import { useApiAction } from "@/lib/forms";
+import { BusyButton } from "@/components/common/busy-button";
 
 // Orders whose confirmation did not go out (src/modules/orders/failed-mails.ts): on the overview and above the orders.
 // `count` comes from the page; only someone who may send tickets again (orders.create) gets the button.
@@ -46,9 +46,9 @@ export function FailedMailsAlert({ count, canResend }: { count: number; canResen
       <AlertDescription className="space-y-3">
         <p>{t("text")}</p>
         {canResend && (
-          <Button type="button" variant="outline" disabled={pending} aria-busy={pending} onClick={resend}>
+          <BusyButton type="button" variant="outline" pending={pending} onClick={resend}>
             {t("resend")}
-          </Button>
+          </BusyButton>
         )}
         {error && <p role="alert">{error}</p>}
       </AlertDescription>

@@ -13,7 +13,8 @@ import {
   flexText,
   seatsIn,
   ticketCount,
-  useCountdown,
+  useBasketEnd,
+  endOf,
 } from "@/components/public/cart-summary";
 import { type ChosenExtras, extraChoices, ExtraFields, extrasCents } from "@/components/common/extra-fields";
 import { DiscountCodeField, DiscountLines, useOrderPrice } from "@/components/common/order-price";
@@ -31,6 +32,7 @@ import { resolveText } from "@/core/text";
 import { errorField, errorId, type ErrorFields, invalidProps, LEAVING, submitHandler, useProblemText, useSubmit } from "@/lib/forms";
 import { apiRequest } from "@/lib/api-client";
 import type { CheckoutTicketType, ExtraForSale } from "@/modules/events";
+import { BusyButton } from "@/components/common/busy-button";
 
 // The last step before paying (design doc 05 §3, step 5–6): which ticket type for each seat, who the
 // buyer is, and the order is placed. The server owns the basket and works the prices out again;
@@ -161,7 +163,7 @@ export function CheckoutForm({
   const otherCheckout = mine ? null : checkoutOf(cart ?? null);
   const page = subscription ? ROUTES.publicSubscription(slug) : ROUTES.publicEvent(slug);
   const back = t(subscription ? "subscriptionBack" : "emptyBack");
-  const left = useCountdown(mine && ticketCount(mine) > 0 ? mine.expiresAt : null, over);
+  useBasketEnd(endOf(mine), over);
 
   const euros = (cents: number) => format.number(cents / 100, { style: "currency", currency: "EUR" });
   /** Its name, with when it gives entry on the date of this seat. */
@@ -475,7 +477,7 @@ export function CheckoutForm({
             </AlertDescription>
           </Alert>
         ) : (
-          <CartTimer left={left} />
+          <CartTimer expiresAt={endOf(mine)} />
         )}
         <ul className="divide-y text-sm">
           {seats.map((s, i) => {
@@ -566,9 +568,9 @@ export function CheckoutForm({
               <AlertDescription>{error}</AlertDescription>
             </Alert>
           )}
-          <Button type="submit" className="w-full" disabled={pending || expired || discount.pending} aria-busy={pending}>
+          <BusyButton type="submit" className="w-full" pending={pending || discount.pending} disabled={expired}>
             {total > 0 ? t("submit") : t("submitFree")}
-          </Button>
+          </BusyButton>
           {/* The button only greys out while the order goes in: a screen reader hears it here. */}
           <p role="status" className="sr-only">
             {pending ? t("submitting") : ""}

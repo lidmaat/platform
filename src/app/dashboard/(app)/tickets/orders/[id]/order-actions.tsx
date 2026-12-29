@@ -13,7 +13,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { centsToInput, CURRENCY, parseEuros } from "@/core/money";
 import { MAX_ATTENDEE_NAME_LENGTH } from "@/core/orders";
 import { apiRequest } from "@/lib/api-client";
-import { useApiAction } from "@/lib/forms";
+import { useUnsavedGuard } from "@/lib/use-unsaved-guard";
+import { useApiAction, useRequestId } from "@/lib/forms";
+import { BusyButton } from "@/components/common/busy-button";
 
 // What staff can do with an order. The server decides again whether each is allowed.
 
@@ -283,6 +285,7 @@ export function RecordRefund({
 }) {
   const t = useTranslations("orders.detail");
   const format = useFormatter();
+  const request = useRequestId();
   const max = format.number(refundableCents / 100, { style: "currency", currency: CURRENCY });
   return (
     <FormDialog
@@ -303,12 +306,16 @@ export function RecordRefund({
           return false;
         }
         const reason = String(form.get("reason") ?? "").trim() || null;
-        return run(() =>
-          apiRequest("POST", "/orders/{id}/refunds", {
+        const body = { paymentId, amountCents, reason, viaProvider: canProviderRefund };
+        return run(async () => {
+          const result = await apiRequest("POST", "/orders/{id}/refunds", {
             params: { id },
-            body: { paymentId, amountCents, reason, viaProvider: canProviderRefund },
-          }),
-        );
+            body: { ...body, requestId: request.of(body) },
+          });
+          // Paid back, or refused for good: the next one is another refund. Without an answer it is the same one.
+          if (result.ok || result.problem.code === "payment_provider_error") request.renew();
+          return result;
+        });
       }}
     >
       {({ errorFor }) => (
@@ -426,15 +433,25 @@ export function OrderNote({ id, note, canEdit }: { id: string; note: string | nu
   const t = useTranslations("orders.detail");
   const { run, pending, error } = useApiAction();
   const [saved, setSaved] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  useUnsavedGuard(dirty);
   return (
     <form
       className="space-y-2"
-      onInput={() => setSaved(false)}
+      onInput={() => {
+        setSaved(false);
+        setDirty(true);
+      }}
       onSubmit={(e) => {
         e.preventDefault();
         const text = String(new FormData(e.currentTarget).get("note") ?? "");
         setSaved(false);
-        void run(() => apiRequest("PUT", "/orders/{id}/note", { params: { id }, body: { note: text } })).then(setSaved);
+        // Before saving: what is typed meanwhile is unsaved again.
+        setDirty(false);
+        void run(() => apiRequest("PUT", "/orders/{id}/note", { params: { id }, body: { note: text } })).then((ok) => {
+          setSaved(ok);
+          if (!ok) setDirty(true);
+        });
       }}
     >
       <label htmlFor="note" className="text-sm font-medium">
@@ -459,9 +476,9 @@ export function OrderNote({ id, note, canEdit }: { id: string; note: string | nu
       )}
       {canEdit && (
         <div className="flex flex-wrap items-center gap-3">
-          <Button type="submit" variant="outline" disabled={pending}>
+          <BusyButton type="submit" variant="outline" pending={pending}>
             {t("noteSave")}
-          </Button>
+          </BusyButton>
           <p role="status" className="text-sm text-muted-foreground">
             {saved && t("noteSaved")}
           </p>

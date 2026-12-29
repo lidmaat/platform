@@ -6,6 +6,7 @@
     "language": "Language",
     "unexpectedError": "Something went wrong. Please try again.",
     "networkError": "Could not reach the server. Please try again.",
+    "timeout": "This took too long. Check whether it worked before you try again.",
     "noAccess": "You no longer have access to this. Sign in again or ask an administrator for help.",
     "tooManyRequests": "Too many requests. Wait a moment and try again.",
     "cancel": "Cancel",
@@ -42,6 +43,7 @@
       "available": "Available",
       "few_left": "Almost sold out",
       "all_held": "All places are reserved right now, try again later",
+      "all_held_short": "Reserved",
       "sold_out": "Sold out",
       "cancelled": "Cancelled",
       "closed": "Sales closed",
@@ -147,7 +149,7 @@
       "otherEventTitle": "Your basket is for another event",
       "otherEventText": "A basket holds tickets for one event. Finish that order first, or let its time run out to choose here.",
       "otherEventGo": "Go to that basket",
-      "expiredText": "Your time is up: your seats were released. What you filled in here is kept: choose again and come back.",
+      "expiredText": "Your time is up: your seats were released. Your contact details are kept: choose again and come back.",
       "chooseAgain": "Choose again",
       "free": "Free",
       "submitFree": "Confirm order",
@@ -167,6 +169,7 @@
       "metaTitle": "Your order",
       "title": "Order {number}",
       "orderedBy": "Ordered by {name} ({email})",
+      "orderedByName": "Ordered by {name}",
       "total": "Total",
       "pendingPayment": "Waiting for payment. Pay in time to keep your seats.",
       "tickets": "Tickets",
@@ -283,7 +286,11 @@
         "ordered": "You have ordered your places. You will find them in the email of your order.",
         "expired": "The time to order is over. You are no longer on the waiting list.",
         "left": "You are no longer on the waiting list."
-      }
+      },
+      "leaveTitle": "Leave the waiting list?",
+      "leaveBody": "You lose your place in line. You can join again, but then you are last.",
+      "declineBody": "The places we hold for you go to the next person on the list. This cannot be undone.",
+      "stay": "Stay on the list"
     }
   },
   "testPayment": {
@@ -439,6 +446,7 @@
     "unknown": "unknown",
     "cancelled": "Cancelled",
     "relatedIn": "in",
+    "searching": "Searching…",
     "noResults": "No results found",
     "counter": "inside: {count} / {total}",
     "doorCount": "{count} of {total} tickets scanned in",
@@ -700,6 +708,8 @@
       "nameHint": "As in the statutes, e.g. Toneelschool De Planken vzw.",
       "displayName": "Name for visitors",
       "displayNameHint": "Optional, per language. Empty = the official name.",
+      "contactEmail": "Contact address",
+      "contactEmailHint": "Replies to mails arrive here, e.g. info@deplanken.be. Empty = mails do not ask for a reply.",
       "legalForm": "Legal form",
       "legalForms": {
         "none": "Choose…",
@@ -898,7 +908,9 @@
       "subject": "Your order {number} has expired",
       "preview": "The payment did not come in on time. Your seats were released.",
       "heading": "Your order has expired",
-      "body": "We did not receive the payment for order {number} in time, so your seats were released. Did you pay? Reply to this mail and we will look into it.",
+      "body": "We did not receive the payment for order {number} in time, so your seats were released.",
+      "paidReply": "Did you pay? Reply to this mail and we will look into it.",
+      "paid": "Did you pay? Contact {organization} and we will look into it.",
       "button": "Order again"
     },
     "orderCancelled": {
@@ -906,21 +918,22 @@
       "preview": "The order was cancelled and your tickets are no longer valid.",
       "heading": "Your order was cancelled",
       "body": "Order {number} was cancelled. The tickets are no longer valid and the seats were released.",
-      "refund": "If you already paid, you get your money back. We will contact you about how and when. Questions? Just reply to this mail."
+      "refund": "If you already paid, you get your money back. We will contact you about how and when."
     },
     "ticketsCancelled": {
       "subject": "Tickets of your order {number} cancelled",
       "preview": "We cancelled {count, plural, one {# ticket} other {# tickets}}; your other tickets stay valid.",
       "heading": "Tickets cancelled",
       "body": "In order {number} we cancelled {count, plural, one {# ticket} other {# tickets}}. They are no longer valid; your other tickets stay valid and you can use them as usual.",
-      "refund": "If you already paid, you get your money back. We will contact you about how and when. Questions? Just reply to this mail.",
+      "refund": "If you already paid, you get your money back. We will contact you about how and when.",
       "button": "View your tickets",
       "extrasSubject": "Extras of your order {number} cancelled",
       "extrasHeading": "Extras cancelled",
       "extras": "In order {number} we cancelled {count, plural, one {# extra} other {# extras}}."
     },
-    "refunded": "We paid back {amount}. It may take a few days before you see it on your account. Questions? Just reply to this mail.",
-    "refundSoon": "We are paying back {amount}, the way you paid. It may take a few days before you see it on your account. Questions? Just reply to this mail.",
+    "questions": "Questions? Just reply to this mail.",
+    "refunded": "We paid back {amount}. It may take a few days before you see it on your account.",
+    "refundSoon": "We are paying back {amount}, the way you paid. It may take a few days before you see it on your account.",
     "performanceCancelled": {
       "subject": "The performance of your order {number} is cancelled",
       "preview": "The performance is cancelled and your tickets are no longer valid.",
@@ -1433,6 +1446,7 @@
         "passes": "{count, plural, one {# pass stays} other {# passes stay}} valid for the other dates. Those buyers get no mail."
       },
       "cancelPerformance": "Cancel performance",
+      "cancelRemaining": "Cancel remaining orders",
       "restore": "Restore",
       "publishedWarning": "This event is published. If you change the date or time, notify the buyers yourself (automatic later). The performance's web address stays the same.",
       "plan": "Seating plan",
@@ -1495,7 +1509,8 @@
       "tooLarge": "This photo is too large (max. {mb} MB).",
       "save": "Save description",
       "saved": "Description saved.",
-      "savedWithoutAlt": "{count, plural, one {# photo has no description yet: whoever cannot see it misses what is on it.} other {# photos have no description yet: whoever cannot see them misses what is on them.}}"
+      "savedWithoutAlt": "{count, plural, one {# photo has no description yet: whoever cannot see it misses what is on it.} other {# photos have no description yet: whoever cannot see them misses what is on them.}}",
+      "linkInvalid": "This is not a web address. Example: https://example.com"
     },
     "image": {
       "title": "Main image",
@@ -2294,6 +2309,7 @@
     "cart_empty": "Your basket is empty.",
     "order_not_found": "This order does not exist.",
     "order_not_payable": "This order can no longer be paid: it is paid already or its time is over.",
+    "amount_too_low": "This amount is too small to pay online. Choose more tickets or contact the organiser.",
     "payments_unavailable": "Online payment is not set up yet.",
     "payment_provider_error": "The payment provider did not accept the payment. Try again in a moment.",
     "webhook_invalid": "This message from the payment provider could not be checked.",
@@ -2482,8 +2498,8 @@
       "refundSettleFailedTitle": "Did {amount} not go back?",
       "refundSettleFailedBody": "Only confirm this when the payment provider's dashboard shows there is no refund, or that it failed. The amount can then be paid back again.",
       "refunded": "Refunded",
-      "attentionTitle": "Payment that does not confirm the order",
-      "attentionBody": "Money came in, but this payment could not confirm the order: it had already expired or been cancelled, (some of) its seats were taken meanwhile, or another payment confirmed it already. Decide with the buyer: pay back (at the payment provider, and record it here) or make a new order. A full refund settles this by itself; otherwise mark it as settled yourself.",
+      "attentionTitle": "Payment that needs attention",
+      "attentionBody": "Money came in, but this payment could not confirm the order (it had already expired or been cancelled, (some of) its seats were taken meanwhile, or another payment confirmed it already), or a refund failed or cannot go through Lidmaat. Decide with the buyer: pay back (at the payment provider, and record it here) or make a new order. A full refund settles this by itself; otherwise mark it as settled yourself.",
       "attentionResolve": "Settled",
       "attentionResolveTitle": "Mark as settled?",
       "attentionResolveBody": "The notice disappears for everyone. Only do this once you agreed with the buyer what happens to the money (paid back or a new order).",
@@ -2634,7 +2650,8 @@
     "justSold": "Just sold; loading the details.",
     "noPlan": "This date has no seating plan: the places are free.",
     "toGuests": "See who is coming.",
-    "keptForRenewal": "kept for a subscriber of last season"
+    "keptForRenewal": "kept for a subscriber of last season",
+    "boughtBy": "ordered by {name}"
   },
   "settingsTabs": {
     "title": "Settings",
@@ -2877,11 +2894,12 @@
     "title": "Lidmaat {version} is available",
     "running": "You run {current}.",
     "notes": "What's new?",
-    "stepBackup": "Make a backup first:",
+    "stepBackup": "Make a backup first and wait until it says \"backup … done\" (stop with Ctrl+C):",
     "stepVersion": "Set the version in the .env file next to compose.prod.yaml:",
     "stepPull": "Pull the new version and restart:",
     "hosted": "Your instance is hosted by Lidmaat. You update it from the Lidmaat dashboard: right away, or automatically at night.",
-    "toDashboard": "Go to the dashboard"
+    "toDashboard": "Go to the dashboard",
+    "stepFiles": "Get the files of that version, in the folder with compose.prod.yaml:"
   },
   "subscriptions": {
     "title": "Subscriptions",
@@ -2974,7 +2992,11 @@
       "order": "Order",
       "previous": "{number} (previous)",
       "link": "Personal link",
-      "openLink": "Open"
+      "openLink": "Open",
+      "startTitle": "Start renewing?",
+      "startBody": "Every subscriber of the previous subscription now gets an email with their personal link, and their seats are kept. Emails that are sent cannot be taken back.",
+      "remindTitle": "Send a reminder?",
+      "remindBody": "{count, plural, one {# subscriber who has not renewed yet gets} other {# subscribers who have not renewed yet get}} an email now."
     }
   },
   "discounts": {

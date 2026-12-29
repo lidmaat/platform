@@ -3,9 +3,10 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createApi } from "@/api/app";
 import { DomainError } from "@/core/errors";
 import { db } from "@/db";
-import { order, orderLine, performanceSeat, ticket, ticketType } from "@/db/schema";
+import { order, orderLine, paymentProviderAccount, performanceSeat, ticket, ticketType } from "@/db/schema";
 import { stopRealtime } from "@/modules/realtime/hub";
 import { stopQueue } from "@/server/queue";
+import { seal } from "@/server/seal";
 import { resetDatabase, seedOrg, signInAs, failure } from "@test/helpers";
 import { checkout, expireCarts, findOrder, getCart, holdSeats, releaseSeats, type CheckoutInput } from "./index";
 import { publishedRowEvent, seatKeysOf, type TicketTypeBody } from "@test/shop";
@@ -102,6 +103,20 @@ describe("checkout", () => {
     expect(await checkout(input(cart.token!, { expectedTotalCents: 3000 }))).toMatchObject({ totalCents: 3000 });
   });
 
+  it("refuses a total the payment provider does not take, before it becomes an order", async () => {
+    const { performanceId } = await publishedEvent([{ name: { nl: "Symbolisch" }, pricing: "fixed", priceCents: 30 }]);
+    const keys = { apiKey: "rk_test_x", webhookSecret: "whsec_x" };
+    await db()
+      .insert(paymentProviderAccount)
+      .values({ provider: "stripe", mode: "test", enabled: true, credentialsSealed: seal(keys, "payment-provider:stripe") });
+    const [a, b] = (await seatKeysOf(performanceId)) as [string, string];
+    const cart = await holdSeats({ token: null, performanceId, seatKeys: [a] });
+    const err = await checkout(input(cart.token!)).catch((e: DomainError) => e);
+    expect(err).toMatchObject({ code: "amount_too_low", problems: [{ message: "50" }] });
+    await holdSeats({ token: cart.token!, performanceId, seatKeys: [b] });
+    expect(await checkout(input(cart.token!))).toMatchObject({ totalCents: 60 });
+  });
+
   it("confirms a free order at once: tickets made, seats sold", async () => {
     const { performanceId } = await publishedEvent([{ name: { nl: "Gratis" }, pricing: "free" }]);
     const [a, b] = (await seatKeysOf(performanceId)) as [string, string];
@@ -159,12 +174,24 @@ describe("checkout", () => {
     expect((await failure(checkout(input("x".repeat(43)), now))).code).toBe("cart_not_found");
   });
 
-  it("lets only one of two simultaneous checkouts of a basket through", async () => {
+  it("answers a repeated checkout (its answer got lost) with the order it made, until that is over", async () => {
+    const { performanceId } = await publishedEvent();
+    const [a] = (await seatKeysOf(performanceId)) as [string];
+    const cart = await holdSeats({ token: null, performanceId, seatKeys: [a] });
+    const placed = await checkout(input(cart.token!));
+    expect(await checkout(input(cart.token!))).toEqual(placed);
+    await db().update(order).set({ status: "cancelled" });
+    expect((await failure(checkout(input(cart.token!)))).code).toBe("cart_not_found");
+  });
+
+  it("makes one order of two simultaneous checkouts of a basket", async () => {
     const { performanceId } = await publishedEvent();
     const [a] = (await seatKeysOf(performanceId)) as [string];
     const cart = await holdSeats({ token: null, performanceId, seatKeys: [a] });
     const results = await Promise.allSettled([checkout(input(cart.token!)), checkout(input(cart.token!))]);
-    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    // One order; the other request gets the same one.
+    const placed = results.map((r) => (r.status === "fulfilled" ? r.value.number : r.reason));
+    expect(placed[0]).toEqual(placed[1]);
     expect(await db().select().from(order)).toHaveLength(1);
     expect(await db().select().from(orderLine)).toHaveLength(1);
   });

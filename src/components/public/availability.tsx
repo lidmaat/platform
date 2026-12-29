@@ -1,11 +1,21 @@
 import { getTranslations } from "next-intl/server";
 import { Badge } from "@/components/ui/badge";
 import type { Availability, PerformanceSale } from "@/core/availability";
+import { cn } from "@/lib/utils";
 
 type Tone = "default" | "secondary" | "destructive" | "outline";
 
 /** What a buyer reads next to a performance: how many places are left, or why not to order. */
-export async function SaleBadge({ sale, availability }: { sale: PerformanceSale; availability: Availability | null }) {
+export async function SaleBadge({
+  sale,
+  availability,
+  narrow = false,
+}: {
+  sale: PerformanceSale;
+  availability: Availability | null;
+  /** In a column that can be 41 pixels wide (the calendar on a phone): fewer words, and long ones break. */
+  narrow?: boolean;
+}) {
   const t = await getTranslations("public.status");
   const tones: Record<Exclude<PerformanceSale, "open"> | Availability, Tone> = {
     cancelled: "outline",
@@ -18,5 +28,13 @@ export async function SaleBadge({ sale, availability }: { sale: PerformanceSale;
     sold_out: "destructive",
   };
   const key = sale !== "open" ? sale : (availability ?? "sold_out");
-  return <Badge variant={tones[key]}>{t(key)}</Badge>;
+  return (
+    // A long text ("everything is in a basket") wraps on a phone.
+    <Badge
+      variant={tones[key]}
+      className={cn("h-auto shrink whitespace-normal", narrow && "max-w-full rounded-md px-0.5 [overflow-wrap:anywhere] hyphens-auto")}
+    >
+      {t(narrow && key === "all_held" ? "all_held_short" : key)}
+    </Badge>
+  );
 }

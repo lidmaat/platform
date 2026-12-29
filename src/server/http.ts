@@ -106,7 +106,8 @@ export const isHttps = (appUrl: string) => new URL(appUrl).protocol === "https:"
  * Anything else (API, /media): nothing may load or run at all.
  */
 export function contentSecurityPolicy(options: { nonce?: string; https: boolean; dev: boolean }): string {
-  if (!options.nonce) return "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+  // Styles for the one page the API makes itself (src/api/file-error-page.ts).
+  if (!options.nonce) return "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
   return [
     "default-src 'self'",
     // Development: React rebuilds server error stacks in the browser with eval.

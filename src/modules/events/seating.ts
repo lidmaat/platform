@@ -8,6 +8,7 @@ import { layoutIssues } from "@/seating/rules";
 import { singleSeatRule } from "@/seating/singles";
 import { type Layout, listSeats, readLayout, seatsPerZone } from "@/seating/layout";
 import { DomainError } from "@/core/errors";
+import { isRenewalBlock } from "@/core/subscriptions";
 import { MAX_BLOCK_REASON } from "@/core/constants";
 import { type SeatStatus } from "@/core/events";
 import { announceSeatChanges } from "./live-seats";
@@ -229,7 +230,7 @@ export async function getPerformanceSeats(id: string): Promise<PerformanceSeats 
     planName: found.plan.name,
     layout,
     frozen: !!version,
-    outdated: !!version && version.revision !== found.plan.revision,
+    outdated: !!version && version.revision !== found.plan.revision && found.performance.status === "scheduled",
     seats,
   };
 }
@@ -281,7 +282,7 @@ async function withCopy(tx: Tx, row: PerformanceRow, actor: Actor): Promise<Perf
 }
 
 /**
- * Blocks free seats (or changes the reason of blocked ones). Seats in a basket or sold are
+ * Blocks free seats (or changes the reason of blocked ones). Seats in a basket, sold or kept for a renewal are
  * left as they are: `skipped`. `singles` warns about free seats this leaves alone.
  */
 export async function blockSeats(
@@ -296,7 +297,7 @@ export async function blockSeats(
       event: { slug, settings },
     } = await lockPerformance(tx, id);
     const row = await withCopy(tx, locked, actor);
-    const rows = await seatRows(tx, row, keys, ["available", "blocked"]);
+    const rows = (await seatRows(tx, row, keys, ["available", "blocked"])).filter((r) => !isRenewalBlock(r.blockReason));
     const singles =
       settings.preventSingleSeats === false
         ? 0
@@ -418,7 +419,8 @@ export async function renewSeating(id: string, actor: Actor): Promise<{ droppedB
       performance: row,
       event: { slug },
     } = await lockPerformance(tx, id);
-    if (!row.seatingPlanVersionId) throw new DomainError("seating_not_frozen");
+    // A cancelled date gets no new copy: its blocks would be lost.
+    if (!row.seatingPlanVersionId || row.status !== "scheduled") throw new DomainError("seating_not_frozen");
     const blocked = await unfreezePerformance(tx, row);
     if (blocked === false) throw new DomainError("seats_taken");
     const notReady = await freezePerformances(tx, [{ ...row, seatingPlanVersionId: null }], actor);

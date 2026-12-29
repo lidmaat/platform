@@ -268,6 +268,8 @@ export function EditorCanvas({
   }
 
   function onPointerDown(e: PointerEvent<SVGSVGElement>) {
+    // Only the main button (or a finger) draws and drags; the right one opens the browser's menu.
+    if (e.button !== 0) return;
     const point = toPlan(e.clientX, e.clientY);
     const at = { x: snap(point.x), y: snap(point.y) };
     e.currentTarget.setPointerCapture(e.pointerId);

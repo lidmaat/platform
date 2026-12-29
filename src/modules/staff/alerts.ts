@@ -31,7 +31,7 @@ export async function alertAdmins(tx: Tx | null, actor: Actor, change: AdminAler
     .innerJoin(role, eq(role.id, staff.roleId));
   const told = members.filter((m) => m.userId !== actor.userId && receivesSecurityAlerts(powersOf(m.role)));
   if (told.length === 0) return 0;
-  const fallback = (await getRegional()).defaultLocale;
+  const fallback = (await getRegional(tx ?? undefined)).defaultLocale;
   const actorName = actor.name ?? actor.type;
   for (const m of told) {
     await queueEmail(

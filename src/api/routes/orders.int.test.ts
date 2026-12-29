@@ -1,8 +1,8 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApi } from "@/api/app";
 import { db } from "@/db";
-import { auditLog, emailLog, order, payment, performanceSeat, refund, ticket } from "@/db/schema";
+import { auditLog, emailLog, order, payment, paymentProviderAccount, performanceSeat, refund, ticket } from "@/db/schema";
 import { deleteOldMailLogs } from "@/modules/mail/log";
 import { checkout, expireCarts, findOrder, holdSeats, reconcileRefunds } from "@/modules/orders";
 import { ProviderRefusedError, simulateTestOutcome, startPayment } from "@/modules/payments";
@@ -443,6 +443,18 @@ describe("POST /orders/{id}/refunds", () => {
       expect(await detailOf(id)).toMatchObject({ refundedCents: 0, refundableCents: 2500, refunds: [{ status: "failed" }] });
     });
 
+    it("pays a part back once when the same request comes again", async () => {
+      const { id, pid } = await refundable();
+      providerRefund.mockResolvedValue({ providerRefundId: "re_1", state: "done" });
+      for (const viaProvider of [true, false]) {
+        const body = { paymentId: pid, amountCents: 1000, viaProvider, requestId: `a-random-request-id-${viaProvider}` };
+        const send = async () => (await call(admin, "POST", `/orders/${id}/refunds`, body)).json();
+        expect(await send()).toEqual(await send());
+      }
+      expect(providerRefund).toHaveBeenCalledOnce();
+      expect(await detailOf(id)).toMatchObject({ refundedCents: 2000 });
+    });
+
     it("follows a refund the provider is still paying back until it is done", async () => {
       const { id, pid } = await refundable();
       providerRefund.mockResolvedValueOnce({ providerRefundId: "re_1", state: "pending" });
@@ -466,6 +478,109 @@ describe("POST /orders/{id}/refunds", () => {
       expect(await detailOf(id)).toMatchObject({ refundableCents: 2500, refunds: [{ status: "failed" }] });
       // Settled: the reconcile job leaves it alone.
       expect(await reconcileRefunds(later(5))).toEqual({ checked: 0, failed: 0 });
+    });
+
+    describe("together with cancelling", () => {
+      const cancelAndRefund = (id: string) =>
+        call(admin, "POST", `/orders/${id}/cancel`, { refund: { amountCents: 2500, viaProvider: true } });
+      const flagged = async () => (await (await call(admin, "GET", "/orders?attention=true")).json()).total;
+
+      it("writes the refund down in the same transaction, so the promise in the mail is never lost", async () => {
+        await paidOrder();
+        const id = await orderId();
+        providerRefund.mockRejectedValueOnce(new Error("timed out"));
+        expect((await cancelAndRefund(id)).status).toBe(204);
+        const { rows } = await db().execute<{ same: boolean }>(
+          sql`select o.xmin::text = r.xmin::text as same from "order" o, refund r where o.id = ${id}`,
+        );
+        expect(rows).toEqual([{ same: true }]);
+      });
+
+      it("flags the order at once when the provider refuses: the mail promised the money", async () => {
+        await paidOrder();
+        const id = await orderId();
+        providerRefund.mockRejectedValueOnce(new ProviderRefusedError("not allowed"));
+        expect((await cancelAndRefund(id)).status).toBe(204);
+        expect(await flagged()).toBe(1);
+      });
+
+      it("stops flagging the order once the refused part went back after all", async () => {
+        await paidOrder();
+        const id = await orderId();
+        const [first] = await db().select({ id: ticket.id }).from(ticket);
+        providerRefund.mockRejectedValueOnce(new ProviderRefusedError("not allowed"));
+        const refund = { amountCents: 1250, viaProvider: true };
+        await call(admin, "POST", `/orders/${id}/cancel`, { ticketIds: [first!.id], refund });
+        expect(await flagged()).toBe(1);
+        providerRefund.mockResolvedValueOnce({ providerRefundId: "re_1", state: "done" });
+        expect((await viaProvider(id, await paymentId(), 1250)).status).toBe(201);
+        expect(await flagged()).toBe(0);
+      });
+
+      it("never counts money that was paid twice as due on both payments", async () => {
+        await paidOrder();
+        const id = await orderId();
+        const [paid] = await db().select().from(payment);
+        await db()
+          .insert(payment)
+          .values({ orderId: id, provider: "test", providerPaymentId: "second", amountCents: 2500, status: "paid", paidAt: paid!.paidAt });
+        const [first] = await db().select({ id: ticket.id }).from(ticket);
+        // One of two tickets of 1250 goes: of the 5000 that came in, the order keeps 1250.
+        const cancel = (amountCents: number) =>
+          call(admin, "POST", `/orders/${id}/cancel`, { ticketIds: [first!.id], refund: { amountCents, viaProvider: false } });
+        const tooMuch = await cancel(5000);
+        expect(await tooMuch.json()).toMatchObject({ code: "refund_too_high", errors: [{ message: "3750" }] });
+        const before = await (await call(admin, "GET", `/orders/${id}`)).json();
+        expect(before.refundableCents).toBe(2500);
+        expect((await cancel(3750)).status).toBe(204);
+        expect((await (await call(admin, "GET", `/orders/${id}`)).json()).refundableCents).toBe(0);
+      });
+
+      it("flags the order when the provider cannot pay back through Lidmaat", async () => {
+        await paidOrder();
+        const id = await orderId();
+        delete testProvider.refund;
+        expect((await cancelAndRefund(id)).status).toBe(204);
+        expect(await flagged()).toBe(1);
+      });
+
+      it("flags the order when it turns out later that no money went back", async () => {
+        await paidOrder();
+        const id = await orderId();
+        providerRefund.mockRejectedValueOnce(new Error("timed out"));
+        await cancelAndRefund(id);
+        expect(await flagged()).toBe(0);
+        providerFind.mockResolvedValueOnce(null);
+        await reconcileRefunds(later(5));
+        expect(await detailOf(id)).toMatchObject({ refundableCents: 2500, refunds: [{ status: "failed" }] });
+        expect(await flagged()).toBe(1);
+      });
+
+      it("notices within a day that a refund that was done came back", async () => {
+        await paidOrder();
+        const id = await orderId();
+        providerRefund.mockResolvedValueOnce({ providerRefundId: "re_1", state: "done" });
+        await cancelAndRefund(id);
+        providerGet.mockClear();
+        await reconcileRefunds(later(60));
+        expect(providerGet).not.toHaveBeenCalled();
+        providerGet.mockResolvedValueOnce({ providerRefundId: "re_1", state: "failed" });
+        await reconcileRefunds(later(25 * 60));
+        expect(await detailOf(id)).toMatchObject({ refundableCents: 2500, refunds: [{ status: "failed" }] });
+        expect(await flagged()).toBe(1);
+      });
+
+      it("leaves the money due when the provider's keys can no longer be read", async () => {
+        await paidOrder();
+        const id = await orderId();
+        await db().insert(paymentProviderAccount).values({ provider: "stripe", mode: "test", enabled: true, credentialsSealed: "a.b.c" });
+        await db().update(payment).set({ provider: "stripe" });
+        expect((await cancelAndRefund(id)).status).toBe(204);
+        expect(await (await call(admin, "GET", `/orders/${id}`)).json()).toMatchObject({
+          status: "cancelled",
+          payments: [{ refundableCents: 2500 }],
+        });
+      });
     });
 
     describe("that cannot be asked any more", () => {

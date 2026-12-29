@@ -36,9 +36,39 @@ export type RoomHandlers = {
   onConnect?: (first: boolean) => void;
   /** One message as the server sent it (JSON text). */
   onMessage?: (data: string) => void;
-  /** The connection dropped; EventSource tries again by itself. */
+  /** The connection dropped; it is tried again by itself. */
   onError?: () => void;
 };
+
+/** How long to wait at least before opening a stream again that the browser gave up on; at most twice this. */
+export const REOPEN_MS = 10_000;
+
+/**
+ * Follows a stream until the returned clean-up is called. EventSource tries again by itself after a dropped connection, but gives up
+ * for good on an answer that is not a stream (a 502 while the server restarts): then a new one is opened, each browser at its own moment.
+ */
+export function followStream(url: string, { onConnect, onMessage, onError }: RoomHandlers): () => void {
+  let close: () => void;
+  const open = (again: boolean) => {
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const source = new EventSource(url);
+    const stopReady = onReady(source, (first) => onConnect?.(first && !again));
+    source.addEventListener("message", (e: MessageEvent<string>) => onMessage?.(e.data));
+    source.addEventListener("error", () => {
+      onError?.();
+      if (source.readyState !== EventSource.CLOSED) return;
+      stopReady();
+      retry = setTimeout(() => open(true), REOPEN_MS * (1 + Math.random()));
+    });
+    close = () => {
+      clearTimeout(retry);
+      stopReady();
+      source.close();
+    };
+  };
+  open(false);
+  return () => close();
+}
 
 /**
  * Follows one live room while the component is shown. The handlers may change on every render: the
@@ -49,16 +79,15 @@ export function useRoomStream(room: string, handlers: RoomHandlers) {
   useEffect(() => {
     current.current = handlers;
   });
-  useEffect(() => {
-    const source = new EventSource(streamUrl(room));
-    const stopReady = onReady(source, (first) => current.current.onConnect?.(first));
-    source.onmessage = (e: MessageEvent<string>) => current.current.onMessage?.(e.data);
-    source.onerror = () => current.current.onError?.();
-    return () => {
-      stopReady();
-      source.close();
-    };
-  }, [room]);
+  useEffect(
+    () =>
+      followStream(streamUrl(room), {
+        onConnect: (first) => current.current.onConnect?.(first),
+        onMessage: (data) => current.current.onMessage?.(data),
+        onError: () => current.current.onError?.(),
+      }),
+    [room],
+  );
 }
 
 /** The shortest and longest wait between a live change and reading the page again (pacedRefresh). */

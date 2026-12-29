@@ -23,6 +23,9 @@ import { apiRequest } from "@/lib/api-client";
 // Places without a seat (free seating, design doc 05 §3): the buyer says how many of each ticket type
 // they want, and the server holds that many in the basket. The count of places left is live.
 
+/** Not `disabled`: that takes the focus away from who presses the button with the keyboard. */
+const HELD_BACK = "aria-disabled:cursor-default aria-disabled:opacity-50";
+
 export type PlaceTicketType = {
   id: string;
   name: LocalizedText;
@@ -71,7 +74,7 @@ export function PlacePicker({
   const update = useCallback(({ freePlaces: free }: { freePlaces?: number | null }) => {
     if (free !== undefined) setFreePlaces(free);
   }, []);
-  const { cart, setCart, empty, left, notice, setNotice, availability, reload, ask, removeFlex, pending, error, clearError } = useBasket({
+  const { basket, cart, setCart, empty, notice, setNotice, availability, reload, ask, removeFlex, pending, error, clearError } = useBasket({
     eventSlug,
     performanceSlug,
     allHeldText: tp("allHeld"),
@@ -89,13 +92,12 @@ export function PlacePicker({
   }, [cart, performanceSlug]);
   const inBasket = ticketCount(cart);
 
-  async function change(ticketTypeId: string, quantity: number, slug = performanceSlug) {
-    if (pending || !canOrder) return;
+  async function change(ticketTypeId: string, quantity: number, date = { eventSlug, performanceSlug }) {
+    // Going back is always possible, also once the sale is over.
+    if (pending || (!canOrder && quantity > 0)) return;
     setNotice(null);
     clearError();
-    const result = await ask(() =>
-      apiRequest("POST", "/cart/places", { body: { eventSlug, performanceSlug: slug, ticketTypeId, quantity } }),
-    );
+    const result = await ask(() => apiRequest("POST", "/cart/places", { body: { ...date, ticketTypeId, quantity } }));
     if (result?.ok) {
       setCart(result.data);
       announce(basketText(result.data));
@@ -133,6 +135,7 @@ export function PlacePicker({
             const entry = type.passDates ? passText(type.passDates, format, tEntry, timeZone) : entryText(type, tEntry);
             const canAdd =
               canOrder &&
+              basket.ready &&
               !pending &&
               (type.visits !== null || freePlaces === null || freePlaces >= type.persons) &&
               inBasket + type.persons <= ticketLimit &&
@@ -158,9 +161,10 @@ export function PlacePicker({
                     type="button"
                     variant="outline"
                     size="icon"
-                    disabled={!canOrder || pending || quantity === 0}
+                    aria-disabled={pending || quantity === 0}
+                    className={HELD_BACK}
                     aria-label={tp("less", { ticket: name })}
-                    onClick={() => void change(type.id, quantity - 1)}
+                    onClick={() => quantity > 0 && void change(type.id, canOrder ? quantity - 1 : 0)}
                   >
                     <MinusIcon />
                   </Button>
@@ -172,9 +176,10 @@ export function PlacePicker({
                     type="button"
                     variant="outline"
                     size="icon"
-                    disabled={!canAdd}
+                    aria-disabled={!canAdd}
+                    className={HELD_BACK}
                     aria-label={tp("more", { ticket: name })}
-                    onClick={() => void change(type.id, quantity + 1)}
+                    onClick={() => canAdd && void change(type.id, quantity + 1)}
                   >
                     <PlusIcon />
                   </Button>
@@ -190,6 +195,7 @@ export function PlacePicker({
         <h2 tabIndex={-1} className="font-semibold focus:outline-none">
           {t("title")}
         </h2>
+        {basket.alert}
         {(error ?? notice) && (
           <Alert variant={error ? "destructive" : undefined}>
             <AlertDescription>{error ?? notice}</AlertDescription>
@@ -199,17 +205,18 @@ export function PlacePicker({
         {empty && <p className="text-sm text-muted-foreground">{canOrder ? tp("empty") : t("cannotOrder")}</p>}
         <CartSummary
           cart={cart}
-          left={left}
           performanceSlug={performanceSlug}
           timeZone={timeZone}
           fallback={fallback}
           pending={pending}
           onRemoveSeat={(seat) => void removeSeat(seat)}
           onRemoveFlex={(id) => void removeFlex(id)}
-          onRemovePlace={(place: CartPlace) => void change(place.ticketTypeId, 0, place.performanceSlug)}
+          onRemovePlace={(place: CartPlace) =>
+            void change(place.ticketTypeId, 0, { eventSlug: place.eventSlug, performanceSlug: place.performanceSlug })
+          }
         />
       </aside>
-      <BasketBar cart={cart} left={left} />
+      <BasketBar cart={cart} />
     </div>
   );
 }

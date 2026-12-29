@@ -80,6 +80,12 @@ describe("securityHeaders", () => {
 const directives = (policy: string) => new Map(policy.split("; ").map((d) => [d.split(" ")[0], d] as const));
 
 describe("contentSecurityPolicy", () => {
+  it("shows the API's own error page as it was drawn, and lets it load nothing", () => {
+    const policy = directives(contentSecurityPolicy({ https: true, dev: false }));
+    expect(policy.get("style-src")).toBe("style-src 'unsafe-inline'");
+    expect(policy.get("default-src")).toBe("default-src 'none'");
+  });
+
   it("lets pages run only scripts with the nonce", () => {
     const policy = directives(contentSecurityPolicy({ nonce: "abc123", https: true, dev: false }));
     expect(policy.get("script-src")).toBe("script-src 'self' 'nonce-abc123' 'strict-dynamic'");
@@ -98,7 +104,7 @@ describe("contentSecurityPolicy", () => {
 
   it("lets nothing load or run in responses that are no page", () => {
     expect(contentSecurityPolicy({ https: true, dev: false })).toBe(
-      "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+      "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
     );
   });
 });

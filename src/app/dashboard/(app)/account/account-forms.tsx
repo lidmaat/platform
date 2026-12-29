@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { submitHandler, useSubmit } from "@/lib/forms";
+import { submitHandler, useProblemText, useSubmit } from "@/lib/forms";
 import { useState } from "react";
 import { authClient } from "@/lib/auth-client";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
@@ -70,7 +70,7 @@ export function PasswordForm() {
 
 export function ProfileForm({ name, email }: { name: string; email: string }) {
   const t = useTranslations("account.profile");
-  const common = useTranslations("common");
+  const problemText = useProblemText();
   const router = useRouter();
   const [status, setStatus] = useState<Status | null>(null);
   const [pending, setPending] = useState(false);
@@ -80,7 +80,7 @@ export function ProfileForm({ name, email }: { name: string; email: string }) {
     setStatus(null);
     const result = await apiRequest("PATCH", "/me", { body: { name: String(form.get("name")) } });
     setPending(false);
-    setStatus(result.ok ? { ok: true, text: t("saved") } : { ok: false, text: common("unexpectedError") });
+    setStatus(result.ok ? { ok: true, text: t("saved") } : { ok: false, text: problemText(result.problem) });
     if (result.ok) router.refresh();
   }
 

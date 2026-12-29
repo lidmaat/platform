@@ -11,6 +11,7 @@ import { order, orderLine, organization, performance, sequenceCounter, seat } fr
 import { PERFORMANCE_LOCK } from "@/modules/events/locks";
 import { datesOfLines, passDatesOfTypes } from "@/modules/events/places";
 import { atCurrentPrice, listTicketTypes, subscriptionRates, type TicketType } from "@/modules/events/ticket-types";
+import { refuseTooLittle } from "@/modules/payments/registry";
 import { hashToken, seal } from "@/server/seal";
 import { type ExtraChoice, extrasTotal, priceExtras, saveExtras } from "./extras";
 import { sellablePerformance } from "./holds";
@@ -135,7 +136,8 @@ async function priceTickets(tx: Tx, cartId: string, lines: Lines, input: Checkou
     const type = typeId ? types.get(typeId) : undefined;
     const date = { id: l.line.performanceId!, startsAt: l.startsAt, endsAt: l.endsAt, timeSlot: l.timeSlot };
     const onSale = type?.passScan ? passOnSale(type, passes.get(type.id) ?? [], now) : !!type && soldUntil(type, date, timeZone) > now;
-    if (!type || !onSale || type.visibility !== "public" || !soldOn(type, date.id))
+    // A flex pass is for free places on dates of the buyer's choice: seats would share the price of one pass.
+    if (!type || !onSale || type.visibility !== "public" || !soldOn(type, date.id) || (l.seatKey && type.flexDates))
       throw new DomainError("ticket_type_not_available", [{ path: l.seatKey ?? typeId ?? "", message: "not_for_sale" }]);
     // A name per ticket, only when the ticket type asks for them.
     const given = l.seatKey
@@ -262,7 +264,7 @@ export async function quoteCheckout(
       ? input.subscriptionSeats?.find((c) => c.seatKey === l.seatKey)
       : input.choices.find((c) => c.performanceId === l.line.performanceId && c.seatKey === l.seatKey);
     const type = types.find((t) => t.id === (choice?.ticketTypeId ?? l.line.ticketTypeId));
-    if (type?.visibility !== "public")
+    if (type?.visibility !== "public" || (l.seatKey && type.flexDates))
       throw new DomainError("ticket_type_not_available", [{ path: l.seatKey ?? type?.id ?? "", message: "not_for_sale" }]);
     return { ...l, type };
   });
@@ -282,10 +284,21 @@ export async function quoteCheckout(
   return priceOrder(q, priced, input.discountCode, now, { extrasCents: extrasTotal(extras) });
 }
 
+/** The order this basket became already: the answer to an earlier try got lost, or two came at once. */
+async function orderedBefore(tx: Tx, token: string): Promise<PlacedOrder> {
+  const [made] = await tx
+    .select()
+    .from(order)
+    .where(and(eq(order.accessTokenHash, hashToken(token)), inArray(order.status, ["pending_payment", "confirmed"])));
+  if (!made) throw new DomainError("cart_not_found");
+  const status = made.status === "confirmed" ? "confirmed" : "pending_payment";
+  return { number: made.number!, status, totalCents: made.totalCents, expiresAt: made.expiresAt! };
+}
+
 export async function checkout(input: CheckoutInput, now = new Date()): Promise<PlacedOrder> {
   return db().transaction(async (tx) => {
     const cart = await openCart(tx, input.token, now);
-    if (!cart) throw new DomainError("cart_not_found");
+    if (!cart) return orderedBefore(tx, input.token);
 
     const lines = await linesOf(tx, cart.id);
     if (lines.length === 0) throw new DomainError("cart_empty");
@@ -320,6 +333,7 @@ export async function checkout(input: CheckoutInput, now = new Date()): Promise<
     // The lines, with their snapshots.
     const vatRate = org?.vatLiable ? String(org.settings.defaultVatRate ?? 6) : null;
     const total = price.totalCents;
+    await refuseTooLittle(tx, total);
     const familyIds = new Map(priced.map((p) => [p.family, randomUUID()]));
     for (const [i, p] of priced.entries()) {
       await tx

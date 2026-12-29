@@ -68,6 +68,8 @@ const HANDLED_EVENTS = [
 
 export const stripeProvider: PaymentProviderModule = {
   id: "stripe",
+  // https://docs.stripe.com/currencies#minimum-and-maximum-charge-amounts
+  minAmountCents: 50,
   settings: [
     { key: "apiKey", secret: true },
     { key: "webhookSecret", secret: true },

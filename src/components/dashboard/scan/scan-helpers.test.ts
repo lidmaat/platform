@@ -17,7 +17,7 @@ const performance = (over: Partial<ScanPerformance> = {}): ScanPerformance => ({
 });
 
 describe("isRepeatScan", () => {
-  const LAST = { qr: "v1.abc.sig", performanceId: "perf-1" };
+  const LAST = { qr: "v1.abc.sig", performanceId: "perf-1", seenAt: 0 };
 
   it("is a repeat when the same QR is scanned for the same performance", () => {
     expect(isRepeatScan(LAST, "v1.abc.sig", "perf-1")).toBe(true);
@@ -33,6 +33,12 @@ describe("isRepeatScan", () => {
     const failed = { ...LAST, retryAt: 2000 };
     expect(isRepeatScan(failed, "v1.abc.sig", "perf-1", 1999)).toBe(true);
     expect(isRepeatScan(failed, "v1.abc.sig", "perf-1", 2000)).toBe(false);
+  });
+
+  it("lets the same QR count again after it was away from the camera: it may be a copy, or someone who comes back", () => {
+    const seen = { ...LAST, seenAt: 1000 };
+    expect(isRepeatScan(seen, "v1.abc.sig", "perf-1", 3999)).toBe(true);
+    expect(isRepeatScan(seen, "v1.abc.sig", "perf-1", 4000)).toBe(false);
   });
 });
 
@@ -130,6 +136,13 @@ describe("scanReducer", () => {
         { type: "answered", request: 2, outcome: invalid },
       ).counts,
     ).toEqual({ valid: 10, checkedIn: 3 });
+  });
+
+  it("counts who else of the order was let in, also after the card is closed, until a newer scan", () => {
+    const shown = run({ type: "sent", request: 1 }, { type: "answered", request: 1, outcome: ok });
+    const counted = scanReducer(shown, { type: "counted", sequence: 1, counts: { valid: 10, checkedIn: 6 } });
+    expect(scanReducer(counted, { type: "dismissed" }).counts).toEqual({ valid: 10, checkedIn: 6 });
+    expect(scanReducer(counted, { type: "counted", sequence: 0, counts: { valid: 10, checkedIn: 4 } })).toBe(counted);
   });
 
   it("keeps waiting for a scan on its way when a card is closed", () => {
