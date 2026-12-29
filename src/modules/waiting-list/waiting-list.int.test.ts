@@ -132,6 +132,12 @@ describe("places that come free", () => {
     await checkout({ token: cartToken, buyer: { ...buyer, email: "cis@example.com" }, locale: "nl", choices: [] });
     expect((await findWaiting(await tokenOf("cis")))!.standing).toBe("ordered");
     expect((await failure(leaveWaitingList(await tokenOf("cis")))).code).toBe("waiting_list_no_offer");
+
+    // Who bought can wait for more places, behind the others.
+    await join(date.id, "cis", typeId, 2);
+    expect(await standing(ev.id)).toEqual(["bo:waiting", "dirk:waiting", "cis:waiting"]);
+    expect(await findWaiting(await tokenOf("cis"))).toMatchObject({ standing: "waiting", quantity: 2 });
+    expect((await mails()).at(-1)).toBe("cis:waitingJoined");
   });
 
   it("go to the next when the offer runs out, and when someone says no", async () => {

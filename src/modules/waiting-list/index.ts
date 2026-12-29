@@ -99,25 +99,35 @@ export async function joinWaitingList(input: JoinInput, now = new Date()): Promi
       .from(waitingListEntry)
       .where(and(eq(waitingListEntry.performanceId, input.performanceId), inArray(waitingListEntry.status, ["waiting", "offered"])));
     let entry = active.find((e) => e.email === input.email);
-    if (!entry) {
+    const [bought] = entry?.orderId
+      ? await tx
+          .select({ id: order.id })
+          .from(order)
+          .where(and(eq(order.id, entry.orderId), inArray(order.status, ["pending_payment", "confirmed"])))
+      : [];
+    if (!entry || bought) {
       const free = (await placesOf(tx, [found.performance], now)).get(input.performanceId)!.free;
       if (free >= quantity && !active.some((e) => e.status === "waiting")) throw new DomainError("waiting_list_closed");
       const token = newToken();
+      const wanted = { firstName: input.firstName, lastName: input.lastName, locale: input.locale, quantity, tickets };
       entry = one(
-        await tx
-          .insert(waitingListEntry)
-          .values({
-            performanceId: input.performanceId,
-            firstName: input.firstName,
-            lastName: input.lastName,
-            email: input.email,
-            locale: input.locale,
-            quantity,
-            tickets,
-            tokenHash: hashToken(token),
-            tokenSealed: seal(token, TOKEN_PURPOSE),
-          })
-          .returning(),
+        entry
+          ? // Bought what was offered, and wants more: they start again at the end, with the page they have.
+            await tx
+              .update(waitingListEntry)
+              .set({ ...wanted, status: "waiting", orderId: null, offeredAt: null, skippedAt: null, createdAt: sql`now()` })
+              .where(eq(waitingListEntry.id, entry.id))
+              .returning()
+          : await tx
+              .insert(waitingListEntry)
+              .values({
+                ...wanted,
+                performanceId: input.performanceId,
+                email: input.email,
+                tokenHash: hashToken(token),
+                tokenSealed: seal(token, TOKEN_PURPOSE),
+              })
+              .returning(),
       );
     }
     const token = unsealOrNull(entry.tokenSealed, TOKEN_PURPOSE) as string | null;
