@@ -109,6 +109,7 @@ export function AppSidebar({
 }) {
   const t = useTranslations("dashboardNav");
   const pathname = usePathname();
+  const { setOpenMobile } = useSidebar();
   const visible = (item: NavItem) => !item.permission || (!!role && can(role, item.permission));
   const sections = SECTIONS.map((s) => ({ ...s, items: s.items.filter(visible) })).filter((s) => s.items.length > 0);
   // Settings opens on the first tab this role may see (the board: the audit trail).
@@ -121,7 +122,7 @@ export function AppSidebar({
       <SidebarHeader>
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton size="lg" render={<Link href={ROUTES.dashboard} />}>
+            <SidebarMenuButton size="lg" render={<Link href={ROUTES.dashboard} onClick={() => setOpenMobile(false)} />}>
               {logo ? (
                 <span className="flex size-8 shrink-0 items-center justify-center">
                   <OrganizationLogo logo={logo} alt="" sizes="32px" className="max-h-8 w-auto max-w-8" />
@@ -190,7 +191,7 @@ function UserMenu({
   const t = useTranslations("userMenu");
   const tCommon = useTranslations("common");
   const signOut = useSignOut();
-  const { isMobile } = useSidebar();
+  const { isMobile, setOpenMobile } = useSidebar();
 
   return (
     <SidebarMenu>
@@ -222,7 +223,7 @@ function UserMenu({
               </DropdownMenuLabel>
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
-            <DropdownMenuItem render={<Link href={ROUTES.account} />}>
+            <DropdownMenuItem render={<Link href={ROUTES.account} onClick={() => setOpenMobile(false)} />}>
               <UserCogIcon />
               {t("account")}
             </DropdownMenuItem>

@@ -45,7 +45,8 @@ export function FilterForm({
     () => () => {
       if (timer.current) clearTimeout(timer.current);
     },
-    [],
+    // Also when the fields start again: what was being typed belongs to the old address.
+    [shown.version],
   );
 
   function apply(form: HTMLFormElement) {
@@ -65,6 +66,8 @@ export function FilterForm({
       else if (el instanceof HTMLInputElement) el.value = "";
     }
     apply(form);
+    // The link that was pressed goes away with the filters.
+    form.querySelector<HTMLElement>("input:not([type=hidden]), select")?.focus();
   }
 
   return (

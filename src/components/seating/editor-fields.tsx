@@ -219,10 +219,20 @@ function LiveNumberInput({
   const [shown, setShown] = useState(value);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const latest = useRef({ value, onApply });
+  // A valid number that waits for the pause after typing.
+  const waiting = useRef<number | null>(null);
   useEffect(() => {
     latest.current = { value, onApply };
   });
-  useEffect(() => () => clearTimeout(timer.current), []);
+  useEffect(
+    () => () => {
+      clearTimeout(timer.current);
+      // The field goes away meanwhile (something else was chosen in the plan): the number still counts.
+      if (waiting.current !== null && waiting.current !== latest.current.value) latest.current.onApply(waiting.current);
+      waiting.current = null;
+    },
+    [],
+  );
   // Changed elsewhere (undo, the plan): show it.
   if (shown !== value) {
     setShown(value);
@@ -234,6 +244,7 @@ function LiveNumberInput({
   };
   const apply = (v: string) => {
     clearTimeout(timer.current);
+    waiting.current = null;
     const n = parse(v);
     if (n !== null && n !== latest.current.value) latest.current.onApply(n);
     return n;
@@ -252,7 +263,10 @@ function LiveNumberInput({
         clearTimeout(timer.current);
         const n = parse(v);
         if (n !== null && Math.abs(n - value) === 1) apply(v);
-        else timer.current = setTimeout(() => apply(v), TYPING_PAUSE);
+        else {
+          waiting.current = n;
+          timer.current = setTimeout(() => apply(v), TYPING_PAUSE);
+        }
       }}
       onKeyDown={(e) => e.key === "Enter" && apply(text)}
       onBlur={() => {

@@ -547,6 +547,7 @@ export function BoxOfficeSale({
             <AlertDescription className="space-y-3">
               <p>{t("singlesBody")}</p>
               <Button
+                ref={focusIt}
                 type="button"
                 variant="outline"
                 disabled={pending}

@@ -56,7 +56,7 @@ export default async function SubscriptionDetailPage({ params }: PageProps<"/das
     getLocale(),
     getLocaleSettings(),
     subscription.renewsId ? listRenewals(subscription.id) : [],
-    mayManage ? listSubscriptions() : [],
+    mayManage || subscription.renewsId ? listSubscriptions() : [],
     mayManage ? plansFor(subscription) : [],
   ]);
   const name = resolveText(subscription.name, locale, fallback);
