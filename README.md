@@ -48,7 +48,20 @@ port is not reachable from outside.
   `docker compose -f compose.prod.yaml cp caddy:/data/caddy/pki/authorities/local/root.crt .`
 - **Mail**: `SMTP_URL` of a mail server in that network.
 - **Updates**: `UPDATE_CHECK=off`, so it does not ask GitHub for a newer release.
-- **Images**: on a machine with internet `docker compose -f compose.prod.yaml pull`, then `docker save` them; `docker load` on the server.
+- **Images**: on a machine with internet and the same kind of processor, with this folder and an `.env` that has the same `LIDMAAT_VERSION`:
+
+  ```sh
+  docker compose -f compose.prod.yaml pull
+  for i in $(docker compose -f compose.prod.yaml config --images | sort -u); do docker tag "$i" "${i%@*}"; echo "${i%@*}"; done | xargs docker save -o lidmaat-images.tar
+  ```
+
+  Then on the server. A saved image does not keep its digest everywhere, so the file goes by the version alone (run
+  `git checkout -- compose.prod.yaml` before you fetch the next release):
+
+  ```sh
+  docker load -i lidmaat-images.tar
+  sed -i 's/@sha256:[0-9a-f]*//' compose.prod.yaml
+  ```
 
 Payments through Stripe or Bancontact need the internet; paying at the box office does not.
 
