@@ -1,9 +1,9 @@
 "use client";
 
 import { useFormatter, useLocale, useTranslations } from "next-intl";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { type Cart, CartSummary, endOf, ticketCount, useBasketEnd, useBasketText } from "@/components/public/cart-summary";
-import { releaseSeat, useAnnouncer } from "@/components/public/use-basket";
+import { releaseSeat, useAnnouncer, useBasketRead } from "@/components/public/use-basket";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { earlyText } from "@/core/events";
@@ -40,16 +40,8 @@ export function FlexPasses({
   const [expired, setExpired] = useState(false);
   const [chosen, setChosen] = useState<Record<string, string[]>>({});
 
-  useEffect(() => {
-    let cancelled = false;
-    void apiRequest("GET", "/cart").then((r) => {
-      // Something chosen before this answer came is newer.
-      if (!cancelled && r.ok) setCart((current) => current ?? r.data.cart);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const basket = useBasketRead(setCart);
+  const heading = useRef<HTMLHeadingElement>(null);
   const over = useCallback(() => {
     setCart(null);
     setExpired(true);
@@ -65,6 +57,8 @@ export function FlexPasses({
       const result = await call();
       if (result.ok) {
         setCart(result.data);
+        // The basket goes with its last line, and the focus on it.
+        if (!empty && ticketCount(result.data) === 0) heading.current?.focus();
         announce(basketText(result.data));
         done?.();
       }
@@ -76,7 +70,7 @@ export function FlexPasses({
   return (
     <section aria-labelledby="flex" className="space-y-5 rounded-xl border bg-card p-5 text-sm shadow-sm">
       {region}
-      <h2 id="flex" className="font-semibold text-muted-foreground">
+      <h2 id="flex" ref={heading} tabIndex={-1} className="font-semibold text-muted-foreground focus:outline-none">
         {t("title")}
       </h2>
       {passes.map((pass) => {
@@ -140,6 +134,7 @@ export function FlexPasses({
           </fieldset>
         );
       })}
+      {basket.alert}
       {(error || expired) && (
         <Alert variant={error ? "destructive" : undefined}>
           <AlertDescription>{error ?? tCart("expired")}</AlertDescription>

@@ -96,7 +96,7 @@ export function SeatPicker({
   const { announce, region } = useAnnouncer();
   const seatName = useSeatName();
   const basketText = useBasketText();
-  const { cart, setCart, empty, notice, setNotice, availability, ask, removeFlex, pending, error, clearError } = useBasket({
+  const { basket, cart, setCart, empty, notice, setNotice, availability, ask, removeFlex, pending, error, clearError } = useBasket({
     eventSlug,
     performanceSlug,
     allHeldText: t("allHeld"),
@@ -316,6 +316,7 @@ export function SeatPicker({
           </Alert>
         )}
 
+        {basket.alert}
         {!advisedAgainst && (error ?? notice) && (
           <Alert variant={error ? "destructive" : undefined}>
             <AlertDescription>{error ?? notice}</AlertDescription>

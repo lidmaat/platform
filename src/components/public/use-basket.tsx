@@ -1,8 +1,10 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type Dispatch, type SetStateAction, useCallback, useEffect, useRef, useState } from "react";
 import { type Cart, type CartSeat, endOf, ticketCount, useBasketEnd } from "@/components/public/cart-summary";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import type { Availability } from "@/core/availability";
 import { createSnapshotBuffer, type LiveSeatsMessage, parseLiveSeatsMessage, type SeatStateSnapshot } from "@/core/live-seats";
 import { type ApiResult, apiRequest } from "@/lib/api-client";
@@ -25,6 +27,47 @@ export function useAnnouncer() {
     </p>
   );
   return { announce, region };
+}
+
+/**
+ * Reads the basket this browser has into `setCart`. `ready` once it is known: a choice that sends the whole new number or
+ * all the seats must wait for it, or it lets go of what was there. `alert` says that it failed, with a way to try again.
+ */
+export function useBasketRead(setCart: Dispatch<SetStateAction<Cart | null>>) {
+  const t = useTranslations("public.checkout");
+  const [state, setState] = useState<"busy" | "failed" | "ready">("busy");
+  const [tries, setTries] = useState(0);
+  useEffect(() => {
+    let cancelled = false;
+    void apiRequest("GET", "/cart").then((r) => {
+      if (cancelled) return;
+      // Something chosen before this answer came is newer.
+      if (r.ok) setCart((current) => current ?? r.data.cart);
+      setState(r.ok ? "ready" : "failed");
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [tries, setCart]);
+  const alert = state === "failed" && (
+    <Alert variant="destructive">
+      <AlertDescription className="space-y-2">
+        <p>{t("loadErrorTitle")}</p>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => {
+            setState("busy");
+            setTries((n) => n + 1);
+          }}
+        >
+          {t("retry")}
+        </Button>
+      </AlertDescription>
+    </Alert>
+  );
+  return { ready: state === "ready", alert };
 }
 
 /** Gives one seat of the basket back; one of a subscription on all its dates. */
@@ -75,17 +118,7 @@ export function useBasket({
     [announce, allHeldText, soldOutText],
   );
 
-  // The basket of this browser, if there is one.
-  useEffect(() => {
-    let cancelled = false;
-    void apiRequest("GET", "/cart").then((r) => {
-      // Something chosen before this answer came is newer.
-      if (!cancelled && r.ok) setCart((current) => current ?? r.data.cart);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const basket = useBasketRead(setCart);
 
   const apply = useCallback(
     (message: LiveSeatsMessage) => {
@@ -145,5 +178,5 @@ export function useBasket({
     if (result?.ok) setCart(result.data);
   }
 
-  return { cart, setCart, empty, notice, setNotice, availability, reload, ask, removeFlex, pending, error, clearError };
+  return { basket, cart, setCart, empty, notice, setNotice, availability, reload, ask, removeFlex, pending, error, clearError };
 }

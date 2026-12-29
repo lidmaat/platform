@@ -99,7 +99,7 @@ export function ScanMode({
   const problemText = useProblemText();
   const session = useScanSession(performances, performanceId);
   const { selectedPerformance: performance, scanResult } = session;
-  const group = useOrderGroup(scanResult, session.relatedTickets, performanceId);
+  const group = useOrderGroup(scanResult, session.relatedTickets, performanceId, session.updateCounts);
   const verdictOf = useVerdict();
   const whatNowOf = useWhatNow();
   const [searchOpen, setSearchOpen] = useState(false);
@@ -154,7 +154,7 @@ export function ScanMode({
   const verdict = scanResult ? verdictOf(scanResult.outcome, startsAt) : null;
   const whatNow = scanResult ? whatNowOf(scanResult.outcome) : null;
   const ticket = scanResult && hasTicket(scanResult.outcome) ? scanResult.outcome.ticket : null;
-  const counts = group.counts ?? session.counts;
+  const { counts } = session;
   const Icon = verdict?.color === "green" ? CircleCheckIcon : verdict?.color === "orange" ? Clock3Icon : CircleXIcon;
   // Everything above the order (bar, camera, verdict) takes the result's colour; dark while waiting.
   const tone = verdict ? COLOR_CLASSES[verdict.color].solid : "bg-backdrop text-white";

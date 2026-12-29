@@ -74,7 +74,7 @@ export function PlacePicker({
   const update = useCallback(({ freePlaces: free }: { freePlaces?: number | null }) => {
     if (free !== undefined) setFreePlaces(free);
   }, []);
-  const { cart, setCart, empty, notice, setNotice, availability, reload, ask, removeFlex, pending, error, clearError } = useBasket({
+  const { basket, cart, setCart, empty, notice, setNotice, availability, reload, ask, removeFlex, pending, error, clearError } = useBasket({
     eventSlug,
     performanceSlug,
     allHeldText: tp("allHeld"),
@@ -92,14 +92,12 @@ export function PlacePicker({
   }, [cart, performanceSlug]);
   const inBasket = ticketCount(cart);
 
-  async function change(ticketTypeId: string, quantity: number, slug = performanceSlug) {
+  async function change(ticketTypeId: string, quantity: number, date = { eventSlug, performanceSlug }) {
     // Going back is always possible, also once the sale is over.
     if (pending || (!canOrder && quantity > 0)) return;
     setNotice(null);
     clearError();
-    const result = await ask(() =>
-      apiRequest("POST", "/cart/places", { body: { eventSlug, performanceSlug: slug, ticketTypeId, quantity } }),
-    );
+    const result = await ask(() => apiRequest("POST", "/cart/places", { body: { ...date, ticketTypeId, quantity } }));
     if (result?.ok) {
       setCart(result.data);
       announce(basketText(result.data));
@@ -137,6 +135,7 @@ export function PlacePicker({
             const entry = type.passDates ? passText(type.passDates, format, tEntry, timeZone) : entryText(type, tEntry);
             const canAdd =
               canOrder &&
+              basket.ready &&
               !pending &&
               (type.visits !== null || freePlaces === null || freePlaces >= type.persons) &&
               inBasket + type.persons <= ticketLimit &&
@@ -196,6 +195,7 @@ export function PlacePicker({
         <h2 tabIndex={-1} className="font-semibold focus:outline-none">
           {t("title")}
         </h2>
+        {basket.alert}
         {(error ?? notice) && (
           <Alert variant={error ? "destructive" : undefined}>
             <AlertDescription>{error ?? notice}</AlertDescription>
@@ -211,7 +211,9 @@ export function PlacePicker({
           pending={pending}
           onRemoveSeat={(seat) => void removeSeat(seat)}
           onRemoveFlex={(id) => void removeFlex(id)}
-          onRemovePlace={(place: CartPlace) => void change(place.ticketTypeId, 0, place.performanceSlug)}
+          onRemovePlace={(place: CartPlace) =>
+            void change(place.ticketTypeId, 0, { eventSlug: place.eventSlug, performanceSlug: place.performanceSlug })
+          }
         />
       </aside>
       <BasketBar cart={cart} />

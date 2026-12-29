@@ -134,6 +134,7 @@ function Toolbar({
   /** Closes the link form without a link: back to the text, where the cursor was. */
   function cancelLink() {
     setLinking(null);
+    setLinkInvalid(false);
     editor.commands.focus();
   }
 

@@ -76,6 +76,8 @@ export type ScanSession = {
   relatedTickets: ScanSearchHit[];
   videoRef: RefObject<HTMLVideoElement | null>;
   dismissResult: () => void;
+  /** The counter after letting in someone else of the order of result `sequence`. */
+  updateCounts: (sequence: number, counts: ScanCounts) => void;
   /** Scans a ticket picked in the manual search (its code), like the camera does with a QR. */
   scanCode: (code: string) => void;
   /** While true, decodes are ignored (a picker is open over the camera); the camera keeps running. */
@@ -221,6 +223,8 @@ export function useScanSession(performances: ScanPerformance[], performanceId: s
     dispatch({ type: "dismissed" });
   }, [beeper]);
 
+  const updateCounts = useCallback((sequence: number, counts: ScanCounts) => dispatch({ type: "counted", sequence, counts }), []);
+
   const setPaused = useCallback((paused: boolean) => {
     pausedRef.current = paused;
     // Closing the picker: the ticket in front of the camera is not scanned in the same moment.
@@ -241,6 +245,7 @@ export function useScanSession(performances: ScanPerformance[], performanceId: s
     relatedTickets,
     videoRef,
     dismissResult,
+    updateCounts,
     scanCode,
     setPaused,
   };

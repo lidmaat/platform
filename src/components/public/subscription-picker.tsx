@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import {
   BasketBar,
   type Cart,
@@ -16,10 +16,9 @@ import {
   useBasketText,
   useSeatName,
 } from "@/components/public/cart-summary";
-import { releaseSeat, useAnnouncer } from "@/components/public/use-basket";
+import { releaseSeat, useAnnouncer, useBasketRead } from "@/components/public/use-basket";
 import { SeatMap } from "@/components/seating/seat-map";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
 import type { SeatStatus } from "@/core/events";
 import type { Locale } from "@/core/locale";
 import { type ApiResult, apiRequest } from "@/lib/api-client";
@@ -54,7 +53,6 @@ export function SubscriptionPicker({
   seatPrices: Record<string, string>;
 }) {
   const t = useTranslations("public.cart");
-  const tCheckout = useTranslations("public.checkout");
   const router = useRouter();
   const { announce, region } = useAnnouncer();
   const seatName = useSeatName();
@@ -62,7 +60,7 @@ export function SubscriptionPicker({
   const { run, pending, error, clearError } = useApiAction({ refresh: false });
   const [cart, setCart] = useState<Cart | null>(null);
   // Choosing sends all the seats at once: before the basket is known, that would let go of the ones already in it.
-  const [basketRead, setBasketRead] = useState<"busy" | "failed" | "done">("busy");
+  const basket = useBasketRead(setCart);
   const [notice, setNotice] = useState<string | null>(null);
   // Seats the server refused since the plan was read.
   const [taken, setTaken] = useState<ReadonlySet<string>>(new Set());
@@ -70,27 +68,17 @@ export function SubscriptionPicker({
   // Ours when the page was made, given back since: the page still has them as taken.
   const [released, setReleased] = useState<ReadonlySet<string>>(new Set());
 
-  const [tries, setTries] = useState(0);
-  useEffect(() => {
-    let cancelled = false;
-    void apiRequest("GET", "/cart").then((r) => {
-      if (cancelled) return;
-      if (r.ok) setCart(r.data.cart);
-      setBasketRead(r.ok ? "done" : "failed");
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [tries]);
-
   const over = useCallback(() => {
     setCart(null);
     setNotice(t("expired"));
     announce(t("expired"));
+    // The plan is read again: what was known on top of the old one no longer holds.
+    setTaken(new Set());
+    setReleased(new Set());
     router.refresh();
   }, [t, announce, router]);
   const empty = ticketCount(cart) === 0;
-  const choosable = canOrder && basketRead === "done";
+  const choosable = canOrder && basket.ready;
   useBasketEnd(endOf(cart), over);
 
   const mine = useMemo(() => new Set(cart?.subscription?.slug === slug ? seatsIn(cart).map((s) => s.seatKey) : []), [cart, slug]);
@@ -181,23 +169,7 @@ export function SubscriptionPicker({
         <h2 tabIndex={-1} className="font-semibold focus:outline-none">
           {t("title")}
         </h2>
-        {basketRead === "failed" && (
-          <Alert variant="destructive">
-            <AlertDescription className="space-y-2">
-              <p>{tCheckout("loadErrorTitle")}</p>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  setBasketRead("busy");
-                  setTries((n) => n + 1);
-                }}
-              >
-                {tCheckout("retry")}
-              </Button>
-            </AlertDescription>
-          </Alert>
-        )}
+        {basket.alert}
         {(error ?? notice) && (
           <Alert variant={error ? "destructive" : undefined}>
             <AlertDescription>{error ?? notice}</AlertDescription>

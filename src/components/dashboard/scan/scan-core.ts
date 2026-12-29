@@ -82,6 +82,7 @@ export type ScanAction =
   | { type: "answered"; request: number; outcome: ApiScanResult }
   | { type: "failed"; request: number; problem: Problem }
   | { type: "related"; request: number; hits: ScanSearchHit[] }
+  | { type: "counted"; sequence: number; counts: ScanCounts }
   | { type: "dismissed" };
 
 export const initialScanState: ScanState = { phase: "idle", request: 0, sequence: 0, result: null, counts: null, error: null, related: [] };
@@ -114,6 +115,9 @@ export function scanReducer(state: ScanState, action: ScanAction): ScanState {
     case "related":
       if (action.request !== state.request || state.result === null) return state;
       return { ...state, related: action.hits };
+    case "counted":
+      // Someone else of the order was let in from the card of result `sequence`; a newer scan has newer counts.
+      return action.sequence === state.sequence ? { ...state, counts: action.counts } : state;
     case "dismissed":
       return { ...state, phase: state.phase === "sending" ? "sending" : "idle", result: null, related: [] };
   }
