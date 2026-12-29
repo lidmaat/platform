@@ -41,7 +41,7 @@ function refundState(status: string | null): RefundStatus {
  * The API version of the installed SDK, pinned: `Stripe.LatestApiVersion` is the SDK's own literal, so an
  * SDK upgrade that changes the version is a compile error here, not a silent behaviour change.
  */
-const API_VERSION = "2026-11-18.endive" as const satisfies Stripe.LatestApiVersion;
+const API_VERSION = "2026-12-16.endive" as const satisfies Stripe.LatestApiVersion;
 
 /** Stripe requires at least 30 minutes for a Checkout Session; the extra minute covers clock skew. */
 const SESSION_MINUTES = 31;
