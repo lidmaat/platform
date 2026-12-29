@@ -113,6 +113,18 @@ test("the order is in the dashboard, and the scanner page passes axe", async ({ 
   ).toBeVisible();
   await expectNoViolations(page);
 
+  // The search belongs to the address: gone from the address by the sidebar, gone from the field; back again with "back".
+  const search = page.getByRole("searchbox").first();
+  await search.pressSequentially("niemand");
+  await expect(page).toHaveURL(/q=niemand/);
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue("niemand");
+  await page.getByRole("link", { name: "Bestellingen" }).first().click();
+  await expect(page).toHaveURL(/orders$/);
+  await expect(search).toHaveValue("");
+  await page.goBack();
+  await expect(search).toHaveValue("niemand");
+
   await page.goto("/dashboard/tickets/scan");
   await expect(page.getByText(/Pinokkio|Sneeuwwitje/).first()).toBeVisible();
   await expectNoViolations(page);

@@ -52,7 +52,8 @@ const MAX_NAME_FIELDS = 200;
 /** Free and blocked seats can be sold; blocking keeps seats back for exactly this. */
 const pickable = (state: SeatStatus) => state === "available" || state === "blocked";
 
-/** Not crypto.randomUUID: that needs https, and a desk may use the server's address in the local network. */
+/** The sale and its result take each other's place: the focus goes along, or it is lost with the button that was pressed. */
+const focusIt = (el: HTMLElement | null) => el?.focus();
 
 export function BoxOfficeSale({
   performanceId,
@@ -280,7 +281,7 @@ export function BoxOfficeSale({
 
   if (sold) {
     return (
-      <div className="max-w-xl space-y-4">
+      <div ref={focusIt} tabIndex={-1} className="max-w-xl space-y-4 outline-none">
         <Alert role="status">
           <AlertTitle>{t(sold.status === "confirmed" ? "soldTitle" : "waitingTitle", { number: sold.number })}</AlertTitle>
           <AlertDescription>
@@ -307,7 +308,9 @@ export function BoxOfficeSale({
   return (
     <form
       key={round}
-      className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]"
+      ref={round > 0 ? focusIt : undefined}
+      tabIndex={-1}
+      className="grid gap-6 outline-none lg:grid-cols-[minmax(0,1fr)_22rem]"
       onSubmit={(e) => {
         e.preventDefault();
         void submit(new FormData(e.currentTarget), false);
