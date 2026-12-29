@@ -46,7 +46,7 @@
     "lucide-react": "^1.95.0",
     "next": "16.5.3",
     "next-intl": "4.17.4",
-    "nodemailer": "^10.6.7",
+    "nodemailer": "^11.1.0",
     "pg": "^8.23.1",
     "pg-boss": "^12.43.0",
     "pino": "^10.4.0",
