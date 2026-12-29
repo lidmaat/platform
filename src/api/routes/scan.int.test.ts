@@ -238,6 +238,18 @@ describe("GET /scan/performances/{id}/search", () => {
     expect(await (await search(admin, "zzz")).json()).toHaveLength(0);
   });
 
+  it("gives every ticket of a whole order number, for the group at the door", async () => {
+    const { sale } = await sellSeats(2);
+    const [line] = await db().select().from(orderLine).where(eq(orderLine.orderId, sale.id)).limit(1);
+    const [one] = await db().select().from(ticket).where(eq(ticket.orderLineId, line!.id));
+    const { id: _id, code: _code, seatId: _seat, ...rest } = one!;
+    await db()
+      .insert(ticket)
+      .values(Array.from({ length: 28 }, (_, i) => ({ ...rest, code: `group-${i}` })));
+    expect(await (await search(admin, sale.number)).json()).toHaveLength(30);
+    expect(await (await search(admin, "peeters")).json()).toHaveLength(20);
+  });
+
   it("answers 404 for an unknown performance and 400 without q", async () => {
     const res = await search(admin, "jan", randomUUID());
     expect(res.status).toBe(404);

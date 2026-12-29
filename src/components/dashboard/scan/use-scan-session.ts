@@ -123,7 +123,9 @@ export function useScanSession(performances: ScanPerformance[], performanceId: s
           pausedUntilRef.current = Date.now() + PAUSE_AFTER_ANSWER_MS;
           const outcome = result.data;
           dispatch({ type: "answered", request, outcome });
-          beeper?.beep(resultToColor(outcome.result));
+          const color = resultToColor(outcome.result);
+          if (last) last.refused = color === "red";
+          beeper?.beep(color);
           vibrate();
 
           // The other tickets of the same order, for the group at the door. An answer for an older scan is dropped.
@@ -144,10 +146,12 @@ export function useScanSession(performances: ScanPerformance[], performanceId: s
   const handleScan = useCallback(
     (qrText: string) => {
       const now = Date.now();
-      if (pausedRef.current || sendingRef.current || now < pausedUntilRef.current) return;
+      const previous = lastScanRef.current;
+      const repeat = isRepeatScan(previous, qrText, performanceId, now);
+      if (repeat && previous) previous.seenAt = now;
       // Same QR as the last scan (still in front of the camera): do nothing.
-      if (isRepeatScan(lastScanRef.current, qrText, performanceId, now)) return;
-      const last: LastScan = { qr: qrText, performanceId };
+      if (repeat || pausedRef.current || sendingRef.current || now < pausedUntilRef.current) return;
+      const last: LastScan = { qr: qrText, performanceId, seenAt: now };
       lastScanRef.current = last;
       send({ qr: qrText }, last);
     },

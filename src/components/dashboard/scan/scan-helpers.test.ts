@@ -34,6 +34,13 @@ describe("isRepeatScan", () => {
     expect(isRepeatScan(failed, "v1.abc.sig", "perf-1", 1999)).toBe(true);
     expect(isRepeatScan(failed, "v1.abc.sig", "perf-1", 2000)).toBe(false);
   });
+
+  it("lets a refused ticket count again after it was away from the camera, a ticket that is in never", () => {
+    const seen = { ...LAST, seenAt: 1000 };
+    expect(isRepeatScan({ ...seen, refused: true }, "v1.abc.sig", "perf-1", 2999)).toBe(true);
+    expect(isRepeatScan({ ...seen, refused: true }, "v1.abc.sig", "perf-1", 3000)).toBe(false);
+    expect(isRepeatScan(seen, "v1.abc.sig", "perf-1", 60_000)).toBe(true);
+  });
 });
 
 describe("resultToColor", () => {
