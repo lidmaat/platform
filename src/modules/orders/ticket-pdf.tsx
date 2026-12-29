@@ -9,6 +9,7 @@ import { resolveText } from "@/core/text";
 import en from "@/i18n/messages/en.json";
 import nl from "@/i18n/messages/nl.json";
 import { displayName, getOrganization } from "@/modules/organization";
+import { pdfFont } from "./pdf-fonts";
 import { pdfKey, renderPdf } from "./render-pdf";
 import { findOrder, type OrderExtraView, type OrderTicketView } from "./view";
 
@@ -21,21 +22,25 @@ const MESSAGES = { nl, en };
 const QR_SIZE = 190;
 const EXTRA_QR_SIZE = 110;
 
-const styles = StyleSheet.create({
-  page: { padding: 40, fontFamily: "Helvetica", fontSize: 11, color: PRINT_COLORS.ink },
-  card: { borderWidth: 1, borderTopWidth: 6, borderColor: PRINT_COLORS.line, borderRadius: 8, padding: 24 },
-  organization: { fontSize: 10, fontFamily: "Helvetica-Bold", marginBottom: 6 },
-  title: { fontSize: 24, fontFamily: "Helvetica-Bold", marginBottom: 14 },
-  line: { marginBottom: 4 },
-  strong: { fontFamily: "Helvetica-Bold" },
-  qr: { marginTop: 24, alignItems: "center" },
-  code: { marginTop: 8, fontFamily: "Courier", fontSize: 9, color: PRINT_COLORS.muted },
-  hint: { marginTop: 18, fontSize: 9, color: PRINT_COLORS.muted, textAlign: "center" },
-  extras: { flexDirection: "row", flexWrap: "wrap", marginTop: 10 },
-  extra: { width: "33%", alignItems: "center", marginBottom: 20, paddingHorizontal: 6 },
-  extraName: { marginTop: 6, textAlign: "center", fontFamily: "Helvetica-Bold" },
-  footer: { marginTop: 14, fontSize: 9, color: PRINT_COLORS.muted },
-});
+/** `text`: everything the PDF shows, so it has one look also when a name needs the embedded font. */
+const stylesFor = (text: string) => {
+  const bold = pdfFont("Helvetica-Bold", text);
+  return StyleSheet.create({
+    page: { padding: 40, fontFamily: pdfFont("Helvetica", text), fontSize: 11, color: PRINT_COLORS.ink },
+    card: { borderWidth: 1, borderTopWidth: 6, borderColor: PRINT_COLORS.line, borderRadius: 8, padding: 24 },
+    organization: { fontSize: 10, fontFamily: bold, marginBottom: 6 },
+    title: { fontSize: 24, fontFamily: bold, marginBottom: 14 },
+    line: { marginBottom: 4 },
+    strong: { fontFamily: bold },
+    qr: { marginTop: 24, alignItems: "center" },
+    code: { marginTop: 8, fontFamily: "Courier", fontSize: 9, color: PRINT_COLORS.muted },
+    hint: { marginTop: 18, fontSize: 9, color: PRINT_COLORS.muted, textAlign: "center" },
+    extras: { flexDirection: "row", flexWrap: "wrap", marginTop: 10 },
+    extra: { width: "33%", alignItems: "center", marginBottom: 20, paddingHorizontal: 6 },
+    extraName: { marginTop: 6, textAlign: "center", fontFamily: bold },
+    footer: { marginTop: 14, fontSize: 9, color: PRINT_COLORS.muted },
+  });
+};
 
 function QrCode({ text, width = QR_SIZE }: { text: string; width?: number }) {
   const { data, size } = encode(text, { ecc: "M", border: 0 });
@@ -77,6 +82,7 @@ function TicketsDocument({ organization, brand, number, buyerName, locale, fallb
   const seatName = (s: NonNullable<OrderTicketView["seat"]>) =>
     s.groupKind === "table" ? t("tableSeat", { table: s.groupLabel, seat: s.label }) : t("rowSeat", { row: s.groupLabel, seat: s.label });
   const total = tickets.length;
+  const styles = stylesFor(JSON.stringify([organization, buyerName, tickets, extras]));
   return (
     <Document title={t("document", { number })} author={organization} creator="Lidmaat" language={locale}>
       {tickets.map((ticket, i) => (
