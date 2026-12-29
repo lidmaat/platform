@@ -10,14 +10,16 @@ import {
   type CartSeat,
   CartSummary,
   seatsIn,
+  endOf,
   ticketCount,
+  useBasketEnd,
   useBasketText,
-  useCountdown,
   useSeatName,
 } from "@/components/public/cart-summary";
 import { releaseSeat, useAnnouncer } from "@/components/public/use-basket";
 import { SeatMap } from "@/components/seating/seat-map";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import type { SeatStatus } from "@/core/events";
 import type { Locale } from "@/core/locale";
 import { type ApiResult, apiRequest } from "@/lib/api-client";
@@ -52,12 +54,15 @@ export function SubscriptionPicker({
   seatPrices: Record<string, string>;
 }) {
   const t = useTranslations("public.cart");
+  const tCheckout = useTranslations("public.checkout");
   const router = useRouter();
   const { announce, region } = useAnnouncer();
   const seatName = useSeatName();
   const basketText = useBasketText();
   const { run, pending, error, clearError } = useApiAction({ refresh: false });
   const [cart, setCart] = useState<Cart | null>(null);
+  // Choosing sends all the seats at once: before the basket is known, that would let go of the ones already in it.
+  const [basketRead, setBasketRead] = useState<"busy" | "failed" | "done">("busy");
   const [notice, setNotice] = useState<string | null>(null);
   // Seats the server refused since the plan was read.
   const [taken, setTaken] = useState<ReadonlySet<string>>(new Set());
@@ -65,15 +70,18 @@ export function SubscriptionPicker({
   // Ours when the page was made, given back since: the page still has them as taken.
   const [released, setReleased] = useState<ReadonlySet<string>>(new Set());
 
+  const [tries, setTries] = useState(0);
   useEffect(() => {
     let cancelled = false;
     void apiRequest("GET", "/cart").then((r) => {
-      if (!cancelled && r.ok) setCart(r.data.cart);
+      if (cancelled) return;
+      if (r.ok) setCart(r.data.cart);
+      setBasketRead(r.ok ? "done" : "failed");
     });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [tries]);
 
   const over = useCallback(() => {
     setCart(null);
@@ -82,7 +90,8 @@ export function SubscriptionPicker({
     router.refresh();
   }, [t, announce, router]);
   const empty = ticketCount(cart) === 0;
-  const left = useCountdown(empty ? null : cart!.expiresAt, over);
+  const choosable = canOrder && basketRead === "done";
+  useBasketEnd(endOf(cart), over);
 
   const mine = useMemo(() => new Set(cart?.subscription?.slug === slug ? seatsIn(cart).map((s) => s.seatKey) : []), [cart, slug]);
   const chosen = useMemo(() => (choosing ? new Set([...mine, choosing]) : mine), [mine, choosing]);
@@ -112,7 +121,7 @@ export function SubscriptionPicker({
   }
 
   async function toggle(key: string) {
-    if (pending || !canOrder) return;
+    if (pending || !choosable) return;
     const seat = seatsIn(cart).find((s) => mine.has(key) && s.seatKey === key);
     if (seat) return remove(seat);
     setChoosing(key);
@@ -166,12 +175,29 @@ export function SubscriptionPicker({
         selected={chosen}
         seatPrices={seatPrices}
         zoneNotes={Object.fromEntries(layout.zones.map((z) => [z.key, null]))}
-        onSeatClick={canOrder ? (key) => void toggle(key) : undefined}
+        onSeatClick={choosable ? (key) => void toggle(key) : undefined}
       />
       <aside aria-label={t("title")} className="flex flex-col gap-3 self-start rounded-xl border bg-card p-4 lg:sticky lg:top-4">
         <h2 tabIndex={-1} className="font-semibold focus:outline-none">
           {t("title")}
         </h2>
+        {basketRead === "failed" && (
+          <Alert variant="destructive">
+            <AlertDescription className="space-y-2">
+              <p>{tCheckout("loadErrorTitle")}</p>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setBasketRead("busy");
+                  setTries((n) => n + 1);
+                }}
+              >
+                {tCheckout("retry")}
+              </Button>
+            </AlertDescription>
+          </Alert>
+        )}
         {(error ?? notice) && (
           <Alert variant={error ? "destructive" : undefined}>
             <AlertDescription>{error ?? notice}</AlertDescription>
@@ -180,7 +206,6 @@ export function SubscriptionPicker({
         {empty && <p className="text-sm text-muted-foreground">{t(canOrder ? "subscriptionEmpty" : "subscriptionCannotOrder")}</p>}
         <CartSummary
           cart={cart}
-          left={left}
           performanceSlug={null}
           timeZone={timeZone}
           fallback={fallback}
@@ -190,7 +215,7 @@ export function SubscriptionPicker({
           onRemoveFlex={(id) => void removeFlex(id)}
         />
       </aside>
-      <BasketBar cart={cart} left={left} />
+      <BasketBar cart={cart} />
     </div>
   );
 }

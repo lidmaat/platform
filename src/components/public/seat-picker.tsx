@@ -96,7 +96,7 @@ export function SeatPicker({
   const { announce, region } = useAnnouncer();
   const seatName = useSeatName();
   const basketText = useBasketText();
-  const { cart, setCart, empty, left, notice, setNotice, availability, ask, removeFlex, pending, error, clearError } = useBasket({
+  const { cart, setCart, empty, notice, setNotice, availability, ask, removeFlex, pending, error, clearError } = useBasket({
     eventSlug,
     performanceSlug,
     allHeldText: t("allHeld"),
@@ -326,7 +326,6 @@ export function SeatPicker({
         {empty && <p className="text-sm text-muted-foreground">{canOrder ? t("empty") : t("cannotOrder")}</p>}
         <CartSummary
           cart={cart}
-          left={left}
           performanceSlug={performanceSlug}
           timeZone={timeZone}
           fallback={fallback}
@@ -336,7 +335,7 @@ export function SeatPicker({
           onRemovePlace={(place) => void removePlace(place)}
         />
       </aside>
-      <BasketBar cart={cart} left={left} />
+      <BasketBar cart={cart} />
     </div>
   );
 }

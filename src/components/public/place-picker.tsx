@@ -74,7 +74,7 @@ export function PlacePicker({
   const update = useCallback(({ freePlaces: free }: { freePlaces?: number | null }) => {
     if (free !== undefined) setFreePlaces(free);
   }, []);
-  const { cart, setCart, empty, left, notice, setNotice, availability, reload, ask, removeFlex, pending, error, clearError } = useBasket({
+  const { cart, setCart, empty, notice, setNotice, availability, reload, ask, removeFlex, pending, error, clearError } = useBasket({
     eventSlug,
     performanceSlug,
     allHeldText: tp("allHeld"),
@@ -205,7 +205,6 @@ export function PlacePicker({
         {empty && <p className="text-sm text-muted-foreground">{canOrder ? tp("empty") : t("cannotOrder")}</p>}
         <CartSummary
           cart={cart}
-          left={left}
           performanceSlug={performanceSlug}
           timeZone={timeZone}
           fallback={fallback}
@@ -215,7 +214,7 @@ export function PlacePicker({
           onRemovePlace={(place: CartPlace) => void change(place.ticketTypeId, 0, place.performanceSlug)}
         />
       </aside>
-      <BasketBar cart={cart} left={left} />
+      <BasketBar cart={cart} />
     </div>
   );
 }

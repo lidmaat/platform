@@ -28,11 +28,34 @@ const SECOND = 1000;
 /** From this much time left the buyer is warned, once, that the basket is about to run out. */
 const WARN_BEFORE_MS = 2 * 60 * SECOND;
 
-/** Time left until `expiresAt`, counted down every second; `onOver` once when it hits zero. */
-export function useCountdown(expiresAt: string | null, onOver: () => void): number | null {
-  const [now, setNow] = useState(serverNow);
-  // Once per basket time: a new `onOver` (or a render at zero) does not call it again.
+const timeLeft = (expiresAt: string, now: number) => Math.max(0, new Date(expiresAt).getTime() - now);
+
+/** When this basket's time ends; an empty one has no timer to run out. */
+export const endOf = (cart: Cart | null): string | null => (cart && ticketCount(cart) > 0 ? cart.expiresAt : null);
+
+/** Calls `onOver` once when `expiresAt` is reached. Renders nothing while it waits, so the page (a seat map) stands still. */
+export function useBasketEnd(expiresAt: string | null, onOver: () => void): void {
+  // Once per basket time: a new `onOver` does not call it again.
   const overFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!expiresAt) return;
+    const check = () => {
+      if (timeLeft(expiresAt, serverNow()) > 0 || overFor.current === expiresAt) return;
+      overFor.current = expiresAt;
+      onOver();
+    };
+    const first = setTimeout(check, 0);
+    const timer = setInterval(check, SECOND);
+    return () => {
+      clearTimeout(first);
+      clearInterval(timer);
+    };
+  }, [expiresAt, onOver]);
+}
+
+/** Time left until `expiresAt`, counted down every second. */
+function useTimeLeft(expiresAt: string | null): number | null {
+  const [now, setNow] = useState(serverNow);
   useEffect(() => {
     if (!expiresAt) return;
     // Right away (the clock may be behind by the time the basket was read), then every second.
@@ -43,13 +66,7 @@ export function useCountdown(expiresAt: string | null, onOver: () => void): numb
       clearInterval(timer);
     };
   }, [expiresAt]);
-  const left = expiresAt ? Math.max(0, new Date(expiresAt).getTime() - now) : null;
-  useEffect(() => {
-    if (left !== 0 || !expiresAt || overFor.current === expiresAt) return;
-    overFor.current = expiresAt;
-    onOver();
-  }, [left, expiresAt, onOver]);
-  return left;
+  return expiresAt ? timeLeft(expiresAt, now) : null;
 }
 
 /** A seat as the buyer reads it: "Rij B, plaats 4" or "Tafel 3, plaats 2". Any seat with these fields, a basket line or one of the plan. */
@@ -111,8 +128,9 @@ const clock = (ms: number) => {
  * How long the seats stay reserved: a clock to see, said aloud once a minute (not every second),
  * and a warning when the time is nearly up.
  */
-export function CartTimer({ left }: { left: number | null }) {
+export function CartTimer({ expiresAt }: { expiresAt: string | null }) {
   const t = useTranslations("public.cart");
+  const left = useTimeLeft(expiresAt);
   if (left === null || left === 0) return null;
   const minutes = Math.ceil(left / (60 * SECOND));
   return (
@@ -167,7 +185,6 @@ function useRefocusAfterRemove(list: RefObject<HTMLUListElement | null>, cart: C
 
 export function CartSummary({
   cart,
-  left,
   performanceSlug,
   timeZone,
   fallback,
@@ -178,8 +195,6 @@ export function CartSummary({
 }: {
   /** The basket, or null when there is none yet: the panel stays, with a grayed out order button. */
   cart: Cart | null;
-  /** Milliseconds left, from `useCountdown`. */
-  left: number | null;
   /** The performance the page is about: lines of another one say when they are. Null on the page of a subscription. */
   performanceSlug: string | null;
   timeZone: string;
@@ -212,7 +227,7 @@ export function CartSummary({
 
   return (
     <>
-      <CartTimer left={left} />
+      <CartTimer expiresAt={endOf(cart)} />
       <ul ref={list} className="divide-y text-sm">
         {seats.map((s) => (
           <li key={`${s.performanceSlug}/${s.seatKey}`} className="flex items-center justify-between gap-2 py-2">
@@ -329,10 +344,11 @@ export function CartSummary({
  * the order button grayed out until something is chosen. Hidden from screen readers but for its
  * link: they hear the basket itself (and its changes, through the announcer).
  */
-export function BasketBar({ cart, left }: { cart: Cart | null; left: number | null }) {
+export function BasketBar({ cart }: { cart: Cart | null }) {
   const t = useTranslations("public.cart");
   const format = useFormatter();
   const count = ticketCount(cart);
+  const left = useTimeLeft(endOf(cart));
   // The time is up: the basket is being cleared, the panel in the page says so.
   if (left === 0) return null;
   const empty = count === 0;

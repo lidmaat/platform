@@ -2,7 +2,7 @@
 
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
-import { type Cart, CartSummary, ticketCount, useBasketText, useCountdown } from "@/components/public/cart-summary";
+import { type Cart, CartSummary, endOf, ticketCount, useBasketEnd, useBasketText } from "@/components/public/cart-summary";
 import { releaseSeat, useAnnouncer } from "@/components/public/use-basket";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -43,7 +43,8 @@ export function FlexPasses({
   useEffect(() => {
     let cancelled = false;
     void apiRequest("GET", "/cart").then((r) => {
-      if (!cancelled && r.ok) setCart(r.data.cart);
+      // Something chosen before this answer came is newer.
+      if (!cancelled && r.ok) setCart((current) => current ?? r.data.cart);
     });
     return () => {
       cancelled = true;
@@ -54,7 +55,7 @@ export function FlexPasses({
     setExpired(true);
   }, []);
   const empty = ticketCount(cart) === 0;
-  const left = useCountdown(empty ? null : cart!.expiresAt, over);
+  useBasketEnd(endOf(cart), over);
 
   async function change(call: () => Promise<ApiResult<Cart>>, done?: () => void) {
     if (pending) return;
@@ -151,7 +152,6 @@ export function FlexPasses({
           </h3>
           <CartSummary
             cart={cart}
-            left={left}
             performanceSlug=""
             timeZone={timeZone}
             fallback={fallback}

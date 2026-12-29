@@ -13,7 +13,8 @@ import {
   flexText,
   seatsIn,
   ticketCount,
-  useCountdown,
+  useBasketEnd,
+  endOf,
 } from "@/components/public/cart-summary";
 import { type ChosenExtras, extraChoices, ExtraFields, extrasCents } from "@/components/common/extra-fields";
 import { DiscountCodeField, DiscountLines, useOrderPrice } from "@/components/common/order-price";
@@ -161,7 +162,7 @@ export function CheckoutForm({
   const otherCheckout = mine ? null : checkoutOf(cart ?? null);
   const page = subscription ? ROUTES.publicSubscription(slug) : ROUTES.publicEvent(slug);
   const back = t(subscription ? "subscriptionBack" : "emptyBack");
-  const left = useCountdown(mine && ticketCount(mine) > 0 ? mine.expiresAt : null, over);
+  useBasketEnd(endOf(mine), over);
 
   const euros = (cents: number) => format.number(cents / 100, { style: "currency", currency: "EUR" });
   /** Its name, with when it gives entry on the date of this seat. */
@@ -475,7 +476,7 @@ export function CheckoutForm({
             </AlertDescription>
           </Alert>
         ) : (
-          <CartTimer left={left} />
+          <CartTimer expiresAt={endOf(mine)} />
         )}
         <ul className="divide-y text-sm">
           {seats.map((s, i) => {

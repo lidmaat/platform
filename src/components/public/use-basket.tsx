@@ -2,7 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { type Cart, type CartSeat, ticketCount, useCountdown } from "@/components/public/cart-summary";
+import { type Cart, type CartSeat, endOf, ticketCount, useBasketEnd } from "@/components/public/cart-summary";
 import type { Availability } from "@/core/availability";
 import { createSnapshotBuffer, type LiveSeatsMessage, parseLiveSeatsMessage, type SeatStateSnapshot } from "@/core/live-seats";
 import { type ApiResult, apiRequest } from "@/lib/api-client";
@@ -130,7 +130,7 @@ export function useBasket({
   }, [t, reload, announce]);
   // An empty basket has no timer to run out: the next choice starts a new one.
   const empty = !cart || ticketCount(cart) === 0;
-  const left = useCountdown(empty ? null : cart.expiresAt, over);
+  useBasketEnd(endOf(cart), over);
 
   /** Asks the server to change the basket; its answer, or null when the call itself failed. */
   async function ask(call: () => Promise<ApiResult<Cart>>): Promise<ApiResult<Cart> | null> {
@@ -145,5 +145,5 @@ export function useBasket({
     if (result?.ok) setCart(result.data);
   }
 
-  return { cart, setCart, empty, left, notice, setNotice, availability, reload, ask, removeFlex, pending, error, clearError };
+  return { cart, setCart, empty, notice, setNotice, availability, reload, ask, removeFlex, pending, error, clearError };
 }
