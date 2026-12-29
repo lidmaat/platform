@@ -15,7 +15,7 @@ const PLAN = "Theateropstelling";
 const EVENT = "Sneeuwwitje";
 const year = new Date().getFullYear() + 1;
 const PERFORMANCE = `/e/sneeuwwitje/${year}-04-11-1500`;
-const BUYER = { first: "Noor", last: "Claes", email: "noor.claes@e2e.lidmaat.test" };
+const BUYER = { first: "Noor", last: "Şahin", email: "noor.claes@e2e.lidmaat.test" };
 
 /** A visitor: no staff session, a fresh basket. */
 async function visitor(browser: Browser): Promise<Page> {
@@ -94,6 +94,8 @@ test("a buyer picks two seats, orders them and gets the tickets", async ({ brows
   expect(pdf.status()).toBe(200);
   expect(pdf.headers()["content-type"]).toContain("application/pdf");
   expect((await pdf.body()).subarray(0, 5).toString()).toBe("%PDF-");
+  // The fonts every reader has cannot write this name: the built server found the ones to embed.
+  expect((await pdf.body()).toString("latin1")).toContain("+IBMPlexSans-Bold");
 
   // Another visitor sees those seats as taken.
   const other = await visitor(browser);
