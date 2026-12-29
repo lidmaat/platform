@@ -124,7 +124,6 @@ export function useScanSession(performances: ScanPerformance[], performanceId: s
           const outcome = result.data;
           dispatch({ type: "answered", request, outcome });
           const color = resultToColor(outcome.result);
-          if (last) last.refused = color === "red";
           beeper?.beep(color);
           vibrate();
 

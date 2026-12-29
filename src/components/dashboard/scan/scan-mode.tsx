@@ -294,7 +294,9 @@ export function ScanMode({
                               ? t("memberCancelled")
                               : m.checkedInAt
                                 ? t("memberIn", { time: dates.time(m.checkedInAt) })
-                                : t("memberNotIn")}
+                                : m.refused
+                                  ? tScan(`result.${m.refused}`)
+                                  : t("memberNotIn")}
                           </p>
                         </div>
                         <span className="shrink-0 font-semibold">{m.seat ?? ""}</span>

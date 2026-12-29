@@ -17,7 +17,7 @@ const performance = (over: Partial<ScanPerformance> = {}): ScanPerformance => ({
 });
 
 describe("isRepeatScan", () => {
-  const LAST = { qr: "v1.abc.sig", performanceId: "perf-1" };
+  const LAST = { qr: "v1.abc.sig", performanceId: "perf-1", seenAt: 0 };
 
   it("is a repeat when the same QR is scanned for the same performance", () => {
     expect(isRepeatScan(LAST, "v1.abc.sig", "perf-1")).toBe(true);
@@ -35,11 +35,10 @@ describe("isRepeatScan", () => {
     expect(isRepeatScan(failed, "v1.abc.sig", "perf-1", 2000)).toBe(false);
   });
 
-  it("lets a refused ticket count again after it was away from the camera, a ticket that is in never", () => {
+  it("lets the same QR count again after it was away from the camera: it may be a copy, or someone who comes back", () => {
     const seen = { ...LAST, seenAt: 1000 };
-    expect(isRepeatScan({ ...seen, refused: true }, "v1.abc.sig", "perf-1", 2999)).toBe(true);
-    expect(isRepeatScan({ ...seen, refused: true }, "v1.abc.sig", "perf-1", 3000)).toBe(false);
-    expect(isRepeatScan(seen, "v1.abc.sig", "perf-1", 60_000)).toBe(true);
+    expect(isRepeatScan(seen, "v1.abc.sig", "perf-1", 3999)).toBe(true);
+    expect(isRepeatScan(seen, "v1.abc.sig", "perf-1", 4000)).toBe(false);
   });
 });
 

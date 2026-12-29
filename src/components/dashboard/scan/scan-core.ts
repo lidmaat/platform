@@ -46,13 +46,12 @@ export function resultToColor(result: string): "green" | "orange" | "red" {
 
 /**
  * The last scan we sent to the API, so the camera holding on the same QR does not scan it twice. `retryAt`: it got no
- * answer, and from that moment (ms since epoch) the same QR counts again. `refused`: it may not go in, and counts again
- * once the camera has not seen it for a moment (`seenAt` is the last time it did).
+ * answer, and from that moment (ms since epoch) the same QR counts again. `seenAt`: the last time the camera saw it.
  */
-export type LastScan = { qr: string; performanceId: string; retryAt?: number; refused?: boolean; seenAt?: number };
+export type LastScan = { qr: string; performanceId: string; retryAt?: number; seenAt: number };
 
-/** How long a refused ticket has to be away from the camera before it counts again. */
-const AWAY_MS = 2000;
+/** How long a ticket has to be away from the camera before it counts again: it may be a copy, or someone who comes back. */
+const AWAY_MS = 3000;
 
 /**
  * Whether this decode is the same scan as the last one we sent: the camera keeps decoding while the
@@ -60,7 +59,7 @@ const AWAY_MS = 2000;
  */
 export function isRepeatScan(last: LastScan | null, qr: string, performanceId: string, now = 0): boolean {
   if (last === null || last.qr !== qr || last.performanceId !== performanceId) return false;
-  if (last.refused && last.seenAt !== undefined && now - last.seenAt >= AWAY_MS) return false;
+  if (now - last.seenAt >= AWAY_MS) return false;
   return last.retryAt === undefined || now < last.retryAt;
 }
 
