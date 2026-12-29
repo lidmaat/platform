@@ -79,7 +79,7 @@ everyone has to sign in again.
 
 **Rotating `BETTER_AUTH_SECRET` as routine** (the secret did not leak): put the new secret in
 `BETTER_AUTH_SECRET` and the old one in `BETTER_AUTH_SECRET_PREVIOUS` (comma-separated for several), then
-restart. Sealed values (payment keys, mail links) and printed ticket QR codes keep working; new seals and QR
+run `docker compose -f compose.prod.yaml up -d` (`restart` does not read `.env` again). Sealed values (payment keys, mail links) and printed ticket QR codes keep working; new seals and QR
 codes use the new secret. Sessions do not survive a rotation: everyone signs in again. Remove the old secret
 from `BETTER_AUTH_SECRET_PREVIOUS` only after the last event whose tickets were printed under it is over.
 
@@ -88,8 +88,8 @@ old secret in `BETTER_AUTH_SECRET_PREVIOUS`: everything it still accepts, whoeve
 With the old secret and the ticket codes (from a copy of the database or a backup), someone can make QR codes
 that scan as genuine tickets. So:
 
-1. Put a new secret in `BETTER_AUTH_SECRET`, leave `BETTER_AUTH_SECRET_PREVIOUS` empty and restart. Everyone
-   signs in again.
+1. Put a new secret in `BETTER_AUTH_SECRET`, leave `BETTER_AUTH_SECRET_PREVIOUS` empty and run
+   `docker compose -f compose.prod.yaml up -d` (`restart` does not read `.env` again). Everyone signs in again.
 2. **Payment keys**: they can no longer be read, so the payment settings show them as empty. Make new keys at the
    provider (in Stripe: a new restricted key and a new webhook secret, and revoke the old ones), enter them under
    Settings → Payments. Do this as soon as possible: until then no one can pay online. Revoking at the provider
@@ -114,7 +114,7 @@ $C exec -T postgres createdb -U postgres -O lidmaat lidmaat
 $C exec -T postgres pg_restore -U postgres -d lidmaat --no-owner --role=lidmaat < backups/lidmaat-DATE.dump
 $C run --rm --no-deps --entrypoint sh -v ./backups:/backups:ro app \
   -c "find /app/storage -mindepth 1 -delete && tar -xzf /backups/storage-DATE.tar.gz -C /app/storage"
-$C up -d
+$C up -d && $C restart caddy   # Caddy reads a changed Caddyfile only when it starts
 ```
 
 Upgrading: read the release notes, then:
@@ -124,7 +124,7 @@ C="docker compose -f compose.prod.yaml"
 $C restart backup && $C logs -f --since 1m backup   # wait for "backup DATE done", then Ctrl+C
 git fetch --tags && git checkout vX.Y.Z             # the compose file and Caddyfile of that version
 # set LIDMAAT_VERSION=X.Y.Z in .env
-$C pull && $C up -d
+$C pull && $C up -d && $C restart caddy   # Caddy reads a changed Caddyfile only when it starts
 ```
 
 Migrations run when the app starts and only go forward: to go back to the previous version, set the old

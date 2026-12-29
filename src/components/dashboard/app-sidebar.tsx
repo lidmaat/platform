@@ -324,7 +324,8 @@ function VersionFooter({ current, update }: { current: string; update: Available
                   <li>
                     {t("stepPull")}
                     <pre className="mt-1 overflow-x-auto rounded-md bg-muted px-3 py-2 font-mono text-xs select-all">
-                      docker compose -f compose.prod.yaml pull && docker compose -f compose.prod.yaml up -d
+                      docker compose -f compose.prod.yaml pull && docker compose -f compose.prod.yaml up -d && docker compose -f
+                      compose.prod.yaml restart caddy
                     </pre>
                   </li>
                 </ol>
