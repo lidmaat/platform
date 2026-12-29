@@ -53,7 +53,15 @@ const schema = z
     BETTER_AUTH_SECRET_PREVIOUS: commaList.pipe(z.array(z.string().min(32, "Every previous secret needs at least 32 characters"))),
     // Required in production (see below); in development Mailpit from compose.yaml.
     SMTP_URL: z.preprocess(emptyAsUndefined, z.url({ protocol: /^smtps?$/ }).optional()),
-    MAIL_FROM: z.preprocess(emptyAsUndefined, z.string().includes("@").optional()),
+    // Nodemailer refuses a sender it would have to repair, so every mail would fail: stop at the start instead.
+    MAIL_FROM: z.preprocess(
+      emptyAsUndefined,
+      z
+        .string()
+        .transform((from) => from.trim().replace(/^"(.*)"$/, "$1"))
+        .pipe(z.string().regex(/^(?:[^<>]*<[^\s<>"@,;]+@[^\s<>"@,;]+>|[^\s<>"@,;]+@[^\s<>"@,;]+)$/, 'Use "Name <address>" or an address'))
+        .optional(),
+    ),
     // Protects /setup on a new instance. Empty = the server logs a one-time code instead.
     SETUP_TOKEN: z.preprocess(emptyAsUndefined, z.string().min(16).optional()),
     // Single sign-on from the Lidmaat dashboard (src/modules/auth/sso.ts). Both set = on; empty = off, and nobody can sign in that way.
