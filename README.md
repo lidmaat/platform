@@ -41,6 +41,17 @@ background worker as its own container (see `compose.prod.yaml`), never a second
 Running behind your own reverse proxy instead of Caddy? Lidmaat always needs one (it serves plain
 HTTP and trusts `X-Forwarded-For`): set `TRUSTED_PROXIES` to its address (production refuses to start without it) and make sure the app
 port is not reachable from outside.
+
+**Without internet** (a closed network) Lidmaat runs in full, with four things to arrange:
+- **HTTPS**: a public `DOMAIN` needs the internet for its certificate, also to renew it. Use a name that ends in `.internal`
+  (`DOMAIN=tickets.internal`, in the DNS of your network): Caddy then makes the certificate itself. Trust its root on the devices:
+  `docker compose -f compose.prod.yaml cp caddy:/data/caddy/pki/authorities/local/root.crt .`
+- **Mail**: `SMTP_URL` of a mail server in that network.
+- **Updates**: `UPDATE_CHECK=off`, so it does not ask GitHub for a newer release.
+- **Images**: on a machine with internet `docker compose -f compose.prod.yaml pull`, then `docker save` them; `docker load` on the server.
+
+Payments through Stripe or Bancontact need the internet; paying at the box office does not.
+
 Security problems: see [SECURITY.md](SECURITY.md).
 
 ### Backups, restoring and upgrading
@@ -64,7 +75,7 @@ The optional `backup-offsite` service copies new backups from `./backups` to S3-
    `OFFSITE_REGION`, `OFFSITE_BUCKET`, `OFFSITE_KEY_ID`, `OFFSITE_APPLICATION_KEY` (and optionally
    `OFFSITE_PREFIX`, default `lidmaat`).
 4. `docker compose -f compose.prod.yaml up -d`, then `docker compose -f compose.prod.yaml logs backup-offsite`
-   must say `offsite copy done`. `docker compose ps` shows it unhealthy when no copy succeeded for 25 hours.
+   must say `offsite copy done`. `docker compose -f compose.prod.yaml ps` shows it unhealthy when no copy succeeded for 25 hours.
 
 Old remote backups disappear only when their lock has expired and a bucket lifecycle rule removes them (set
 "keep only the last version, delete after N days" on the bucket). Keep `.env` apart from the backups, as described below.
@@ -150,7 +161,7 @@ has not finished for 3 minutes, and after 5 minutes it exits so Docker restarts 
 does not crash by itself). The `backup` container turns unhealthy
 (`docker compose -f compose.prod.yaml ps`) when the last database dump or the last copy of the uploaded files is older than 25 hours. The
 Caddy access log leaves out query strings and the tokens in ticket, order, invite and reset links. Error
-responses carry a `requestId`; it finds the line in `docker compose logs app`.
+responses carry a `requestId`; it finds the line in `docker compose -f compose.prod.yaml logs app`.
 
 ## Development
 

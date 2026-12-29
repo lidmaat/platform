@@ -38,7 +38,8 @@ x-app-environment: &app-environment
   # Only Caddy reaches the app, over the edge network below: trust Caddy's own address (and only
   # that) for X-Forwarded-For, not the range: its gateway is where Docker's proxy hands over clients
   # it cannot pass on as themselves. Change these, the network and the Caddyfile together if the subnet clashes.
-  TRUSTED_PROXIES: 172.31.250.2
+  # Only with a proxy of your own instead of Caddy: its address in .env.
+  TRUSTED_PROXIES: ${TRUSTED_PROXIES:-172.31.250.2}
 
 services:
   postgres:
@@ -199,6 +200,8 @@ services:
           # What a run that failed halfway left behind.
           find /backups -name '*.part' -delete
           sleep $$wait
+          # After a restart of the server this container can be ready before the database is.
+          until pg_isready -q; do sleep 2; done
           # With the time: a second run on one day (a restart, a new empty database) never replaces a good backup.
           # A new name once a day: a retry makes only what is missing, or failing uploads would fill the disk with dumps.
           if [ $$(($$(date +%s) - started)) -ge 82800 ]; then
