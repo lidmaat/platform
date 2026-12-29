@@ -8,6 +8,7 @@ import { layoutIssues } from "@/seating/rules";
 import { singleSeatRule } from "@/seating/singles";
 import { type Layout, listSeats, readLayout, seatsPerZone } from "@/seating/layout";
 import { DomainError } from "@/core/errors";
+import { isRenewalBlock } from "@/core/subscriptions";
 import { MAX_BLOCK_REASON } from "@/core/constants";
 import { type SeatStatus } from "@/core/events";
 import { announceSeatChanges } from "./live-seats";
@@ -281,7 +282,7 @@ async function withCopy(tx: Tx, row: PerformanceRow, actor: Actor): Promise<Perf
 }
 
 /**
- * Blocks free seats (or changes the reason of blocked ones). Seats in a basket or sold are
+ * Blocks free seats (or changes the reason of blocked ones). Seats in a basket, sold or kept for a renewal are
  * left as they are: `skipped`. `singles` warns about free seats this leaves alone.
  */
 export async function blockSeats(
@@ -296,7 +297,7 @@ export async function blockSeats(
       event: { slug, settings },
     } = await lockPerformance(tx, id);
     const row = await withCopy(tx, locked, actor);
-    const rows = await seatRows(tx, row, keys, ["available", "blocked"]);
+    const rows = (await seatRows(tx, row, keys, ["available", "blocked"])).filter((r) => !isRenewalBlock(r.blockReason));
     const singles =
       settings.preventSingleSeats === false
         ? 0

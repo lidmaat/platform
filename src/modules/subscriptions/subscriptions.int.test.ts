@@ -364,6 +364,9 @@ describe("renewing", () => {
     const started = await startRenewal(next.sub.id, { fromId: old.sub.id, until }, SYSTEM_ACTOR);
     expect(started).toMatchObject({ renewals: 1, seats: 2, mailed: 1, missed: [{ buyerName: "Bo Peeters", seats: [{ seatKey: "a3" }] }] });
     expect(await statuses(next.ids, "a1")).toEqual(["blocked", "blocked", "blocked"]);
+    // A block by the staff leaves them: with another reason they would no longer be kept for their renewal.
+    const block = call("POST", `/performances/${next.ids[0]}/seats/block`, { seatKeys: ["a1", "a4"], reason: "Regie" });
+    expect(await json(block)).toMatchObject({ changed: 1, skipped: 1 });
     const mails = await db().select().from(emailLog).where(eq(emailLog.template, "subscriptionRenewal"));
     expect(mails.map((m) => m.toEmail)).toEqual(["an@example.com"]);
     expect(await remindRenewals(next.sub.id, SYSTEM_ACTOR)).toBe(1);
