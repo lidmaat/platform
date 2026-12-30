@@ -29,7 +29,7 @@ export type PaymentMode = (typeof PAYMENT_MODES)[number];
 
 /**
  * The order providers are tried in when several are switched on (until buyers can choose how they pay).
- * Stripe is first: the Bancontact Pay module stays, but its direct API has no access for now.
+ * Stripe is first: it takes cards as well as Bancontact.
  * `test` is not here: it only stands in when no real provider is switched on, outside production.
  */
 export const PROVIDER_PREFERENCE = ["stripe", "bancontact_pay", "mollie"] as const satisfies readonly PaymentProvider[];

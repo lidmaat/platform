@@ -282,7 +282,7 @@ describe("paying through Bancontact Pay", () => {
           201,
         );
       }
-      if (url.endsWith("/v3/payments/bc-1")) return reply({ paymentId: "bc-1", status });
+      if (url.endsWith("/v3/payments/bc-1")) return reply({ paymentId: "bc-1", status, amount: 2500, currency: "EUR" });
       return reply({ code: "NOT_FOUND" }, 404);
     });
     const shop = await publishedRowEvent(admin);
