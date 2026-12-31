@@ -2,6 +2,7 @@ import { type DomainError, type ErrorCode, ERRORS, type Problem } from "@/core/e
 import { z } from "@hono/zod-openapi";
 import type { Context } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
+import { RETRY_AFTER } from "./retry-after";
 
 // Error responses follow RFC 9457 (application/problem+json), design doc 02 §2.20.
 // `code` is stable and meant for programs (and for translating in the UI);
@@ -71,8 +72,10 @@ function problemBody(
 
 export function problem(c: Context, error: ApiError): Response {
   const body = problemBody(error.status, error.code, error.detail, error.errors, c.get("requestId"));
+  const retryAfter = RETRY_AFTER[error.code];
   return c.body(JSON.stringify(body), error.status, {
     "Content-Type": "application/problem+json",
+    ...(retryAfter ? { "Retry-After": String(retryAfter) } : {}),
   });
 }
 
