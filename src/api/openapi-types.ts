@@ -2296,6 +2296,79 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/performances/{id}/buyers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Count the buyers of a performance
+         * @description How many orders `tellBuyers` of PATCH /performances/{id} mails.
+         *
+         *     Needs the permission `events.manage`.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The count */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PerformanceBuyers"];
+                    };
+                };
+                /** @description `not_signed_in`: Sign in first. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /**
+                 * @description `not_staff`: This account has no access to the admin.
+                 *     `missing_permission`: You do not have the permission for this.
+                 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /** @description `performance_not_found`: No such performance. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/performances/{id}/cancel": {
         parameters: {
             query?: never;
@@ -10916,6 +10989,12 @@ export interface components {
             /** @description Passes that stay valid, for their other dates. Not in the numbers above. */
             passes: number;
         };
+        PerformanceBuyers: {
+            /** @description Confirmed orders with a valid ticket for it and an e-mail address. */
+            orders: number;
+            /** @description Such orders without an address (sold at the box office): they get no mail. */
+            withoutEmail: number;
+        };
         CancelPerformanceResult: {
             /** @description Orders cancelled, wholly or for their tickets of this performance. */
             orders: number;
@@ -12039,6 +12118,8 @@ export interface components {
              * @enum {string}
              */
             status?: "scheduled" | "cancelled";
+            /** @description Mail the buyers the old and new details and a link to their tickets, when the start or the venue changes. */
+            tellBuyers?: boolean;
         };
         PublishCheck: {
             /** @description Publishing is refused while there are any. */

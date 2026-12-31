@@ -14,6 +14,7 @@ export { cancelOrder, getOrderDetail, listOrders, ORDER_PAGE_SIZE, resendConfirm
 export { countFailedConfirmations, resendFailedConfirmations } from "./failed-mails";
 export { reconcileRefunds, recordRefund, refundViaProvider, settleRefundByHand } from "./refunds";
 export { cancelImpact, cancelPerformance } from "./performance-cancel";
+export { countBuyers, movePerformance } from "./performance-moved";
 export { renderTicketPdf } from "./ticket-pdf";
 export { codeFromQr, ticketQr } from "./ticket-code";
 export { listScannablePerformances, scanQr, searchScanTickets, type ScanOutcome, type ScanPerformance } from "./scan";

@@ -95,10 +95,15 @@ export async function createPerformance(eventId: string, input: PerformanceInput
 }
 
 /**
- * Changes a performance. Its URL follows a new start time only while the event is a draft;
+ * Changes a performance (`andThen` runs in the same transaction, with what it became and was). Its URL follows a new start time only while the event is a draft;
  * after publishing, shared links must keep working.
  */
-export async function updatePerformance(id: string, patch: Partial<PerformanceInput>, actor: Actor): Promise<Performance> {
+export async function updatePerformance(
+  id: string,
+  patch: Partial<PerformanceInput>,
+  actor: Actor,
+  andThen?: (tx: Tx, row: PerformanceRow, was: PerformanceRow) => Promise<void>,
+): Promise<Performance> {
   return write(() =>
     db().transaction(async (tx) => {
       const { performance: current, event: parent } = await lockPerformance(tx, id);
@@ -162,6 +167,7 @@ export async function updatePerformance(id: string, patch: Partial<PerformanceIn
       // The other performances in this venue without a plan get it too (chosen once).
       const others = newPlan ? await adoptPlan(tx, parent, row, actor) : [];
       await freezeIfPublished(tx, parent, [row, ...others], actor);
+      await andThen?.(tx, row, current);
       const frozen = one(await tx.select().from(performance).where(eq(performance.id, id)));
       return toPerformance(frozen);
     }),

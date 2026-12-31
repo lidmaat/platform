@@ -2399,6 +2399,23 @@
           "passes"
         ]
       },
+      "PerformanceBuyers": {
+        "type": "object",
+        "properties": {
+          "orders": {
+            "type": "integer",
+            "description": "Confirmed orders with a valid ticket for it and an e-mail address."
+          },
+          "withoutEmail": {
+            "type": "integer",
+            "description": "Such orders without an address (sold at the box office): they get no mail."
+          }
+        },
+        "required": [
+          "orders",
+          "withoutEmail"
+        ]
+      },
       "CancelPerformanceResult": {
         "type": "object",
         "properties": {
@@ -5522,6 +5539,10 @@
               "cancelled"
             ],
             "description": "`cancelled` cancels the performance but leaves its orders as they are (`POST /performances/{id}/cancel` cancels those too); `scheduled` restores it."
+          },
+          "tellBuyers": {
+            "type": "boolean",
+            "description": "Mail the buyers the old and new details and a link to their tickets, when the start or the venue changes."
           }
         }
       },
@@ -11835,6 +11856,73 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PerformanceCancelImpact"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`not_signed_in`: Sign in first.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`not_staff`: This account has no access to the admin.\n`missing_permission`: You do not have the permission for this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`performance_not_found`: No such performance.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/performances/{id}/buyers": {
+      "get": {
+        "security": [
+          {
+            "Session": []
+          }
+        ],
+        "tags": [
+          "Orders"
+        ],
+        "summary": "Count the buyers of a performance",
+        "description": "How many orders `tellBuyers` of PATCH /performances/{id} mails.\n\nNeeds the permission `events.manage`.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The count",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PerformanceBuyers"
                 }
               }
             }

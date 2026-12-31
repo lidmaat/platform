@@ -16,6 +16,7 @@ import {
   recordRefund,
   refundViaProvider,
   renameTicket,
+  countBuyers,
   countFailedConfirmations,
   resendConfirmation,
   resendFailedConfirmations,
@@ -146,6 +147,27 @@ const cancelImpactRoute = defineRoute({
         passes: z.int().openapi({ description: "Passes that stay valid, for their other dates. Not in the numbers above." }),
       })
       .openapi("PerformanceCancelImpact"),
+  ],
+  errors: ["performance_not_found"],
+});
+
+const buyersRoute = defineRoute({
+  perm: "events.manage",
+  tag: "Orders",
+  method: "get",
+  path: "/performances/{id}/buyers",
+  summary: "Count the buyers of a performance",
+  description: "How many orders `tellBuyers` of PATCH /performances/{id} mails.",
+  params: PerformanceIdParams,
+  ok: [
+    200,
+    "The count",
+    z
+      .object({
+        orders: z.int().openapi({ description: "Confirmed orders with a valid ticket for it and an e-mail address." }),
+        withoutEmail: z.int().openapi({ description: "Such orders without an address (sold at the box office): they get no mail." }),
+      })
+      .openapi("PerformanceBuyers"),
   ],
   errors: ["performance_not_found"],
 });
@@ -558,6 +580,7 @@ export const ordersRoutes = new OpenAPIHono<StaffEnv>()
     return c.body(null, 204);
   })
   .openapi(cancelImpactRoute, async (c) => c.json(await cancelImpact(c.req.valid("param").id), 200))
+  .openapi(buyersRoute, async (c) => c.json(await countBuyers(c.req.valid("param").id), 200))
   .openapi(cancelPerformanceRoute, async (c) => {
     const refund = c.req.valid("json")?.refund ?? false;
     // Paying money back is a permission of its own (orders.refund): not something events.manage alone can do.

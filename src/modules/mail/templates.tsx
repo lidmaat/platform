@@ -52,6 +52,9 @@ export const SECURITY_CHANGES = ["twoFactorEnabled", "twoFactorDisabled", "backu
 /** Changes every admin hears about (src/modules/staff/alerts.ts). */
 export const ADMIN_ALERTS = ["paymentProvider", "roleChange", "adminInvited", "twoFactorDisabled"] as const;
 const token = z.string().min(1).max(200);
+const movedDetails = z.object({ when: z.string().min(1).max(100), venue: z.string().max(300).optional() });
+const detailsText = (d: z.infer<typeof movedDetails>) => [d.when, d.venue].filter(Boolean).join(", ");
+
 const waitingData = z.object({
   firstName: name,
   eventTitle: z.string().max(300),
@@ -299,6 +302,38 @@ export const templates = {
           {t("subscriptionRenewal.button")}
         </Button>
         <Paragraph>{t("subscriptionRenewal.after")}</Paragraph>
+      </>
+    ),
+  }),
+
+  /** The date they have tickets for moved, or its venue changed (src/modules/orders/performance-moved.ts). */
+  performanceMoved: define({
+    data: z.object({
+      firstName: name,
+      number: z.string().min(1).max(40),
+      eventTitle: z.string().max(300),
+      /** Not shown: tells mails about two dates of one order apart (src/modules/orders/failed-mails.ts). */
+      performanceId: z.uuid(),
+      was: movedDetails,
+      now: movedDetails,
+      token: token.optional(),
+    }),
+    subject: ({ t, data }) => t("performanceMoved.subject", { event: data.eventTitle }),
+    preview: ({ t, data }) => t("performanceMoved.now", { details: detailsText(data.now) }),
+    body: ({ brand, t, data, appUrl, canReply }) => (
+      <>
+        <Heading>{t("performanceMoved.heading")}</Heading>
+        <Paragraph>{t("greeting", { name: data.firstName })}</Paragraph>
+        <Paragraph>{t("performanceMoved.body", { event: data.eventTitle, number: data.number })}</Paragraph>
+        <Paragraph>{t("performanceMoved.was", { details: detailsText(data.was) })}</Paragraph>
+        <Paragraph>{t("performanceMoved.now", { details: detailsText(data.now) })}</Paragraph>
+        <Paragraph>{t("performanceMoved.tickets")}</Paragraph>
+        {data.token && (
+          <Button brand={brand} href={`${appUrl}${ROUTES.order(data.token)}`}>
+            {t("performanceMoved.button")}
+          </Button>
+        )}
+        {canReply && <Paragraph>{t("questions")}</Paragraph>}
       </>
     ),
   }),

@@ -18,7 +18,6 @@ import { queueEmail } from "@/modules/mail/send";
 import { mailConfirmation } from "./confirm";
 import { discountsOfOrder } from "./discounts";
 import { extrasOfOrder } from "./extras";
-import { unsealOrNull } from "@/server/seal";
 import {
   addRefund,
   listRefunds,
@@ -28,7 +27,7 @@ import {
   type RefundView,
   reserveOrderRefund,
 } from "./refunds";
-import { announceOrder, fullName, ORDER_TOKEN_PURPOSE, seatColumns, type SeatLabel, seatOf, visitsOf } from "./shared";
+import { announceOrder, buyerToken, fullName, seatColumns, type SeatLabel, seatOf, visitsOf } from "./shared";
 
 // Orders as staff see and handle them (design doc 05 §5, page /dashboard/tickets/orders): finding one, reading it,
 // cancelling it, a note, and sending its tickets again. Buyers never come here (see ./view.ts).
@@ -215,9 +214,6 @@ export type OrderDetail = {
   }[];
   mails: MailRow[];
 };
-
-/** The buyer's secret, for a link to their page; null when there is none or it cannot be opened (another secret). */
-const buyerToken = (sealed: string | null): string | null => (sealed ? (unsealOrNull(sealed, ORDER_TOKEN_PURPOSE) as string | null) : null);
 
 /**
  * One order for the staff. `buyerPage` holds the order's secret (its tickets and QR codes): only with

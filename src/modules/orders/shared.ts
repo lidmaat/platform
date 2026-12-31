@@ -7,6 +7,7 @@ import { type Reader, type Tx } from "@/db";
 import { checkIn, event, performance, seat, ticket, ticketType } from "@/db/schema";
 import { passesOn } from "@/modules/events/places";
 import { publish } from "@/modules/realtime/hub";
+import { unsealOrNull } from "@/server/seal";
 
 // What the files of this module share: the secrets of orders and tickets, telling an open order page that its order
 // changed, and the parts of a query on tickets that every list has.
@@ -16,6 +17,10 @@ export const newTicketCode = (): string => randomBytes(12).toString("base64url")
 
 /** What the order's secret is sealed for (`order.access_token_sealed`, src/server/seal.ts). */
 export const ORDER_TOKEN_PURPOSE = "order-token";
+
+/** The buyer's secret, for a link to their page; null when there is none or it cannot be opened (another secret). */
+export const buyerToken = (sealed: string | null): string | null =>
+  sealed ? (unsealOrNull(sealed, ORDER_TOKEN_PURPOSE) as string | null) : null;
 
 /** What the buyer's order page hears (design doc 02 §2.5): the page reads the rest from the server. */
 type OrderLiveMessage = { status: OrderStatus };
