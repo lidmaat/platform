@@ -1,6 +1,6 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { type Address } from "@/core/address";
-import { type Availability, availabilityOf, canOrder, performanceSale, type PerformanceSale } from "@/core/availability";
+import { type Availability, availabilityOf, canOrder, performanceSale, type PerformanceSale, salesStart } from "@/core/availability";
 import { type LocalizedText } from "@/core/text";
 import { db, type Reader } from "@/db";
 import { event, eventSlug, file, performance, venue } from "@/db/schema";
@@ -42,6 +42,8 @@ export type PublicPerformance = {
   /** Numbered seats (a seating plan) as opposed to free places only. */
   numbered: boolean;
   sale: PerformanceSale;
+  /** Only while `sale` is `not_started`: when it starts. */
+  salesStartAt: Date | null;
   /** Only while `sale` is `open`: what to tell the buyer. */
   availability: Availability | null;
 };
@@ -65,6 +67,8 @@ export type PublicEvent = {
   passes: PublicPass[];
   /** Whether anything can still be ordered, over all its performances. */
   sale: "open" | "sold_out" | "closed";
+  /** Only while `sale` is `closed`: when the first of its performances goes on sale, if one still does. */
+  salesStartAt: Date | null;
   waitingList: boolean;
 };
 
@@ -95,6 +99,8 @@ export type PublicEventSummary = Pick<PublicEvent, "slug" | "title" | "subtitle"
   /** Number of upcoming performances (all of them when the event is over). */
   performanceCount: number;
   sale: "open" | "sold_out" | "closed" | "ended";
+  /** As in `PublicEvent`. */
+  salesStartAt: Date | null;
 };
 
 type CurrentType = AtPriceNow<EventDetail["ticketTypes"][number]>;
@@ -192,6 +198,7 @@ export async function toPublic(row: EventRow, now: Date, q: Reader, full?: Event
       timeSlot: p.timeSlot,
       numbered: p.seatingPlanId !== null,
       sale,
+      salesStartAt: sale === "not_started" ? salesStart(w, row) : null,
       availability: sale === "open" ? availabilityOf(places.get(p.id)!) : null,
     };
   });
@@ -204,7 +211,7 @@ export async function toPublic(row: EventRow, now: Date, q: Reader, full?: Event
     image: full.image,
     status,
     performances,
-    sale: summarySale(performances),
+    ...summarySale(performances),
     waitingList: full.waitingList,
     ...cheapestPublic(types),
     passes: onlySlug === undefined ? publicPasses(full, types, performances, now) : [],
@@ -212,11 +219,16 @@ export async function toPublic(row: EventRow, now: Date, q: Reader, full?: Event
   };
 }
 
-/** For a list: still orderable, sold out everywhere there is sales, or no sales going on. */
-function summarySale(performances: Pick<PublicPerformance, "sale" | "availability">[]): PublicEvent["sale"] {
+/** For a list: still orderable, sold out everywhere there is sales, or no sales going on (with when they start). */
+function summarySale(
+  performances: Pick<PublicPerformance, "sale" | "availability" | "salesStartAt">[],
+): Pick<PublicEvent, "sale" | "salesStartAt"> {
   const selling = performances.filter((p) => p.sale === "open");
-  if (selling.length === 0) return "closed";
-  return selling.some((p) => p.availability !== "sold_out") ? "open" : "sold_out";
+  if (selling.length === 0) {
+    const starts = performances.flatMap((p) => (p.salesStartAt ? [p.salesStartAt.getTime()] : []));
+    return { sale: "closed", salesStartAt: starts.length ? new Date(Math.min(...starts)) : null };
+  }
+  return { sale: selling.some((p) => p.availability !== "sold_out") ? "open" : "sold_out", salesStartAt: null };
 }
 
 /**
@@ -260,7 +272,11 @@ export async function listPublicEvents(now = new Date()): Promise<PublicEventSum
           { status, salesStartAt: row.salesStartAt, salesEndAt: row.salesEndAt },
           now,
         );
-        return { sale, availability: sale === "open" ? availabilityOf(places.get(p.id)!) : null };
+        return {
+          sale,
+          salesStartAt: sale === "not_started" ? salesStart(p, row) : null,
+          availability: sale === "open" ? availabilityOf(places.get(p.id)!) : null,
+        };
       });
       const starts = upcoming.map((p) => p.startsAt.getTime());
       return [
@@ -273,7 +289,7 @@ export async function listPublicEvents(now = new Date()): Promise<PublicEventSum
           firstStartsAt: new Date(Math.min(...starts)),
           lastStartsAt: new Date(Math.max(...starts)),
           performanceCount: upcoming.length,
-          sale: over ? "ended" : summarySale(sales),
+          ...(over ? { sale: "ended", salesStartAt: null } : summarySale(sales)),
         },
       ];
     })

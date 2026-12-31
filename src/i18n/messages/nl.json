@@ -50,6 +50,7 @@
       "cancelled": "Geannuleerd",
       "closed": "Verkoop gesloten",
       "ended": "Voorbij",
+      "from": "Verkoop vanaf {when}",
       "not_started": "Verkoop nog niet gestart"
     },
     "backToEvent": "Terug naar het evenement",
@@ -72,6 +73,7 @@
     "location": "Locatie",
     "orderTickets": "Tickets bestellen",
     "noneToOrder": "Er zijn geen datums waarvoor je nu tickets kan bestellen.",
+    "salesStart": "De verkoop start op {when}.",
     "chooseDate": "Kies een datum",
     "chooseDateIntro": "Kies de datum waarop je wil komen.",
     "places": {
@@ -222,7 +224,6 @@
       "choose": "Kies je vaste plaats",
       "chooseHint": "Je zit op elke datum op dezelfde plaats. Je ziet enkel plaatsen als vrij wanneer ze op alle datums vrij zijn.",
       "pricesHint": "Prijs per plaats, voor alle voorstellingen samen. Het tarief kies je bij het afrekenen.",
-      "startsAt": "De verkoop start op {when}.",
       "closed": "Dit abonnement is nu niet te koop.",
       "ended": "Het seizoen is begonnen: dit abonnement is niet meer te koop."
     },

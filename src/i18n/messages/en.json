@@ -50,6 +50,7 @@
       "cancelled": "Cancelled",
       "closed": "Sales closed",
       "ended": "Over",
+      "from": "On sale from {when}",
       "not_started": "Sales have not started"
     },
     "backToEvent": "Back to the event",
@@ -72,6 +73,7 @@
     "location": "Location",
     "orderTickets": "Order tickets",
     "noneToOrder": "There are no dates you can order tickets for right now.",
+    "salesStart": "Sales start on {when}.",
     "chooseDate": "Choose a date",
     "chooseDateIntro": "Choose the date you want to come.",
     "places": {
@@ -222,7 +224,6 @@
       "choose": "Choose your seat",
       "chooseHint": "You have the same seat on every date. A seat only shows as free when it is free on all dates.",
       "pricesHint": "Price per seat, for all performances together. You choose the rate at checkout.",
-      "startsAt": "Sales start on {when}.",
       "closed": "This subscription is not for sale now.",
       "ended": "The season has started: this subscription is no longer for sale."
     },

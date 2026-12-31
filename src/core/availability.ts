@@ -22,6 +22,10 @@ export const canOrder = (a: Availability): boolean => a === "available" || a ===
 
 export type PerformanceSale = "open" | "not_started" | "ended" | "cancelled" | "closed";
 
+/** When the sale of a performance starts: its own start wins over the event's; null = at once. */
+export const salesStart = (p: { salesStartAt: Date | null }, event: { salesStartAt: Date | null }): Date | null =>
+  p.salesStartAt ?? event.salesStartAt;
+
 /**
  * Where a performance stands for buyers. `closed` = the organization stopped the sales
  * (event status), `ended` = it has started and no ticket type is sold after the start (`salesUntil`, see `soldUntil`), `not_started` = before
@@ -35,7 +39,7 @@ export function performanceSale(
   if (p.status === "cancelled") return "cancelled";
   if ((p.salesUntil ?? p.startsAt) <= now) return "ended";
   if (event.status === "closed") return "closed";
-  const start = p.salesStartAt ?? event.salesStartAt;
+  const start = salesStart(p, event);
   const end = p.salesEndAt ?? event.salesEndAt;
   if (start && start > now) return "not_started";
   if (end && end <= now) return "closed";
