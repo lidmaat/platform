@@ -2,12 +2,15 @@
 
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { buttonVariants } from "@/components/ui/button";
 import { LEAVING, useProblemText, useSubmit } from "@/lib/forms";
 import { apiRequest } from "@/lib/api-client";
 import { BusyButton } from "@/components/common/busy-button";
+
+/** After the address of an order page: starts the payment at once, for a buyer who comes from the checkout. */
+export const PAY_NOW = "#pay";
 
 /** Where a payment is made: a link, and for apps a QR code that holds an address. */
 export type PaymentTarget = { checkoutUrl: string | null; qrPayload: string | null };
@@ -22,6 +25,34 @@ export function PayButton({ token, live }: { token: string; /** The payment that
   const { pending, error, submit } = useSubmit();
   const router = useRouter();
   const [target, setTarget] = useState<PaymentTarget | null>(live);
+  const [automatic, setAutomatic] = useState(false);
+
+  const pay = () =>
+    submit(async () => {
+      const result = await apiRequest("POST", "/orders/{token}/payments", { params: { token } });
+      if (!result.ok) return problemText(result.problem);
+      if (result.data.qrPayload) {
+        setTarget({ checkoutUrl: result.data.checkoutUrl, qrPayload: result.data.qrPayload });
+        return;
+      }
+      if (!result.data.checkoutUrl) return t("noPaymentLink");
+      window.location.assign(result.data.checkoutUrl);
+      return LEAVING;
+    });
+
+  // From the checkout ("continue to payment"): no second button to press. Once: it leaves the address first, so
+  // coming back from the payment page, or a reload, shows the button instead of sending the buyer away again.
+  const payNow = useEffectEvent(() => {
+    if (window.location.hash !== PAY_NOW) return;
+    window.history.replaceState(null, "", window.location.pathname);
+    setAutomatic(true);
+    void pay();
+  });
+  useEffect(() => {
+    const start = setTimeout(payNow, 0);
+    return () => clearTimeout(start);
+  }, []);
+
   // Stable per payment, so the check below runs once per payment, not on every render.
   const liveKey = live ? `${live.checkoutUrl ?? ""}|${live.qrPayload ?? ""}` : null;
 
@@ -36,6 +67,7 @@ export function PayButton({ token, live }: { token: string; /** The payment that
 
   return (
     <div className="space-y-3">
+      {automatic && pending && <p role="status">{t("openingPayment")}</p>}
       {error && (
         <Alert variant="destructive">
           <AlertDescription>{error}</AlertDescription>
@@ -44,24 +76,7 @@ export function PayButton({ token, live }: { token: string; /** The payment that
       {target?.qrPayload ? (
         <AppPayment target={target} />
       ) : (
-        <BusyButton
-          type="button"
-          className="h-11 px-4 text-base"
-          pending={pending}
-          onClick={() =>
-            void submit(async () => {
-              const result = await apiRequest("POST", "/orders/{token}/payments", { params: { token } });
-              if (!result.ok) return problemText(result.problem);
-              if (result.data.qrPayload) {
-                setTarget({ checkoutUrl: result.data.checkoutUrl, qrPayload: result.data.qrPayload });
-                return;
-              }
-              if (!result.data.checkoutUrl) return t("noPaymentLink");
-              window.location.assign(result.data.checkoutUrl);
-              return LEAVING;
-            })
-          }
-        >
+        <BusyButton type="button" className="h-11 px-4 text-base" pending={pending} onClick={() => void pay()}>
           {target ? t("payResume") : t("pay")}
         </BusyButton>
       )}
