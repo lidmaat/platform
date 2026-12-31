@@ -13,6 +13,7 @@ function render(
   props: {
     states?: Record<string, SeatStatus>;
     interactive?: boolean;
+    forBuyer?: boolean;
     selected?: string[];
     refused?: string[];
     seatPrices?: Record<string, string>;
@@ -26,6 +27,7 @@ function render(
         fallback="nl"
         title="Zaalplan 1"
         states={props.states}
+        forBuyer={props.forBuyer}
         selected={props.selected && new Set(props.selected)}
         refused={props.refused && new Set(props.refused)}
         seatPrices={props.seatPrices}
@@ -80,5 +82,13 @@ describe("SeatMap", () => {
   it("says what a seat costs in its spoken label when the page gives prices", () => {
     const html = render({ seatPrices: { standaard: "€ 25,00" } });
     expect(html).toContain('aria-label="Plaats J5, zone Standaard, prijs € 25,00"');
+  });
+
+  it("tells a buyer a blocked seat is not available, and offers the seats as a list", () => {
+    const html = render({ interactive: true, forBuyer: true, states: { J5: "blocked" } });
+    expect(html).toContain('aria-label="Plaats J5, zone Standaard, niet beschikbaar"');
+    expect(html).not.toContain("geblokkeerd");
+    expect(html).toContain("Kies uit een lijst");
+    expect(render({ interactive: true, states: {} })).not.toContain("Kies uit een lijst");
   });
 });

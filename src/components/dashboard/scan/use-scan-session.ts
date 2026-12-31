@@ -127,12 +127,13 @@ export function useScanSession(performances: ScanPerformance[], performanceId: s
           beeper?.beep(color);
           vibrate();
 
-          // The other tickets of the same order, for the group at the door. An answer for an older scan is dropped.
-          if (hasTicket(outcome) && outcome.ticket) {
-            const { ticketId, orderNumber } = outcome.ticket;
+          // The other tickets and the extras of the same order. An answer for an older scan is dropped.
+          const scanned = "extra" in outcome ? outcome.extra : hasTicket(outcome) ? outcome.ticket : null;
+          if (scanned) {
+            const { orderNumber } = scanned;
             void apiRequest("GET", "/scan/performances/{id}/search", { params: { id: performanceId }, query: { q: orderNumber } }).then(
               (found) => {
-                if (found.ok) dispatch({ type: "related", request, hits: found.data.filter((hit) => hit.ticketId !== ticketId) });
+                if (found.ok) dispatch({ type: "related", request, hits: found.data });
               },
             );
           }

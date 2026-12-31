@@ -22,7 +22,9 @@
     "description": "Something went wrong while loading. Please try again; if it keeps failing, check the server log.",
     "retry": "Try again",
     "reference": "Reference for the server log: {digest}",
-    "loading": "Loading…"
+    "loading": "Loading…",
+    "buyerDescription": "Something went wrong. Please try again. If it keeps failing, contact the organization.",
+    "buyerReference": "Reference for the organization: {digest}"
   },
   "notFound": {
     "title": "This page does not exist",
@@ -85,11 +87,11 @@
       "empty": "Choose how many tickets you want. They are then reserved for you for a while."
     },
     "cart": {
-      "singleAdvice": "{seat} is not a good choice: taking it would leave {left} alone. The dashed seats are a better choice for your group.",
+      "singleAdvice": "{seat} is not a good choice: taking it would leave {left} alone. A better choice nearby: {better}. Better seats are dashed on the plan.",
       "singleAdviceNone": "{seat} is not a good choice: taking it would leave {left} alone.",
       "chooseAnyway": "Choose this seat anyway",
       "title": "Your seats",
-      "empty": "Click a free seat to hold it for you.",
+      "empty": "Choose a free seat on the plan. We hold it for you for a while.",
       "cannotOrder": "You cannot choose seats for this performance right now.",
       "timer": "Your seats stay reserved for you for another {time}",
       "timerMinutes": "{count, plural, one {# minute} other {# minutes}} left to order",
@@ -113,10 +115,10 @@
         "zone": "Zone",
         "anyZone": "Any zone",
         "submit": "Find seats",
-        "none": "There are not enough free seats side by side for {count, plural, one {# person} other {# people}}. Choose fewer seats, another zone, or click on the plan yourself."
+        "none": "There are not enough free seats side by side for {count, plural, one {# person} other {# people}}. Choose fewer seats, another zone, or choose seats yourself."
       },
       "subscriptionOf": "{name} · {count, plural, one {# performance} other {# performances}}",
-      "subscriptionEmpty": "Click a free seat. It is held for you on all dates at once.",
+      "subscriptionEmpty": "Choose a free seat on the plan. We hold it for you on all dates at once.",
       "subscriptionCannotOrder": "You cannot choose seats for this subscription now.",
       "timerHours": "{count, plural, one {# hour} other {# hours}} left to order"
     },
@@ -171,7 +173,7 @@
       "orderedBy": "Ordered by {name} ({email})",
       "orderedByName": "Ordered by {name}",
       "total": "Total",
-      "pendingPayment": "Waiting for payment. Pay in time to keep your seats.",
+      "pendingPayment": "We are waiting for your payment. Pay in time to keep your seats.",
       "tickets": "Tickets",
       "code": "Code {code}",
       "pay": "Pay",
@@ -189,9 +191,9 @@
       "cancelled": "This order was cancelled.",
       "free": "Free",
       "downloadPdf": "Download tickets (PDF)",
-      "ticketQr": "QR code of the ticket",
+      "ticketQr": "QR code of ticket {number} of {count}",
       "ticketCancelled": "Cancelled: this ticket is no longer valid.",
-      "pendingPaymentUntil": "Awaiting payment. Pay before {time} to keep your seats.",
+      "pendingPaymentUntil": "We are waiting for your payment. Pay before {time} to keep your seats.",
       "mailed": "We also emailed your tickets to {email}. Keep this page: this link always brings you back to them.",
       "rename": "Change name",
       "renameOf": "Change name: {name}",
@@ -203,7 +205,12 @@
       "extrasHint": "Show the code to collect your extra. Each code works once.",
       "extraQr": "QR code of {name}",
       "extraCancelled": "Cancelled",
-      "extraHandedOut": "Already collected"
+      "extraHandedOut": "Already collected",
+      "ticketOf": "Ticket {number} of {count}",
+      "toTickets": "Go to your tickets",
+      "scanned": "Scanned",
+      "showQr": "Show the QR code: {name}",
+      "hideQr": "Hide the QR code: {name}"
     },
     "passes": {
       "title": "Passes",
@@ -264,7 +271,7 @@
     "flex": {
       "title": "Choose your own dates",
       "choose": "Choose {count} of the {total} dates.",
-      "full": "full",
+      "full": "sold out",
       "add": "Add to my basket",
       "chosen": "{count} of {total} dates chosen"
     },
@@ -291,7 +298,8 @@
       "leaveBody": "You lose your place in line. You can join again, but then you are last.",
       "declineBody": "The places we hold for you go to the next person on the list. This cannot be undone.",
       "stay": "Stay on the list"
-    }
+    },
+    "toWaitingList": "Go to the waiting list"
   },
   "testPayment": {
     "title": "Test payment",
@@ -529,7 +537,12 @@
     "memberCancelled": "cancelled",
     "thisTicket": "this ticket",
     "busy": "Working…",
-    "groupFailed": "Not everyone was checked in. {reason}",
+    "groupFailed": "Not everything worked. {reason}",
+    "extrasTitle": "Extras",
+    "extraNotHandedOut": "not handed out yet",
+    "extraHandedOut": "handed out at {time}",
+    "handOut": "Hand out",
+    "handOutExtra": "Hand out: {name}",
     "next": "Next",
     "counter": "{count} / {total} in",
     "historyTitle": "Recent scans",
@@ -1838,7 +1851,8 @@
       "held": "reserved",
       "sold": "sold",
       "blocked": "blocked",
-      "checked_in": "in"
+      "checked_in": "in",
+      "unavailable": "not available"
     },
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out",
@@ -1847,7 +1861,16 @@
     "helpInteractive": "Arrow keys: next seat, Enter or space: choose. + and −: zoom. Drag: move.",
     "legend": "Legend",
     "noZone": "No zone",
-    "stage": "Stage"
+    "stage": "Stage",
+    "list": {
+      "toList": "Choose from a list",
+      "toPlan": "Show the seating plan",
+      "help": "Prefer a list per row? Use the button “Choose from a list”.",
+      "row": "Row {label}",
+      "table": "Table {label}",
+      "free": "{count} free",
+      "none": "There are no free seats."
+    }
   },
   "seatingPlans": {
     "backToVenues": "All venues",

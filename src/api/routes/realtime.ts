@@ -38,8 +38,8 @@ const demoSeat = (key: string) => {
   return !!match && match[1]!.charCodeAt(0) - 65 < DEMO_SEATS.rows && Number(match[2]) >= 1 && Number(match[2]) <= DEMO_SEATS.perRow;
 };
 
-/** Open streams per client IP and per process. */
-export const STREAM_LIMITS = { perClient: 20, total: 5000 };
+/** Open streams per client IP and per process. Per IP many: visitors at the door with their tickets open share the hall's wifi. */
+export const STREAM_LIMITS = { perClient: 100, total: 5000 };
 const streams = processState("realtime.streams", () => createStreamLimiter(STREAM_LIMITS));
 
 export const realtimeRoutes = new Hono()

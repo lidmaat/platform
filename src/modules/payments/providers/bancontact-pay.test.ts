@@ -91,6 +91,17 @@ describe("createPayment", () => {
     expect(JSON.parse(fetchMock.mock.calls[0]![1]!.body as string)).not.toHaveProperty("callbackUrl");
   });
 
+  it("leaves out a return address Bancontact refuses: not https, or localhost", async () => {
+    const input = { paymentId: "p", amountCents: 100, description: "x", locale: "nl", callbackUrl: null, now: new Date() } as const;
+    for (const returnUrl of ["http://localhost:3000/t/abc", "https://localhost:3000/t/abc", "http://tickets.example/t/abc"]) {
+      fetchMock.mockReturnValueOnce(
+        reply({ paymentId: "pay-3", expiresAt: "2027-03-14T19:15:00Z", _links: { deeplink: { href: "https://app/pay/pay-3" } } }, 201),
+      );
+      await bancontactPay.createPayment(ctx, { ...input, returnUrl });
+      expect(JSON.parse(fetchMock.mock.lastCall![1]!.body as string)).not.toHaveProperty("returnUrl");
+    }
+  });
+
   it("explains a web page as an answer: turned away before the API, as with a callback on localhost", async () => {
     const input = {
       paymentId: "p",
@@ -125,12 +136,12 @@ describe("createPayment", () => {
 });
 
 describe("getStatus", () => {
-  it("asks Bancontact for the payment and maps its status", async () => {
-    fetchMock.mockReturnValueOnce(reply({ paymentId: "pay-1", status: "SUCCEEDED" }));
+  it("asks Bancontact for the payment: its status, and the amount to check against ours", async () => {
+    fetchMock.mockReturnValueOnce(reply({ paymentId: "pay-1", status: "SUCCEEDED", amount: 2500, currency: "EUR" }));
     expect(await bancontactPay.getStatus(ctx, { providerPaymentId: "pay-1", data: {} })).toEqual({
       state: "paid",
-      amountCents: null,
-      currency: null,
+      amountCents: 2500,
+      currency: "EUR",
     });
     expect(fetchMock.mock.calls[0]![0]).toBe("https://merchant.api.preprod.bancontact.net/v3/payments/pay-1");
   });

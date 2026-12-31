@@ -116,18 +116,20 @@ export function PlacePicker({
   const euros = (cents: number) => format.number(cents / 100, { style: "currency", currency: "EUR" });
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
-      <div className="space-y-3">
-        {region}
-        <p className="text-sm text-muted-foreground">
-          {freePlaces === null
+    <div className="grid gap-x-6 gap-y-3 lg:grid-cols-[minmax(0,1fr)_20rem]">
+      {region}
+      <p className="text-sm text-muted-foreground lg:col-span-2">
+        {!canOrder
+          ? t("cannotOrder")
+          : freePlaces === null
             ? tp("unlimited")
             : freePlaces > 0
               ? tp("left", { count: freePlaces })
               : availability === "all_held"
                 ? tp("allHeld")
                 : tp("soldOut")}
-        </p>
+      </p>
+      <div>
         <ul className="divide-y rounded-xl border bg-card">
           {ticketTypes.map((type) => {
             const quantity = mine.get(type.id) ?? 0;
@@ -141,7 +143,7 @@ export function PlacePicker({
               inBasket + type.persons <= ticketLimit &&
               (type.maxPerOrder === null || quantity < type.maxPerOrder);
             return (
-              <li key={type.id} className="flex items-center justify-between gap-3 p-3">
+              <li key={type.id} className="flex items-center justify-between gap-3 px-4 py-3">
                 <span>
                   <span className="block font-medium">{name}</span>
                   {type.visits && <span className="block text-sm">{tPublic("visitsHint", { count: type.visits })}</span>}
@@ -162,7 +164,7 @@ export function PlacePicker({
                     variant="outline"
                     size="icon"
                     aria-disabled={pending || quantity === 0}
-                    className={HELD_BACK}
+                    className={`size-11 ${HELD_BACK}`}
                     aria-label={tp("less", { ticket: name })}
                     onClick={() => quantity > 0 && void change(type.id, canOrder ? quantity - 1 : 0)}
                   >
@@ -177,7 +179,7 @@ export function PlacePicker({
                     variant="outline"
                     size="icon"
                     aria-disabled={!canAdd}
-                    className={HELD_BACK}
+                    className={`size-11 ${HELD_BACK}`}
                     aria-label={tp("more", { ticket: name })}
                     onClick={() => canAdd && void change(type.id, quantity + 1)}
                   >
@@ -190,7 +192,7 @@ export function PlacePicker({
         </ul>
       </div>
 
-      <aside aria-label={t("title")} className="space-y-3 self-start rounded-xl border bg-card p-4 lg:sticky lg:top-4">
+      <aside aria-label={t("title")} className="space-y-3 self-start max-lg:mt-3 rounded-xl border bg-card p-4 lg:sticky lg:top-4">
         {/* tabIndex: the focus comes here when the last ticket is removed. */}
         <h2 tabIndex={-1} className="font-semibold focus:outline-none">
           {t("title")}

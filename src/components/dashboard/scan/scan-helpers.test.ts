@@ -1,6 +1,16 @@
 import { describe, expect, it } from "vitest";
 import type { ScanPerformance } from "@/modules/orders";
-import { initialScanState, isRepeatScan, resultToColor, scanReducer, splitByToday, type ApiScanResult, type ScanState } from "./scan-core";
+import {
+  initialScanState,
+  isRepeatScan,
+  orderExtras,
+  resultToColor,
+  scanReducer,
+  splitByToday,
+  type ApiScanResult,
+  type ScanSearchHit,
+  type ScanState,
+} from "./scan-core";
 
 // Helper to create a ScanPerformance
 const performance = (over: Partial<ScanPerformance> = {}): ScanPerformance => ({
@@ -153,6 +163,56 @@ describe("scanReducer", () => {
       { type: "dismissed" },
     );
     expect(state.phase).toBe("sending");
+  });
+});
+
+describe("orderExtras", () => {
+  const hit = (over: Partial<ScanSearchHit>): ScanSearchHit => ({
+    ticketId: "item-1",
+    code: "code-1",
+    orderNumber: "2026-000001",
+    attendeeName: "An Peeters",
+    ticketTypeName: { nl: "Drankje" },
+    seat: null,
+    status: "valid",
+    checkedInAt: null,
+    isExtra: true,
+    ...over,
+  });
+  const ticket = { ticketId: "t1", orderNumber: "2026-000001", attendeeName: "An Peeters", ticketTypeName: { nl: "T" }, seat: null };
+  const ticketScan = (result: string) => ({ result, ticket: { ...ticket, passScan: null, visits: null } }) as unknown as ApiScanResult;
+  const extra = { itemId: "item-1", orderNumber: "2026-000001", buyerName: "An Peeters", name: { nl: "Drankje" } };
+
+  it("gives the extras of the scanned ticket's order only, each with what was handed out from this screen", () => {
+    const hits = [
+      hit({}),
+      hit({ ticketId: "item-2", checkedInAt: "2026-03-14T19:00:00Z" }),
+      hit({ ticketId: "item-3", status: "cancelled" }),
+      hit({ ticketId: "item-4" }),
+      hit({ ticketId: "other", orderNumber: "12026-000001" }),
+      hit({ ticketId: "t2", isExtra: false }),
+    ];
+    const extras = orderExtras(ticketScan("ok"), hits, { "item-4": "2026-03-14T19:45:00Z" });
+    expect(extras.map((e) => [e.itemId, e.handedOutAt, e.canHandOut])).toEqual([
+      ["item-1", null, true],
+      ["item-2", "2026-03-14T19:00:00Z", false],
+      ["item-3", null, false],
+      ["item-4", "2026-03-14T19:45:00Z", false],
+    ]);
+  });
+
+  it("after the code of an extra: the whole order's extras, that one marked", () => {
+    const outcome = { result: "extra_ok", extra, handedOutAt: "2026-03-14T19:45:00Z" } as ApiScanResult;
+    const hits = [hit({ checkedInAt: "2026-03-14T19:45:00Z" }), hit({ ticketId: "item-2" })];
+    expect(orderExtras(outcome, hits, {}).map((e) => [e.itemId, e.current, e.canHandOut])).toEqual([
+      ["item-1", true, false],
+      ["item-2", false, true],
+    ]);
+  });
+
+  it("shows them but hands none out when the scanned ticket may not go in, and has none for an unknown code", () => {
+    expect(orderExtras(ticketScan("cancelled"), [hit({})], {}).map((e) => e.canHandOut)).toEqual([false]);
+    expect(orderExtras({ result: "invalid" }, [hit({})], {})).toEqual([]);
   });
 });
 

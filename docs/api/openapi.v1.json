@@ -64,11 +64,7 @@
           }
         },
         "required": [
-          "status",
-          "version",
-          "database",
-          "realtime",
-          "worker"
+          "status"
         ]
       },
       "Problem": {
@@ -9521,7 +9517,7 @@
           "System"
         ],
         "summary": "Health check",
-        "description": "For load balancers and the container's healthcheck: is this web process up and does it reach the database. 503 while it shuts down.",
+        "description": "For load balancers and the container's healthcheck: is this web process up and does it reach the database. 503 while it shuts down. The internet gets only `status`; the component detail (version, realtime, worker) is for signed-in staff with `settings.manage`.",
         "responses": {
           "200": {
             "description": "Up and running",
@@ -16369,6 +16365,16 @@
           },
           "403": {
             "description": "`not_staff`: This account has no access to the admin.\n`missing_permission`: You do not have the permission for this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`event_not_found`: No such event.",
             "content": {
               "application/problem+json": {
                 "schema": {

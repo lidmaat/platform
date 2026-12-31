@@ -47,7 +47,6 @@ export default async function EventPage({ params }: PageProps<"/e/[slug]">) {
   const euros = (cents: number) => format.number(cents / 100, { style: "currency", currency: "EUR" });
   // The venues of its performances, each once (most events have one).
   const venues = [...new Map(event.performances.flatMap((p) => (p.venue ? [[p.venue.name, p.venue] as const] : []))).values()];
-  const canOrder = event.performances.some((p) => p.sale === "open");
 
   return (
     <div className="grid gap-x-10 gap-y-6 lg:grid-cols-[20rem_1fr] lg:grid-rows-[auto_1fr]">
@@ -67,11 +66,35 @@ export default async function EventPage({ params }: PageProps<"/e/[slug]">) {
             width={event.image.width}
             height={event.image.height}
             alt=""
-            className="aspect-video w-full rounded-md object-cover"
+            className="aspect-video w-full rounded-xl object-cover"
           />
         )}
 
-        <section className="space-y-5 rounded-xl border bg-card p-5 shadow-sm">
+        <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-4">
+          <p className="text-sm font-semibold">
+            {event.fromPriceCents !== null ? t("fromPrice", { price: euros(event.fromPriceCents) }) : event.hasFreeTickets ? t("free") : ""}
+          </p>
+          {event.sale === "open" ? (
+            <Link href={orderHref(event.slug, event.performances)} className={buttonVariants({ className: "h-11 px-4 text-base" })}>
+              {t("orderTickets")}
+            </Link>
+          ) : event.sale === "sold_out" ? (
+            event.waitingList ? (
+              <Link
+                href={orderHref(event.slug, event.performances)}
+                className={buttonVariants({ variant: "outline", className: "h-11 px-4 text-base" })}
+              >
+                {t("toWaitingList")}
+              </Link>
+            ) : (
+              <SaleBadge sale="open" availability="sold_out" />
+            )
+          ) : (
+            <p className="text-sm text-muted-foreground">{t("noneToOrder")}</p>
+          )}
+        </section>
+
+        <section className="space-y-5 rounded-xl border bg-card p-4">
           <div className="space-y-2">
             <h2 className="text-sm font-semibold text-muted-foreground">{t("playDates")}</h2>
             <ul className="space-y-1.5 text-sm">
@@ -89,7 +112,7 @@ export default async function EventPage({ params }: PageProps<"/e/[slug]">) {
                   <li key={p.id} className="flex flex-wrap items-center justify-between gap-x-3">
                     <span>
                       {p.sale === "open" ? (
-                        <Link href={href} className="underline-offset-2 hover:underline">
+                        <Link href={href} className="inline-block py-0.5 underline underline-offset-2">
                           {when}
                         </Link>
                       ) : (
@@ -115,7 +138,7 @@ export default async function EventPage({ params }: PageProps<"/e/[slug]">) {
                         {p.performanceSlug ? (
                           <Link
                             href={ROUTES.publicPerformance(event.slug, p.performanceSlug)}
-                            className="underline-offset-2 hover:underline"
+                            className="inline-block py-0.5 underline underline-offset-2"
                           >
                             {name}
                           </Link>
@@ -163,19 +186,6 @@ export default async function EventPage({ params }: PageProps<"/e/[slug]">) {
         {event.flexPasses.length > 0 && (
           <FlexPasses eventSlug={event.slug} passes={event.flexPasses} fallback={fallback} timeZone={timeZone} />
         )}
-
-        <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-5 shadow-sm">
-          <p className="text-sm font-semibold">
-            {event.fromPriceCents !== null ? t("fromPrice", { price: euros(event.fromPriceCents) }) : event.hasFreeTickets ? t("free") : ""}
-          </p>
-          {canOrder ? (
-            <Link href={orderHref(event.slug, event.performances)} className={buttonVariants()}>
-              {t("orderTickets")}
-            </Link>
-          ) : (
-            <p className="text-sm text-muted-foreground">{t("noneToOrder")}</p>
-          )}
-        </section>
       </aside>
 
       {doc && <RichText doc={doc} images={event.descriptionImages} className="rich-text lg:col-start-2 lg:row-start-2" />}

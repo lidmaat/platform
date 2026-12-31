@@ -96,3 +96,53 @@ test("a ticket found by name at the door: let in with the rest of its order, the
   await stop.dispatchEvent("click");
   await expect(mode).toBeHidden();
 });
+
+test("the extras of an order show after scanning its ticket, and are handed out one by one", async ({ page, baseURL }) => {
+  const headers = { origin: baseURL! };
+  const performances = (await (await page.request.get("/api/v1/scan/performances")).json()) as { eventId: string; eventSlug: string }[];
+  const { eventId } = performances.find((p) => p.eventSlug === "pinokkio")!;
+  const extra = await page.request.post(`/api/v1/events/${eventId}/extras`, {
+    headers,
+    data: { name: { nl: "Drankje" }, priceCents: 250 },
+  });
+  expect(extra.status()).toBe(201);
+  await page.goto(SELL);
+  await page.getByRole("button", { name: /^Rij A, stoel 3,/ }).click();
+  await page.getByRole("button", { name: /^Rij A, stoel 4,/ }).click();
+  await page.getByLabel("Drankje").fill("2");
+  await page.getByLabel("Voornaam").fill("Joris");
+  await page.getByLabel("Naam", { exact: true }).fill("Dewulf");
+  await page.getByRole("button", { name: /cash ontvangen/ }).click();
+  await expect(page.getByText(/Bestelling .* verkocht/)).toBeVisible();
+
+  await page.goto("/dashboard/tickets/scan");
+  await page.getByRole("button", { name: "Scanmodus starten" }).click();
+  const mode = page.getByRole("region", { name: "Scanmodus" });
+  const pick = async (name: RegExp) => {
+    await mode.getByRole("button", { name: "Ticket zoeken" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("searchbox", { name: "Of zoek een ticket" }).fill("Dewulf");
+    await dialog.getByRole("button", { name }).first().click();
+    await expect(dialog).toBeHidden();
+  };
+  await pick(/Dewulf(?!.*\(extra\))/);
+  await expect(mode.getByRole("heading", { name: "Mag binnen" })).toBeVisible();
+  const extras = mode.getByRole("region", { name: "Extra's" });
+  await expect(extras.getByText("nog niet uitgegeven")).toHaveCount(2);
+  await expectNoViolations(page);
+
+  // Letting the rest in leaves the extras alone, and they do not count as people.
+  await mode.getByRole("button", { name: "1 ander ticket ook binnenlaten" }).click();
+  await expect(mode.getByText("2 van 2 binnen")).toBeVisible();
+  await expect(extras.getByText("nog niet uitgegeven")).toHaveCount(2);
+
+  await extras.getByRole("button", { name: "Uitgeven: Drankje" }).first().click();
+  await expect(extras.getByText(/^uitgegeven om/)).toHaveCount(1);
+  await expect(mode.getByText("2 van 2 binnen")).toBeVisible();
+
+  // The code of an extra itself: it is handed out, and the order's extras show with it.
+  await pick(/\(extra\).*Scannen/);
+  await expect(mode.getByRole("heading", { name: "Extra uitgeven" })).toBeVisible();
+  await expect(extras.getByText(/^uitgegeven om/)).toHaveCount(2);
+  await expect(extras.getByRole("button")).toHaveCount(0);
+});

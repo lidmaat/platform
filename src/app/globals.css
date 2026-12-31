@@ -135,6 +135,10 @@
   html {
     @apply font-sans;
   }
+  /* The focus never ends up behind the basket bar of a phone (WCAG 2.4.11). */
+  html:has([data-basket-bar]) {
+    scroll-padding-bottom: 6rem;
+  }
   h1,
   h2,
   h3 {

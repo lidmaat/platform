@@ -297,6 +297,7 @@ const slugCheckRoute = defineRoute({
   params: IdParams,
   query: z.object({ slug: SlugSchema }),
   ok: [200, "The answer now; saving checks again", z.object({ available: z.boolean() })],
+  errors: ["event_not_found"],
 });
 
 const deleteEventRoute = defineRoute({

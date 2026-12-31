@@ -199,3 +199,41 @@ export function vibrate(): void {
 export function hasTicket(outcome: ApiScanResult): outcome is Extract<ApiScanResult, { ticket: unknown }> {
   return "ticket" in outcome;
 }
+
+export type OrderExtra = {
+  itemId: string;
+  name: ScanSearchHit["ticketTypeName"];
+  code: string;
+  /** When it was handed out (ISO), null while not. */
+  handedOutAt: string | null;
+  cancelled: boolean;
+  /** The extra whose code was just scanned. */
+  current: boolean;
+  canHandOut: boolean;
+};
+
+/**
+ * The extras of the scanned order, out of what the search found (`related`); `handedOut`: those handed out from this
+ * screen since, by item. After a ticket that may not go in they only show. Pure.
+ */
+export function orderExtras(outcome: ApiScanResult, related: ScanSearchHit[], handedOut: Record<string, string>): OrderExtra[] {
+  const scanned = "extra" in outcome ? outcome.extra : hasTicket(outcome) ? outcome.ticket : null;
+  if (!scanned) return [];
+  const allowed = "extra" in outcome || ["ok", "duplicate", "reentry"].includes(outcome.result);
+  // The search matches order numbers that merely contain the text too.
+  return related
+    .filter((hit) => hit.isExtra && hit.orderNumber === scanned.orderNumber)
+    .map((hit) => {
+      const handedOutAt = handedOut[hit.ticketId] ?? hit.checkedInAt;
+      const cancelled = hit.status !== "valid";
+      return {
+        itemId: hit.ticketId,
+        name: hit.ticketTypeName,
+        code: hit.code,
+        handedOutAt,
+        cancelled,
+        current: "itemId" in scanned && scanned.itemId === hit.ticketId,
+        canHandOut: allowed && !cancelled && handedOutAt === null,
+      };
+    });
+}

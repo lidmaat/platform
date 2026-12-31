@@ -28,7 +28,7 @@ import { passDatesOfTypes } from "@/modules/events/places";
 import { publish } from "@/modules/realtime/hub";
 import { logger } from "@/server/logger";
 import { type ExtraScan, handOutExtra } from "./extras";
-import { checkedInAt, fullName, liveAround, seatColumns, type SeatLabel, seatOf, ticketCounts, ticketsFor } from "./shared";
+import { announceOrder, checkedInAt, fullName, liveAround, seatColumns, type SeatLabel, seatOf, ticketCounts, ticketsFor } from "./shared";
 import { codeFromQr } from "./ticket-code";
 
 // Scanning a ticket at the door (design doc 05 §8, design doc 12 M5.1): one transaction per scan. Every result
@@ -146,6 +146,7 @@ type TicketRow = {
   onChosenDate: string | null;
   seatId: string | null;
   firstCheckedInAt: Date | null;
+  orderId: string;
   orderNumber: string | null;
   attendeeName: string | null;
   buyerFirstName: string | null;
@@ -173,6 +174,7 @@ async function loadTicket(tx: Tx, code: string, performanceId: string): Promise<
       onChosenDate: ticketTypePerformance.performanceId,
       seatId: ticket.seatId,
       firstCheckedInAt: ticket.firstCheckedInAt,
+      orderId: order.id,
       orderNumber: order.number,
       attendeeName: ticket.attendeeName,
       buyerFirstName: order.buyerFirstName,
@@ -399,6 +401,8 @@ export async function scanQr(input: ScanInput, now = new Date()): Promise<ScanOu
     const message: CheckInMessage = { seatId: found.seatId, ticketId: found.ticketId, checkedInAt: scannedAt.toISOString() };
     // The scanners of a day with slots all listen to its first one.
     for (const id of new Set([at.id, scope[0]!.id])) await publish(performanceRoom(id), message, tx);
+    // Only a confirmed order has valid tickets.
+    await announceOrder(tx, found.orderId, "confirmed");
     return { result: "ok", ticket: display, counts: await countsNow(), checkedInAt: scannedAt };
   });
 }

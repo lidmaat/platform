@@ -6,15 +6,16 @@ import { type Problem } from "@/core/errors";
 import { resolveText } from "@/core/text";
 import { apiRequest, settle } from "@/lib/api-client";
 import { formatSeat, formatTicketType } from "./format";
-import { type ApiScanResult, hasTicket, type ScanSearchHit } from "./scan-core";
+import { type ApiScanResult, hasTicket, type OrderExtra, orderExtras, type ScanSearchHit } from "./scan-core";
 import { type ScanSession } from "./use-scan-session";
 
-// The tickets of the scanned ticket's order in the scan mode (scan-mode.tsx), to let the others in at the door.
+// The scanned order in the scan mode (scan-mode.tsx): its tickets, to let the others in at the door, and its extras, to hand out.
 
 type ScanResult = NonNullable<ScanSession["scanResult"]>;
 
 type GroupMember = {
-  ticketId: string;
+  /** The ticket. */
+  id: string;
   name: string;
   ticketType: string;
   seat: string | null;
@@ -34,11 +35,13 @@ export type OrderGroup = {
   members: GroupMember[];
   /** Valid tickets of the order that are not in yet. */
   pending: GroupMember[];
+  /** Its extras: not let in, so not in the counts above, and handed out one by one. */
+  extras: OrderExtra[];
   checkedInCount: number;
   busy: boolean;
   error: Problem | null;
-  /** Lets the given members in, one POST /scan each (the same as scanning them). */
-  checkIn: (members: GroupMember[]) => Promise<void>;
+  /** Lets the given tickets in, or hands out an extra: one POST /scan each (the same as scanning them). */
+  checkIn: (items: { id: string; code: string | null }[]) => Promise<void>;
 };
 
 type LocalGroupState = {
@@ -75,7 +78,7 @@ export function useOrderGroup(
           ? outcome.firstCheckedIn.at
           : null;
     members.push({
-      ticketId: ticket.ticketId,
+      id: ticket.ticketId,
       name: ticket.attendeeName,
       ticketType: formatTicketType(ticket.ticketTypeName, locale),
       seat: ticket.seat ? formatSeat(ticket.seat) : null,
@@ -90,7 +93,7 @@ export function useOrderGroup(
       // An extra is handed out with its own code, not let in.
       if (hit.isExtra || hit.orderNumber !== ticket.orderNumber || hit.ticketId === ticket.ticketId) continue;
       members.push({
-        ticketId: hit.ticketId,
+        id: hit.ticketId,
         name: hit.attendeeName,
         ticketType: resolveText(hit.ticketTypeName, locale, locale),
         seat: hit.seat ? formatSeat(hit.seat) : null,
@@ -107,12 +110,11 @@ export function useOrderGroup(
   const pending = canLetOthersIn ? members.filter((m) => !m.current && !m.cancelled && m.checkedInAt === null) : [];
 
   const checkIn = useCallback(
-    async (toLetIn: GroupMember[]) => {
+    async (items: { id: string; code: string | null }[]) => {
       if (!performanceId) return;
       setLocal((prev) => ({ ...(prev.sequence === sequence ? prev : { sequence, checked: {}, refused: {} }), busy: true, error: null }));
-      for (const member of toLetIn) {
-        if (!member.code) continue;
-        const code = member.code;
+      for (const { id, code } of items) {
+        if (!code) continue;
         const answer = await settle(() =>
           apiRequest("POST", "/scan", { body: { code, performanceId, scannedAt: new Date().toISOString() } }),
         );
@@ -121,13 +123,22 @@ export function useOrderGroup(
           return;
         }
         const o = answer.data;
-        const at = o.result === "ok" ? o.checkedInAt : o.result === "duplicate" || o.result === "reentry" ? o.firstCheckedIn.at : null;
+        const at =
+          o.result === "ok"
+            ? o.checkedInAt
+            : o.result === "duplicate" || o.result === "reentry"
+              ? o.firstCheckedIn.at
+              : o.result === "extra_ok"
+                ? o.handedOutAt
+                : o.result === "extra_duplicate"
+                  ? o.handedOut.at
+                  : null;
         setLocal((prev) =>
           prev.sequence !== sequence
             ? prev
             : at
-              ? { ...prev, checked: { ...prev.checked, [member.ticketId]: at } }
-              : { ...prev, refused: { ...prev.refused, [member.ticketId]: o.result } },
+              ? { ...prev, checked: { ...prev.checked, [id]: at } }
+              : { ...prev, refused: { ...prev.refused, [id]: o.result } },
         );
         if (hasTicket(o) && o.counts) updateCounts(sequence, o.counts);
       }
@@ -139,6 +150,7 @@ export function useOrderGroup(
   return {
     members,
     pending,
+    extras: outcome ? orderExtras(outcome, related, mine.checked) : [],
     checkedInCount: members.filter((m) => m.checkedInAt !== null).length,
     busy: mine.busy,
     error: mine.error,

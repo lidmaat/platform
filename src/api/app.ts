@@ -146,10 +146,7 @@ export function createApi(options: { docs?: () => ApiDocsMode } = {}) {
 
   // Shutting down (src/server/drain.ts): what is under way finishes, what comes in now is turned away.
   api.use("*", async (c, next) => {
-    if (isClosing()) {
-      c.header("Retry-After", "5");
-      throw new DomainError("shutting_down");
-    }
+    if (isClosing()) throw new DomainError("shutting_down");
     const done = trackRequest();
     try {
       await next();

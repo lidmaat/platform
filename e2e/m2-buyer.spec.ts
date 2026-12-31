@@ -87,7 +87,7 @@ test("a buyer picks two seats, orders them and gets the tickets", async ({ brows
   // The order page: confirmed at once (nothing to pay), two tickets with their QR code, and the PDF.
   await expect(page.getByText("Je bestelling is bevestigd.")).toBeVisible();
   await expect(page.getByRole("heading", { name: /^Bestelling / })).toBeVisible();
-  await expect(page.getByRole("img", { name: "QR-code van het ticket" })).toHaveCount(2);
+  await expect(page.getByRole("img", { name: /^QR-code van ticket \d van 2$/ })).toHaveCount(2);
   await expectNoViolations(page);
 
   const pdf = await page.request.get((await page.getByRole("link", { name: "Tickets downloaden (PDF)" }).getAttribute("href"))!);

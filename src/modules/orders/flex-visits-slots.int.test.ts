@@ -179,6 +179,34 @@ describe("a card for a number of visits", () => {
     expect(await getOrderDetail(sold.id, { withBuyerPage: false })).toMatchObject({ tickets: [{ visits: { total: 2, used: 2 } }] });
   });
 
+  it("is used up on the buyer's page after its last visit, an ordinary ticket after its first scan", async () => {
+    const free = (dates: { id: string }[]) => ({
+      pricing: "free",
+      priceCents: undefined,
+      passScan: "visits",
+      visits: 2,
+      dates: all(dates),
+    });
+    const { ids, special, ev } = await week(free);
+    const type = await call("POST", `/events/${ev.id}/ticket-types`, { name: { nl: "Gratis" }, pricing: "free" });
+    const ordinary = (await json<{ id: string }>(type)).id;
+    const { token } = await setPlaces({ token: null, performanceId: ids[0]!, ticketTypeId: special, quantity: 1 });
+    await setPlaces({ token: token!, performanceId: ids[0]!, ticketTypeId: ordinary, quantity: 1 });
+    await buy(token!);
+    const sold = await tickets();
+    const codeOf = (typeId: string) => sold.find((t) => t.ticketTypeId === typeId)!.code;
+    const usedUp = async () => {
+      const shown = (await findOrder(token!))!.tickets;
+      return [special, ordinary].map((id) => shown.find((t) => t.code === codeOf(id))!.usedUp);
+    };
+    expect(await usedUp()).toEqual([false, false]);
+    await scan(codeOf(special), ids[0]!, at(1, "19:30"));
+    await scan(codeOf(ordinary), ids[0]!, at(1, "19:30"));
+    expect(await usedUp()).toEqual([false, true]);
+    await scan(codeOf(special), ids[1]!, at(2, "19:30"));
+    expect(await usedUp()).toEqual([true, true]);
+  });
+
   it("gives the last visit once when two phones scan it", async () => {
     const { ids, special } = await card(2);
     await sell(ids[0]!, { places: [{ ticketTypeId: special, quantity: 1 }] });

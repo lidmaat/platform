@@ -23,10 +23,17 @@ describe("GET /health", () => {
     expect(pool().listenerCount("error")).toBeGreaterThan(0);
   });
 
-  it("reports the database as reachable", async () => {
+  it("reports only that it is up to the internet", async () => {
     const res = await api.request(url("/health"));
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ status: "ok", version: "dev", database: "ok", realtime: "idle", worker: "late" });
+    expect(await res.json()).toEqual({ status: "ok" });
+  });
+
+  it("shows component detail only to staff who manage settings", async () => {
+    const scanner = await api.request(url("/health"), { headers: { cookie: await signInAs("scanner") } });
+    expect(await scanner.json()).toEqual({ status: "ok" });
+    const admin = await api.request(url("/health"), { headers: { cookie: await signInAs("admin") } });
+    expect(await admin.json()).toEqual({ status: "ok", version: "dev", database: "ok", realtime: "idle", worker: "late" });
   });
 
   it("tells whether the background jobs run, from when one last finished", async () => {
@@ -46,7 +53,8 @@ describe("GET /health", () => {
     expect(await anonymous.json()).toEqual({ worker: "ok" });
     const scanner = await api.request(url("/health/worker"), { headers: { cookie: await signInAs("scanner") } });
     expect(await scanner.json()).toEqual({ worker: "ok" });
-    const ok = await api.request(url("/health/worker"), { headers: { cookie: await signInAs("admin") } });
+    const adminCookie = await signInAs("admin");
+    const ok = await api.request(url("/health/worker"), { headers: { cookie: adminCookie } });
     expect(ok.status).toBe(200);
     expect(await ok.json()).toMatchObject({
       worker: "ok",
@@ -54,7 +62,7 @@ describe("GET /health", () => {
       paymentsNeedingAttention: 0,
       failedWebhooksLastDay: 0,
     });
-    expect(await (await api.request(url("/health"))).json()).toMatchObject({ worker: "ok" });
+    expect(await (await api.request(url("/health"), { headers: { cookie: adminCookie } })).json()).toMatchObject({ worker: "ok" });
   });
 
   it("counts payments that need attention and provider messages that failed", async () => {

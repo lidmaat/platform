@@ -17,6 +17,7 @@ import {
   priceInZone,
   soldOn,
   ticketTypeProblem,
+  ticketUsedUp,
   type PublishInput,
   saleEndOf,
   timeSlots,
@@ -497,5 +498,33 @@ describe("cards and flex passes", () => {
     expect(problem({ flexDates: 3, dates: null })).toBeNull();
     for (const over of [{ flexDates: 4 }, { flexDates: 1 }, { flexDates: 2, passScan: "once" }, { flexDates: 2, persons: 2 }])
       expect(problem({ dates, ...over })).toMatch(/flex_dates_invalid|persons_invalid/);
+  });
+});
+
+describe("ticketUsedUp", () => {
+  const at = new Date("2026-07-02T10:00:00Z");
+  const base = { passScan: null, visits: null, firstCheckedInAt: null, timesIn: 0, dates: null };
+  const [fri, friLate, sat] = ["2026-07-02T10:00:00Z", "2026-07-02T18:00:00Z", "2026-07-03T10:00:00Z"].map((d) => ({
+    startsAt: new Date(d),
+  }));
+  const used = (t: Partial<Parameters<typeof ticketUsedUp>[0]>) => ticketUsedUp({ ...base, ...t }, "Europe/Brussels");
+
+  it("an ordinary ticket and a wristband: from the first time in", () => {
+    expect(used({})).toBe(false);
+    expect(used({ firstCheckedInAt: at, timesIn: 1 })).toBe(true);
+    expect(used({ passScan: "once", dates: [fri!, sat!], firstCheckedInAt: at, timesIn: 1 })).toBe(true);
+  });
+
+  it("a card for visits: when all of them are used", () => {
+    expect(used({ passScan: "visits", visits: 2, firstCheckedInAt: at, timesIn: 1 })).toBe(false);
+    expect(used({ passScan: "visits", visits: 2, firstCheckedInAt: at, timesIn: 2 })).toBe(true);
+  });
+
+  it("a pass that goes in again: after its last date, or its last day", () => {
+    const dates = [fri!, friLate!, sat!];
+    expect(used({ passScan: "per_date", dates, firstCheckedInAt: at, timesIn: 2 })).toBe(false);
+    expect(used({ passScan: "per_date", dates, firstCheckedInAt: at, timesIn: 3 })).toBe(true);
+    expect(used({ passScan: "per_day", dates, firstCheckedInAt: at, timesIn: 1 })).toBe(false);
+    expect(used({ passScan: "per_day", dates, firstCheckedInAt: at, timesIn: 2 })).toBe(true);
   });
 });

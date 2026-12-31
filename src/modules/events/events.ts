@@ -164,7 +164,11 @@ async function takenSlugs(tx: Reader, exceptEventId?: string): Promise<Set<strin
 }
 
 /** Whether the event can take this slug: no other event uses it, or used it before. */
-export const slugAvailable = async (id: string, slug: string): Promise<boolean> => !(await takenSlugs(db(), id)).has(slug);
+export async function slugAvailable(id: string, slug: string): Promise<boolean> {
+  const [found] = await db().select({ id: event.id }).from(event).where(eq(event.id, id));
+  if (!found) throw new DomainError("event_not_found");
+  return !(await takenSlugs(db(), id)).has(slug);
+}
 
 export const eventLabel = (row: Pick<EventRow, "slug">) => row.slug;
 

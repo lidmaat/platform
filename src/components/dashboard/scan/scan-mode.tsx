@@ -159,7 +159,7 @@ export function ScanMode({
   const Icon = verdict?.color === "green" ? CircleCheckIcon : verdict?.color === "orange" ? Clock3Icon : CircleXIcon;
   // Everything above the order (bar, camera, verdict) takes the result's colour; dark while waiting.
   const tone = verdict ? COLOR_CLASSES[verdict.color].solid : "bg-backdrop text-white";
-  const floating = group.pending.length > 0;
+  const floating = group.pending.length > 0 || group.error !== null;
 
   const openSearch = (open: boolean) => {
     setSearchOpen(open);
@@ -274,10 +274,10 @@ export function ScanMode({
                 </div>
                 <ul>
                   {group.members.map((m) => {
-                    const canLetIn = group.pending.some((p) => p.ticketId === m.ticketId);
+                    const canLetIn = group.pending.some((p) => p.id === m.id);
                     return (
                       <li
-                        key={m.ticketId}
+                        key={m.id}
                         className={cn("flex min-h-14 items-center gap-3 border-b px-4 py-2 last:border-b-0", m.current && "bg-muted/60")}
                       >
                         {m.checkedInAt ? (
@@ -318,6 +318,53 @@ export function ScanMode({
               </section>
             )}
 
+            {group.extras.length > 0 && (
+              <section aria-labelledby="scan-mode-extras" className="overflow-hidden rounded-xl border bg-card">
+                <h3 id="scan-mode-extras" className="border-b px-4 py-3 text-lg font-semibold">
+                  {t("extrasTitle")}
+                </h3>
+                <ul>
+                  {group.extras.map((e) => {
+                    const name = resolveText(e.name, locale, locale);
+                    return (
+                      <li
+                        key={e.itemId}
+                        className={cn("flex min-h-14 items-center gap-3 border-b px-4 py-2 last:border-b-0", e.current && "bg-muted/60")}
+                      >
+                        {e.handedOutAt ? (
+                          <CheckIcon aria-hidden className="size-6 shrink-0 text-success" strokeWidth={2.6} />
+                        ) : (
+                          <span aria-hidden className="size-6 shrink-0 rounded-md border-2 border-input" />
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <p className={cn("truncate", e.current ? "font-semibold" : "font-medium")}>{name}</p>
+                          {/* A status: the button is gone once it is handed out, so a screen reader hears this instead. */}
+                          <p role="status" className="truncate text-sm text-muted-foreground">
+                            {e.cancelled
+                              ? t("memberCancelled")
+                              : e.handedOutAt
+                                ? t("extraHandedOut", { time: dates.time(e.handedOutAt) })
+                                : t("extraNotHandedOut")}
+                          </p>
+                        </div>
+                        {e.canHandOut && (
+                          <Button
+                            variant="outline"
+                            className="min-h-11 shrink-0"
+                            disabled={group.busy}
+                            aria-label={t("handOutExtra", { name })}
+                            onClick={() => void group.checkIn([{ id: e.itemId, code: e.code }])}
+                          >
+                            {t("handOut")}
+                          </Button>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            )}
+
             <section aria-labelledby="scan-mode-history" className="space-y-1">
               <h3 id="scan-mode-history" className="text-sm font-semibold text-muted-foreground">
                 {t("historyTitle")}
@@ -346,14 +393,16 @@ export function ScanMode({
                   {t("groupFailed", { reason: problemText(group.error) })}
                 </p>
               )}
-              <Button
-                className="pointer-events-auto min-h-14 w-full text-lg shadow-lg"
-                disabled={group.busy}
-                onClick={() => void group.checkIn(group.pending)}
-              >
-                {group.busy && <LoaderIcon aria-hidden className="animate-spin" />}
-                {group.busy ? t("busy") : t("letRestIn", { count: group.pending.length })}
-              </Button>
+              {group.pending.length > 0 && (
+                <Button
+                  className="pointer-events-auto min-h-14 w-full text-lg shadow-lg"
+                  disabled={group.busy}
+                  onClick={() => void group.checkIn(group.pending)}
+                >
+                  {group.busy && <LoaderIcon aria-hidden className="animate-spin" />}
+                  {group.busy ? t("busy") : t("letRestIn", { count: group.pending.length })}
+                </Button>
+              )}
             </div>
           )}
         </div>

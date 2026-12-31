@@ -42,7 +42,7 @@ export function SeatTooltip({ seat, text, view }: { seat: SeatInfo; text: string
 export function ZoomControls({ zoomed, onZoom, onReset }: { zoomed: number; onZoom: (factor: number) => void; onReset: () => void }) {
   const t = useTranslations("seatMap");
   return (
-    <div className="flex gap-1 rounded-md border bg-background/90 p-0.5 shadow-sm">
+    <div className="flex gap-1 rounded-lg border bg-background/90 p-0.5 shadow-sm">
       <Button
         type="button"
         variant="ghost"
@@ -88,6 +88,7 @@ export function Legend({
   showCheckedIn,
   showZones,
   zoneNotes,
+  blockedLabel,
 }: {
   layout: Layout;
   seats: SeatInfo[];
@@ -96,6 +97,7 @@ export function Legend({
   showCheckedIn: boolean;
   showZones: boolean;
   zoneNotes?: Readonly<Record<string, string | null>>;
+  blockedLabel: string;
 }) {
   const t = useTranslations("seatMap");
   const { counts, tags } = useMemo(() => {
@@ -162,7 +164,7 @@ export function Legend({
         ([...(["held", "sold", "blocked"] as const), ...(showCheckedIn ? (["checked_in"] as const) : [])] as const).map((state) => (
           <li key={state} className="flex items-center gap-2">
             {swatch(STATE_FILL[state]!, "circle", state)}
-            {t(`states.${state}`)}
+            {state === "blocked" ? blockedLabel : t(`states.${state}`)}
           </li>
         ))}
     </ul>

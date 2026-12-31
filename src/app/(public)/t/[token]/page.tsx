@@ -7,6 +7,7 @@ import { getFormatter, getLocale, getTranslations } from "next-intl/server";
 import { OrderLive } from "@/components/public/order-live";
 import { RenameTicket } from "@/components/public/rename-ticket";
 import { PayButton } from "@/components/public/pay-button";
+import { TicketQr } from "@/components/public/ticket-qr";
 import { buttonVariants } from "@/components/ui/button";
 import { ROUTES } from "@/core/constants";
 import { DEFAULT_LOCALE, isLocale } from "@/core/locale";
@@ -18,7 +19,7 @@ import { getLocaleSettings } from "@/modules/organization/request";
 
 // The buyer's order (design doc 05 §3, step 7), by its secret. Whoever has the link sees it, so it is
 // kept out of search engines and sends no referrer to the sites it links to. While the order waits
-// for payment the page follows it live.
+// for payment, or has tickets or extras still to scan, the page follows it live.
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("public.order");
   return { title: t("metaTitle"), robots: { index: false, follow: false }, referrer: "no-referrer" };
@@ -82,7 +83,9 @@ export default async function OrderPage({ params }: PageProps<"/t/[token]">) {
 
   return (
     <>
-      {order.status === "pending_payment" && <OrderLive token={token} />}
+      {(order.status === "pending_payment" ||
+        order.tickets.some((ticket) => ticket.valid && !ticket.usedUp) ||
+        extraItems.some((e) => e.valid && !e.handedOutAt)) && <OrderLive token={token} />}
       <div className="max-w-2xl space-y-6">
         <header className="space-y-1">
           <h1 className="text-3xl font-bold text-brand-dark">{t("title", { number: order.number })}</h1>
@@ -97,6 +100,11 @@ export default async function OrderPage({ params }: PageProps<"/t/[token]">) {
           {/* A box office sale may have no address. */}
           {order.status === "confirmed" && order.buyerEmail && (
             <p className="text-sm text-muted-foreground">{t("mailed", { email: order.buyerEmail })}</p>
+          )}
+          {order.tickets.length > 0 && (
+            <a href="#tickets" className="inline-block py-0.5 text-sm underline underline-offset-2">
+              {t("toTickets")}
+            </a>
           )}
           {(order.status === "expired" || order.status === "cancelled") && page && (
             <Link href={page} className={buttonVariants({ variant: "outline" })}>
@@ -119,7 +127,7 @@ export default async function OrderPage({ params }: PageProps<"/t/[token]">) {
         {order.lines.length > 0 && (
           <ul className="divide-y rounded-xl border bg-card text-sm">
             {order.lines.map((l, i) => (
-              <li key={i} className="flex justify-between gap-3 p-3">
+              <li key={i} className="flex justify-between gap-3 px-4 py-3">
                 <span>
                   {name(l.eventTitle)}
                   <span className="block text-muted-foreground">{dateOf(l)}</span>
@@ -132,7 +140,7 @@ export default async function OrderPage({ params }: PageProps<"/t/[token]">) {
               </li>
             ))}
             {order.extras.map((e, i) => (
-              <li key={`extra-${i}`} className="flex justify-between gap-3 p-3">
+              <li key={`extra-${i}`} className="flex justify-between gap-3 px-4 py-3">
                 <span>
                   {e.quantity} × {name(e.name)}
                 </span>
@@ -140,7 +148,7 @@ export default async function OrderPage({ params }: PageProps<"/t/[token]">) {
               </li>
             ))}
             {order.discounts.map((d, i) => (
-              <li key={`discount-${i}`} className="flex justify-between gap-3 p-3">
+              <li key={`discount-${i}`} className="flex justify-between gap-3 px-4 py-3">
                 <span>
                   {name(d.name)}
                   {d.code && <span className="text-muted-foreground"> ({d.code})</span>}
@@ -148,37 +156,38 @@ export default async function OrderPage({ params }: PageProps<"/t/[token]">) {
                 <span>{euros(-d.amountCents)}</span>
               </li>
             ))}
+            {order.status !== "expired" && (
+              <li className="flex justify-between gap-3 px-4 py-3 text-base font-semibold">
+                <span>{t("total")}</span>
+                <span>{euros(order.totalCents)}</span>
+              </li>
+            )}
           </ul>
-        )}
-        {order.status !== "expired" && (
-          <p className="flex justify-between font-semibold">
-            <span>{t("total")}</span>
-            <span>{euros(order.totalCents)}</span>
-          </p>
         )}
 
         {order.tickets.length > 0 && (
           <section aria-labelledby="tickets" className="space-y-3">
-            <h2 id="tickets" className="text-xl font-semibold">
-              {t("tickets")}
-            </h2>
-            <a href={ROUTES.orderTicketsPdf(token)} className={buttonVariants({ variant: "outline" })}>
-              {t("downloadPdf")}
-            </a>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 id="tickets" className="text-xl font-semibold">
+                {t("tickets")}
+              </h2>
+              <a href={ROUTES.orderTicketsPdf(token)} className={buttonVariants({ variant: "outline" })}>
+                {t("downloadPdf")}
+              </a>
+            </div>
             <ul className="grid gap-3 sm:grid-cols-2">
-              {order.tickets.map((ticket) => (
+              {order.tickets.map((ticket, i) => (
                 <li
                   key={ticket.code}
                   className={cn("space-y-1 rounded-xl border bg-card p-4 text-sm", !ticket.valid && "text-muted-foreground")}
                 >
+                  <h3 className="font-semibold">{t("ticketOf", { number: i + 1, count: order.tickets.length })}</h3>
                   {ticket.valid ? (
-                    // eslint-disable-next-line @next/next/no-img-element -- a data: URL, nothing to optimize
-                    <img
+                    <TicketQr
                       src={qrImage(ticket.qr)}
-                      alt={t("ticketQr")}
-                      width={160}
-                      height={160}
-                      className="mx-auto mb-2 size-40 rounded bg-white"
+                      name={t("ticketOf", { number: i + 1, count: order.tickets.length })}
+                      alt={t("ticketQr", { number: i + 1, count: order.tickets.length })}
+                      used={ticket.usedUp ? t("scanned") : null}
                     />
                   ) : (
                     <p className="font-semibold text-destructive">{t("ticketCancelled")}</p>
@@ -213,18 +222,17 @@ export default async function OrderPage({ params }: PageProps<"/t/[token]">) {
             <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               {extraItems.map((e) => (
                 <li key={e.code} className={cn("space-y-1 rounded-xl border bg-card p-4 text-sm", !e.valid && "text-muted-foreground")}>
-                  {e.valid && !e.handedOutAt && (
-                    // eslint-disable-next-line @next/next/no-img-element -- a data: URL, nothing to optimize
-                    <img
+                  {e.valid && (
+                    <TicketQr
+                      small
                       src={qrImage(e.qr)}
+                      name={name(e.name)}
                       alt={t("extraQr", { name: name(e.name) })}
-                      width={112}
-                      height={112}
-                      className="mx-auto mb-2 size-28 rounded bg-white"
+                      used={e.handedOutAt ? t("extraHandedOut") : null}
                     />
                   )}
-                  <p className="font-semibold">{name(e.name)}</p>
-                  {!e.valid ? <p className="text-destructive">{t("extraCancelled")}</p> : e.handedOutAt && <p>{t("extraHandedOut")}</p>}
+                  <p className="font-semibold hyphens-auto wrap-break-word">{name(e.name)}</p>
+                  {!e.valid && <p className="text-destructive">{t("extraCancelled")}</p>}
                   <p className="font-mono text-xs text-muted-foreground">{t("code", { code: e.code })}</p>
                 </li>
               ))}

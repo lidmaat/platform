@@ -51,7 +51,7 @@ export function RenewalForm({
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       )}
-      <BusyButton type="submit" pending={pending}>
+      <BusyButton type="submit" className="h-11 px-4 text-base" pending={pending}>
         {t("submit")}
       </BusyButton>
     </form>

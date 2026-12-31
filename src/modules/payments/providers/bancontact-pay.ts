@@ -1,5 +1,6 @@
 import { createPublicKey, verify } from "node:crypto";
 import { z } from "zod";
+import { isPublicWebsiteUrl } from "@/core/organization";
 import { type PaymentMode, type ProviderPaymentState } from "@/core/payments";
 import { processState } from "@/server/process-state";
 import type { CallbackEvent, PaymentProviderModule, ProviderStatus } from "../types";
@@ -8,9 +9,10 @@ import type { CallbackEvent, PaymentProviderModule, ProviderStatus } from "../ty
 // formerly Payconiq). We create a payment, the buyer pays in the app (QR on a desktop, the app link on
 // a phone), and Bancontact calls back with a JWS-signed message. Refunds are manual in v1 (no refund API).
 //
-// To check against the preprod environment: the Authorization header format (Bearer), whether
-// PENDING_MERCHANT_ACKNOWLEDGEMENT can occur on our profile (it needs POST /v3/payments/{id}/acknowledge, not
-// built), and what `_links.deeplink` / `_links.qrcode` hold (the QR is made from the deeplink here).
+// How long a payment lives depends on the product behind the API key: 20 minutes for Online Sales, 2 for On a Display.
+//
+// Still to check against the preprod environment: whether PENDING_MERCHANT_ACKNOWLEDGEMENT can occur on our
+// profile (it needs POST /v3/payments/{id}/acknowledge, not built).
 
 const BASE: Record<PaymentMode, string> = {
   test: "https://merchant.api.preprod.bancontact.net",
@@ -37,7 +39,7 @@ const CreatedSchema = z.object({
     qrcode: z.object({ href: z.string() }).optional(),
   }),
 });
-const StatusSchema = z.object({ status: z.string() });
+const StatusSchema = z.object({ status: z.string(), amount: z.number().int(), currency: z.string() });
 const CallbackBodySchema = z.object({ paymentId: z.string().min(1) });
 const JwksSchema = z.object({ keys: z.array(z.record(z.string(), z.unknown())) });
 
@@ -76,9 +78,9 @@ async function call(mode: PaymentMode, apiKey: string, path: string, init: Reque
   const text = await res.text();
   if (!res.ok) {
     // A web page instead of JSON means the request was turned away before it reached the API: in our experience
-    // because of a callbackUrl that is not a public https address (localhost, http).
+    // because of a callbackUrl or returnUrl on localhost.
     const edge = res.status === 403 && (res.headers.get("content-type") ?? "").includes("text/html");
-    const hint = edge ? " (refused before the API: is the callbackUrl a public https address, not localhost?)" : "";
+    const hint = edge ? " (refused before the API: are callbackUrl and returnUrl public https addresses, not localhost?)" : "";
     throw new Error(`Bancontact ${init.method ?? "GET"} ${path}: ${res.status} ${text.slice(0, 300)}${hint}`);
   }
   return JSON.parse(text);
@@ -156,7 +158,8 @@ export const bancontactPay: PaymentProviderModule = {
           currency: "EUR",
           description: sepa(input.description, 35),
           reference: sepa(input.description, 35),
-          returnUrl: input.returnUrl || undefined,
+          // Bancontact refuses the whole payment over any other address (while developing); without it the buyer goes back by hand.
+          ...(isPublicWebsiteUrl(input.returnUrl) ? { returnUrl: input.returnUrl } : {}),
           ...(input.callbackUrl ? { callbackUrl: input.callbackUrl } : {}),
         }),
       }),
@@ -173,8 +176,7 @@ export const bancontactPay: PaymentProviderModule = {
 
   async getStatus({ mode, config }, { providerPaymentId }): Promise<ProviderStatus> {
     const payment = StatusSchema.parse(await call(mode, config.apiKey!, `/v3/payments/${encodeURIComponent(providerPaymentId)}`));
-    // The status call carries no amount we read yet: not checked.
-    return { state: mapStatus(payment.status), amountCents: null, currency: null };
+    return { state: mapStatus(payment.status), amountCents: payment.amount, currency: payment.currency };
   },
 
   handleCallback: ({ mode }, request) => verifyCallback(mode, request),

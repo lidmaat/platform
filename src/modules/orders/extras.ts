@@ -4,7 +4,7 @@ import { type LocalizedText } from "@/core/text";
 import { db, type Reader, type Tx } from "@/db";
 import { event, extra, extraItem, order, orderLine, performance, user } from "@/db/schema";
 import { extrasSold } from "@/modules/events/extras";
-import { fullName, newTicketCode } from "./shared";
+import { announceOrder, fullName, newTicketCode } from "./shared";
 
 // Extras in an order: chosen at checkout or at the desk, next to tickets. They have no place in the basket: an order that
 // waits for payment keeps its stock, and gives it back when it runs out.
@@ -155,6 +155,7 @@ export async function handOutExtra(tx: Tx, code: string, performanceId: string, 
       name: extra.name,
       eventId: extra.eventId,
       eventTitle: event.title,
+      orderId: order.id,
       orderNumber: order.number,
       first: order.buyerFirstName,
       last: order.buyerLastName,
@@ -177,5 +178,7 @@ export async function handOutExtra(tx: Tx, code: string, performanceId: string, 
     return { result: "extra_duplicate", extra: shown, handedOut: { at: item.handedOutAt, by: by?.name ?? null } };
   }
   await tx.update(extraItem).set({ handedOutAt: at, handedOutByUserId: userId }).where(eq(extraItem.id, item.id));
+  // Only a confirmed order has valid extras.
+  await announceOrder(tx, found.orderId, "confirmed");
   return { result: "extra_ok", extra: shown, handedOutAt: at };
 }

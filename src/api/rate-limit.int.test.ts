@@ -25,6 +25,7 @@ describe("API request limit", () => {
         for (let i = 0; i < API_LIMIT.limit; i++) expect((await request("203.0.113.7")).status).toBe(404);
         const refused = await request("203.0.113.7");
         expect(refused.status).toBe(429);
+        expect(refused.headers.get("Retry-After")).toBe("60");
         expect(await refused.json()).toMatchObject({ code: "too_many_requests" });
         expect((await request("198.51.100.1")).status).toBe(404);
       }));

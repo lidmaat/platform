@@ -1,11 +1,11 @@
 import type { Context } from "hono";
 import { createTranslator } from "use-intl/core";
-import { type ErrorCode } from "@/core/errors";
 import { DEFAULT_LOCALE, LOCALE_COOKIE, type Locale, LOCALES, negotiateLocale } from "@/core/locale";
 import en from "@/i18n/messages/en.json";
 import nl from "@/i18n/messages/nl.json";
 import { getOrganization } from "@/modules/organization";
 import type { ApiError } from "./problem";
+import { RETRY_AFTER } from "./retry-after";
 
 // A file of the API (the tickets PDF, name cards, a guest list) is opened by a person in the browser: from the order
 // page, from a mail, from the dashboard. When it cannot be made, they would see a problem as raw JSON. For such a
@@ -14,9 +14,6 @@ import type { ApiError } from "./problem";
 
 const MESSAGES = { nl, en } as const;
 const FILE_PATH = /\.(pdf|csv)$/;
-
-/** Seconds a person waits before trying again when the server is busy. */
-const RETRY_AFTER: Partial<Record<ErrorCode, number>> = { pdf_busy: 5, shutting_down: 5, too_many_requests: 60 };
 
 /** Whether this request is a person opening a file link (a browser asks for HTML on a navigation). */
 export function isFileVisit(c: Context): boolean {

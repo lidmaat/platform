@@ -303,7 +303,7 @@ export function CheckoutForm({
   }
   if (cart === undefined) {
     return (
-      <div role="status" className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_22rem]">
+      <div role="status" className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <span className="sr-only">{t("loading")}</span>
         <div aria-hidden className="space-y-4">
           <Skeleton className="h-6 w-40" />
@@ -403,7 +403,7 @@ export function CheckoutForm({
     <form
       onSubmit={submitHandler(onSubmit)}
       onChange={(e) => writeDraft(e.currentTarget)}
-      className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_22rem]"
+      className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]"
     >
       <div className="space-y-8">
         <FieldSet>
@@ -568,7 +568,7 @@ export function CheckoutForm({
               <AlertDescription>{error}</AlertDescription>
             </Alert>
           )}
-          <BusyButton type="submit" className="w-full" pending={pending || discount.pending} disabled={expired}>
+          <BusyButton type="submit" className="h-11 w-full text-base" pending={pending || discount.pending} disabled={expired}>
             {total > 0 ? t("submit") : t("submitFree")}
           </BusyButton>
           {/* The button only greys out while the order goes in: a screen reader hears it here. */}
