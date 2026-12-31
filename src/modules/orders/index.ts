@@ -12,6 +12,7 @@ export { renameOwnTicket, renameTicket } from "./ticket-names";
 export { pruneOldOrders } from "./retention";
 export { cancelOrder, getOrderDetail, listOrders, ORDER_PAGE_SIZE, resendConfirmation, resolveAttention, setOrderNote } from "./admin";
 export { countFailedConfirmations, resendFailedConfirmations } from "./failed-mails";
+export { sendLostTickets } from "./lost-tickets";
 export { reconcileRefunds, recordRefund, refundViaProvider, settleRefundByHand } from "./refunds";
 export { cancelImpact, cancelPerformance } from "./performance-cancel";
 export { renderTicketPdf } from "./ticket-pdf";

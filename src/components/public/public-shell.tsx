@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { getLocale, getTranslations } from "next-intl/server";
 import { OrganizationLogo, LidmaatLogo } from "@/components/brand/brand";
 import { LocaleSwitcher } from "@/components/common/locale-switcher";
+import { ROUTES } from "@/core/constants";
 import { brandPalette } from "@/core/organization";
 import { organizationName } from "@/modules/organization";
 import { getOrganization, getOrganizationLogo } from "@/modules/organization/request";
@@ -39,6 +40,9 @@ export async function PublicShell({ children }: { children: ReactNode }) {
       </main>
       <footer className="mx-auto flex w-full max-w-5xl items-center gap-2 px-4 py-6 text-sm text-muted-foreground">
         {t("poweredBy")} <LidmaatLogo size="sm" />
+        <Link href={ROUTES.lostTickets} className="ml-auto underline underline-offset-4">
+          {t("lostTickets.title")}
+        </Link>
       </footer>
     </>
   );

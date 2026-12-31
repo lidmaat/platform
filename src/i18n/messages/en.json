@@ -41,6 +41,12 @@
     "route": "Directions",
     "poweredBy": "Tickets by",
     "skipToContent": "Skip to the content",
+    "lostTickets": {
+      "title": "Lost your tickets?",
+      "intro": "Enter the email address you ordered with. We send the tickets for your coming dates to that address again.",
+      "send": "Send my tickets",
+      "sent": "If there are orders for a coming date with {email}, you get an email within a few minutes. Nothing arrived? Check your spam folder, or try the address you entered when ordering."
+    },
     "status": {
       "available": "Available",
       "few_left": "Almost sold out",

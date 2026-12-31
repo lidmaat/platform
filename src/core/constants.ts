@@ -86,6 +86,8 @@ export const ROUTES = {
   publicRenewal: (slug: string, token: string) => `/s/${slug}/renew/${token}`,
   /** A place on a waiting list, by its secret. */
   publicWaiting: (token: string) => `/w/${token}`,
+  /** Asking for the tickets again with only an e-mail address. */
+  lostTickets: "/lost-tickets",
   /** The buyer's order, by its secret (design doc 05 §2). */
   order: (token: string) => `/t/${token}`,
   /** The tickets of that order as one PDF (the API serves it). */

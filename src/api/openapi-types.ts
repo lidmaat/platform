@@ -9271,6 +9271,68 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orders/lost-tickets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send lost tickets again
+         * @description Mails the tickets of every order with this address for a date that is still to come, to that address. The answer is always the same: it does not tell whether there is an order. An address gets a few of these an hour.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["LostTickets"];
+                };
+            };
+            responses: {
+                /** @description Asked for; a mail goes out when there is an order */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description `invalid_request`: The request is not valid; see errors. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+                /**
+                 * @description `too_many_requests`: Too many requests. Wait a moment and try again.
+                 *     `too_many_requests`: Too many requests. Wait a moment and try again.
+                 */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orders/{token}/payments/refresh": {
         parameters: {
             query?: never;
@@ -12764,6 +12826,9 @@ export interface components {
             qrPayload: string | null;
             /** @description When the payment runs out; the seats stay held until then. */
             expiresAt: string | null;
+        };
+        LostTickets: {
+            email: string;
         };
         PaymentProviders: {
             providers: components["schemas"]["PaymentProvider"][];
