@@ -389,6 +389,13 @@ export default async function OrderPage({ params }: PageProps<"/dashboard/ticket
 }
 
 // The mails that can be about an order; another one shows by its own name.
-const ORDER_MAILS = ["orderConfirmed", "orderCancelled", "ticketsCancelled", "orderExpired", "subscriptionRenewal"] as const;
+const ORDER_MAILS = [
+  "orderConfirmed",
+  "orderCancelled",
+  "ticketsCancelled",
+  "orderExpired",
+  "performanceMoved",
+  "subscriptionRenewal",
+] as const;
 type MailTemplate = (typeof ORDER_MAILS)[number];
 const MAIL_TEMPLATES: ReadonlySet<string> = new Set(ORDER_MAILS);

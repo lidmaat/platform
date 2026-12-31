@@ -917,6 +917,15 @@
       "button": "View your order",
       "link": "You can always find and download your tickets again through the link above."
     },
+    "performanceMoved": {
+      "subject": "Changed: {event}",
+      "heading": "Something has changed",
+      "body": "You have tickets for {event} (order {number}). The date, time or venue has changed.",
+      "was": "It was: {details}",
+      "now": "It is now: {details}",
+      "tickets": "Your tickets stay valid. If you already downloaded or printed them, they still show the old details: get them again with the button.",
+      "button": "View my tickets"
+    },
     "orderExpired": {
       "subject": "Your order {number} has expired",
       "preview": "The payment did not come in on time. Your seats were released.",
@@ -1461,7 +1470,11 @@
       "cancelPerformance": "Cancel performance",
       "cancelRemaining": "Cancel remaining orders",
       "restore": "Restore",
-      "publishedWarning": "This event is published. If you change the date or time, notify the buyers yourself (automatic later). The performance's web address stays the same.",
+      "publishedWarning": "This event is published. If you change the date, time or venue, you can mail the buyers. The performance's web address stays the same.",
+      "tellBuyers": "Mail the buyers of {count, plural, one {# order} other {# orders}} the old and new details and a link to their tickets",
+      "tellBuyersUncounted": "Mail the buyers the old and new details and a link to their tickets",
+      "tellNobody": "There are no orders with an email address for this date yet: nobody to mail.",
+      "tellYourself": "{count, plural, one {# order has} other {# orders have}} no email address: tell those buyers yourself.",
       "plan": "Seating plan",
       "noPlan": "None (free seating only)",
       "otherPlan": "(seating plan of another venue)",
@@ -2570,6 +2583,7 @@
         "orderCancelled": "Order cancelled",
         "ticketsCancelled": "Tickets cancelled",
         "orderExpired": "Order expired",
+        "performanceMoved": "Date or venue changed",
         "subscriptionRenewal": "Invitation to renew",
         "waitingJoined": "On the waiting list",
         "waitingOffer": "Places for the waiting list",
@@ -2593,11 +2607,11 @@
     }
   },
   "failedMails": {
-    "title": "{count, plural, one {# order did not get its tickets} other {# orders did not get their tickets}}",
-    "titleMany": "More than {max} orders did not get their tickets",
-    "text": "The confirmation mail failed, also after a few hours of trying again. First check that the mail server works again (test mail in Settings › Organization › Mail), then send them to the buyers again.",
+    "title": "{count, plural, one {# mail to a buyer failed} other {# mails to buyers failed}}",
+    "titleMany": "More than {max} mails to buyers failed",
+    "text": "The mail with the tickets, or the one about a changed date, failed, also after a few hours of trying again. First check that the mail server works again (test mail in Settings › Organization › Mail), then send them to the buyers again.",
     "resend": "Send them all again",
-    "done": "{count, plural, one {# confirmation is} other {# confirmations are}} queued again.",
+    "done": "{count, plural, one {# mail is} other {# mails are}} queued again.",
     "skipped": "{count, plural, one {# order was skipped} other {# orders were skipped}}: changed meanwhile."
   },
   "boxOffice": {

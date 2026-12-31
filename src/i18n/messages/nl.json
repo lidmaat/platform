@@ -917,6 +917,15 @@
       "button": "Bekijk je bestelling",
       "link": "Je kan je tickets ook altijd terugvinden en downloaden via de link hierboven."
     },
+    "performanceMoved": {
+      "subject": "Gewijzigd: {event}",
+      "heading": "Er is iets gewijzigd",
+      "body": "Je hebt tickets voor {event} (bestelling {number}). De datum, het uur of de plaats is gewijzigd.",
+      "was": "Was: {details}",
+      "now": "Wordt: {details}",
+      "tickets": "Je tickets blijven geldig. Had je ze al gedownload of afgedrukt, dan staan daar nog de oude gegevens op: haal ze opnieuw op via de knop.",
+      "button": "Mijn tickets bekijken"
+    },
     "orderExpired": {
       "subject": "Je bestelling {number} is verlopen",
       "preview": "De betaling is niet op tijd gebeurd. Je plaatsen zijn vrijgegeven.",
@@ -1461,7 +1470,11 @@
       "cancelPerformance": "Voorstelling annuleren",
       "cancelRemaining": "Resterende bestellingen annuleren",
       "restore": "Terugzetten",
-      "publishedWarning": "Dit evenement is gepubliceerd. Wijzig je datum of uur, verwittig dan zelf de kopers (automatisch volgt later). Het webadres van de voorstelling blijft hetzelfde.",
+      "publishedWarning": "Dit evenement is gepubliceerd. Wijzig je datum, uur of zaal, dan kun je de kopers een mail sturen. Het webadres van de voorstelling blijft hetzelfde.",
+      "tellBuyers": "Stuur de kopers van {count, plural, one {# bestelling} other {# bestellingen}} een mail met de oude en nieuwe gegevens en een link naar hun tickets",
+      "tellBuyersUncounted": "Stuur de kopers een mail met de oude en nieuwe gegevens en een link naar hun tickets",
+      "tellNobody": "Er zijn nog geen bestellingen met een e-mailadres voor deze datum: er is niemand om te mailen.",
+      "tellYourself": "{count, plural, one {# bestelling heeft} other {# bestellingen hebben}} geen e-mailadres: verwittig die kopers zelf.",
       "plan": "Zaalplan",
       "noPlan": "Geen (enkel vrije plaatsen)",
       "otherPlan": "(zaalplan van een andere zaal)",
@@ -2570,6 +2583,7 @@
         "orderCancelled": "Bestelling geannuleerd",
         "ticketsCancelled": "Tickets geannuleerd",
         "orderExpired": "Bestelling verlopen",
+        "performanceMoved": "Datum of plaats gewijzigd",
         "subscriptionRenewal": "Uitnodiging om te verlengen",
         "waitingJoined": "Op de wachtlijst",
         "waitingOffer": "Plaats vrij voor de wachtlijst",
@@ -2593,11 +2607,11 @@
     }
   },
   "failedMails": {
-    "title": "{count, plural, one {# bestelling kreeg haar tickets niet} other {# bestellingen kregen hun tickets niet}}",
-    "titleMany": "Meer dan {max} bestellingen kregen hun tickets niet",
-    "text": "De bevestigingsmail is mislukt, ook na een paar uur opnieuw proberen. Kijk eerst of de mailserver weer werkt (testmail in Instellingen › Organisatie › Mail) en verstuur ze dan opnieuw naar de kopers.",
+    "title": "{count, plural, one {# mail aan een koper is mislukt} other {# mails aan kopers zijn mislukt}}",
+    "titleMany": "Meer dan {max} mails aan kopers zijn mislukt",
+    "text": "De mail met de tickets, of die over een gewijzigde datum, is mislukt, ook na een paar uur opnieuw proberen. Kijk eerst of de mailserver weer werkt (testmail in Instellingen › Organisatie › Mail) en verstuur ze dan opnieuw naar de kopers.",
     "resend": "Allemaal opnieuw versturen",
-    "done": "{count, plural, one {# bevestiging staat} other {# bevestigingen staan}} opnieuw klaar om te versturen.",
+    "done": "{count, plural, one {# mail staat} other {# mails staan}} opnieuw klaar om te versturen.",
     "skipped": "{count, plural, one {# bestelling is overgeslagen} other {# bestellingen zijn overgeslagen}}: intussen gewijzigd."
   },
   "boxOffice": {

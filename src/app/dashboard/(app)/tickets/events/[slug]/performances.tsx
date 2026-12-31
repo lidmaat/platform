@@ -106,7 +106,10 @@ async function save(
   };
   return run(() =>
     performance
-      ? apiRequest("PATCH", "/performances/{id}", { params: { id: performance.id }, body })
+      ? apiRequest("PATCH", "/performances/{id}", {
+          params: { id: performance.id },
+          body: { ...body, tellBuyers: form.get("tellBuyers") !== null },
+        })
       : apiRequest("POST", "/events/{id}/performances", { params: { id: context.eventId }, body }),
   );
 }
@@ -137,12 +140,15 @@ function PerformanceFields({
     );
     return { venueId, planId, capacity };
   }
+  const [day, setDay] = useState(start?.day ?? "");
+  const [time, setTime] = useState(start?.time ?? "20:00");
   const [venueId, setVenueId] = useState(() => initialChoice().venueId);
   const [planId, setPlanId] = useState(() => initialChoice().planId);
   const [capacity, setCapacity] = useState(() => initialChoice().capacity);
   const [unlimited, setUnlimited] = useState(!!performance && performance.capacity === null && !performance.seatingPlanId);
   // Frozen when the event was published: the seats being sold come from that copy.
   const frozen = !!performance?.seatingPlanVersionId;
+  const moved = !!start && !isDraft && (day !== start.day || time !== start.time || (venueId || null) !== performance!.venueId);
   const plans = venues.find((v) => v.id === venueId)?.plans ?? [];
   const plan = plans.find((p) => p.id === planId);
   const id = (field: string) => `perf-${performance?.id ?? "new"}-${field}`;
@@ -176,11 +182,28 @@ function PerformanceFields({
       <div className="grid gap-4 sm:grid-cols-[1fr_8rem]">
         <Field>
           <FieldLabel htmlFor={id("day")}>{t("day")}</FieldLabel>
-          <Input id={id("day")} name="day" type="date" {...DAY_RANGE} defaultValue={start?.day} required autoFocus />
+          <Input
+            id={id("day")}
+            name="day"
+            type="date"
+            {...DAY_RANGE}
+            value={day}
+            onChange={(e) => setDay(e.target.value)}
+            required
+            autoFocus
+          />
         </Field>
         <Field data-invalid={!!errorFor("time") || undefined}>
           <FieldLabel htmlFor={id("time")}>{t("time")}</FieldLabel>
-          <Input id={id("time")} name="time" type="time" defaultValue={start?.time ?? "20:00"} required {...invalid("time")} />
+          <Input
+            id={id("time")}
+            name="time"
+            type="time"
+            value={time}
+            onChange={(e) => setTime(e.target.value)}
+            required
+            {...invalid("time")}
+          />
         </Field>
       </div>
       {fieldError("time")}
@@ -286,7 +309,36 @@ function PerformanceFields({
           {fieldError(`label-${l}`)}
         </Field>
       ))}
+      {moved && <TellBuyers performanceId={performance!.id} />}
     </FieldGroup>
+  );
+}
+
+/** Whether the buyers get a mail about the change: on by default, with how many there are. */
+function TellBuyers({ performanceId }: { performanceId: string }) {
+  const t = useTranslations("events.performance");
+  const [buyers, setBuyers] = useState<{ orders: number; withoutEmail: number } | null>(null);
+  useEffect(() => {
+    let current = true;
+    void apiRequest("GET", "/performances/{id}/buyers", { params: { id: performanceId } }).then((answer) => {
+      if (current && answer.ok) setBuyers(answer.data);
+    });
+    return () => {
+      current = false;
+    };
+  }, [performanceId]);
+  return (
+    <div role="status" className="space-y-2 text-sm">
+      {buyers?.orders === 0 ? (
+        <p>{t("tellNobody")}</p>
+      ) : (
+        <label className="flex items-start gap-2">
+          <input type="checkbox" name="tellBuyers" defaultChecked className="mt-0.5 size-4" />
+          <span>{buyers ? t("tellBuyers", { count: buyers.orders }) : t("tellBuyersUncounted")}</span>
+        </label>
+      )}
+      {!!buyers?.withoutEmail && <p>{t("tellYourself", { count: buyers.withoutEmail })}</p>}
+    </div>
   );
 }
 

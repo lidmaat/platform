@@ -92,12 +92,19 @@ describe("staff invite", () => {
 
 describe("the invitation to reply", () => {
   const order = { firstName: "An", number: "A-1" };
+  const moved = {
+    eventTitle: "Peter Pan",
+    performanceId: "01a2cd11-fb57-7228-a37f-61ce2503f501",
+    was: { when: "zaterdag 14 maart 2027 om 20:00", venue: "Oude zaal" },
+    now: { when: "zondag 15 maart 2027 om 15:00" },
+  };
   type Options = Parameters<typeof renderEmail>[2];
   const mails: [string, (o: Options) => ReturnType<typeof renderEmail>][] = [
     ["an expired order", (o) => renderEmail("orderExpired", { ...order, eventSlug: "peter-pan" }, o)],
     ["a cancelled order", (o) => renderEmail("orderCancelled", order, o)],
     ["a refund", (o) => renderEmail("orderCancelled", { ...order, refundCents: 500 }, o)],
     ["a refund on its way", (o) => renderEmail("orderCancelled", { ...order, refundCents: 500, refundSoon: true }, o)],
+    ["a moved date", (o) => renderEmail("performanceMoved", { ...order, ...moved }, o)],
     ["cancelled tickets", (o) => renderEmail("ticketsCancelled", { ...order, count: 1 }, o)],
   ];
 

@@ -131,3 +131,22 @@ test("the order is in the dashboard, and the scanner page passes axe", async ({ 
   await expect(page.getByText(/Pinokkio|Sneeuwwitje/).first()).toBeVisible();
   await expectNoViolations(page);
 });
+
+test("a date that moves offers a mail to its buyers", async ({ page }) => {
+  await page.goto("/dashboard/tickets/events/sneeuwwitje/settings");
+  await page
+    .getByRole("button", { name: /^Bewerken.*11 apr/ })
+    .first()
+    .click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("checkbox", { name: /Stuur de kopers/ })).toHaveCount(0);
+  await dialog.getByLabel("Aanvang").fill("15:30");
+  await expect(dialog.getByRole("checkbox", { name: /Stuur de kopers van 1 bestelling een mail/ })).toBeChecked();
+  await expectNoViolations(page);
+  await dialog.getByRole("button", { name: "Opslaan" }).click();
+  await expect(dialog).toBeHidden();
+
+  await page.goto("/dashboard/tickets/orders");
+  await page.getByRole("row").filter({ hasText: BUYER.last }).getByRole("link").first().click();
+  await expect(page.getByText("Datum of plaats gewijzigd")).toBeVisible();
+});

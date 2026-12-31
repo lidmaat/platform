@@ -29,6 +29,7 @@ import {
   updateEvent,
   updatePerformance,
 } from "@/modules/events";
+import { movePerformance } from "@/modules/orders";
 import {
   FileSchema,
   IdParams,
@@ -197,7 +198,15 @@ const CreatePerformanceSchema = z
   .partial()
   .required({ startsAt: true })
   .openapi("CreatePerformance");
-const PerformancePatchSchema = z.object(performanceFields).partial().openapi("PerformancePatch");
+const PerformancePatchSchema = z
+  .object({
+    ...performanceFields,
+    tellBuyers: z.boolean().openapi({
+      description: "Mail the buyers the old and new details and a link to their tickets, when the start or the venue changes.",
+    }),
+  })
+  .partial()
+  .openapi("PerformancePatch");
 
 // publish_blocked: one entry per problem, `path` = the problem code, `message` = the performance id (if any).
 
@@ -469,8 +478,8 @@ export const eventsRoutes = new OpenAPIHono<StaffEnv>()
   })
   .openapi(patchPerformanceRoute, async (c) => {
     const { id } = c.req.valid("param");
-    const body = c.req.valid("json");
-    const updated = await updatePerformance(
+    const { tellBuyers, ...body } = c.req.valid("json");
+    const updated = await (tellBuyers ? movePerformance : updatePerformance)(
       id,
       { ...body, startsAt: date(body.startsAt) ?? undefined, endsAt: date(body.endsAt), doorsOpenAt: date(body.doorsOpenAt) },
       actorOf(c),
