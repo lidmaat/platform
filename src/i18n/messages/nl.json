@@ -40,6 +40,12 @@
     "free": "Gratis",
     "route": "Route",
     "poweredBy": "Tickets via",
+    "footer": {
+      "contact": "Contact:",
+      "website": "Website",
+      "terms": "Verkoopvoorwaarden",
+      "privacy": "Privacyverklaring"
+    },
     "skipToContent": "Naar de inhoud",
     "status": {
       "available": "Beschikbaar",
@@ -170,6 +176,7 @@
     "order": {
       "metaTitle": "Je bestelling",
       "title": "Bestelling {number}",
+      "contact": "Een vraag over je bestelling? Mail naar <link>{email}</link>.",
       "orderedBy": "Besteld door {name} ({email})",
       "orderedByName": "Besteld door {name}",
       "total": "Totaal",
@@ -722,7 +729,7 @@
       "displayName": "Naam voor bezoekers",
       "displayNameHint": "Optioneel, per taal. Leeg = de officiële naam.",
       "contactEmail": "Contactadres",
-      "contactEmailHint": "Antwoorden op mails komen hier aan, bv. info@deplanken.be. Leeg = mails vragen niet om te antwoorden.",
+      "contactEmailHint": "Antwoorden op mails komen hier aan, bv. info@deplanken.be. Bezoekers zien het adres op je ticketpagina's. Leeg = mails vragen niet om te antwoorden.",
       "legalForm": "Rechtsvorm",
       "legalForms": {
         "none": "Kies…",
@@ -792,9 +799,9 @@
       "website": "Website",
       "websiteHint": "Je eigen website; je ticketpagina's tonen een link terug.",
       "termsUrl": "Verkoopvoorwaarden",
-      "termsUrlHint": "Waar je voorwaarden staan. Kopers gaan er bij het bestellen mee akkoord; de link staat naast het vinkje.",
+      "termsUrlHint": "Waar je voorwaarden staan. Kopers gaan er bij het bestellen mee akkoord; de link staat naast het vinkje en onderaan je ticketpagina's.",
       "privacyUrl": "Privacyverklaring",
-      "privacyUrlHint": "Hoe je omgaat met de gegevens van kopers. De checkout linkt ernaar."
+      "privacyUrlHint": "Hoe je omgaat met de gegevens van kopers. De checkout en je ticketpagina's linken ernaar."
     },
     "mail": {
       "title": "Mail",
@@ -1151,6 +1158,7 @@
       "logoFileId": "Logo",
       "iconFileId": "Icoon",
       "iconDarkFileId": "Icoon donkere modus",
+      "contactEmail": "Contactadres",
       "role": "Rol",
       "invitesRevoked": "Ingetrokken uitnodigingen",
       "owner": "Eigenaar",

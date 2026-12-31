@@ -34,7 +34,7 @@ export type OrganizationSettingsView = {
   icon: FileView | null;
   iconDark: FileView | null;
   websiteUrl: string | null;
-  /** Where replies to the mails go. */
+  /** Where replies to the mails go, shown on the public pages. */
   contactEmail: string | null;
   /** Terms of sale and privacy statement: the checkout links to them. */
   termsUrl: string | null;

@@ -16,6 +16,7 @@ const EVENT = "Sneeuwwitje";
 const year = new Date().getFullYear() + 1;
 const PERFORMANCE = `/e/sneeuwwitje/${year}-04-11-1500`;
 const BUYER = { first: "Noor", last: "Şahin", email: "noor.claes@e2e.lidmaat.test" };
+const CONTACT = "info@example.be";
 
 /** A visitor: no staff session, a fresh basket. */
 async function visitor(browser: Browser): Promise<Page> {
@@ -50,6 +51,28 @@ test("an event with a free ticket type on the seating plan, published", async ({
   await page.getByRole("button", { name: "Publiceren" }).first().click();
   await page.getByRole("alertdialog").or(page.getByRole("dialog")).getByRole("button", { name: "Publiceren" }).click();
   await expect(page.getByText("Gepubliceerd").first()).toBeVisible();
+});
+
+test("the buyer pages show how to reach the organization, once it is filled in", async ({ page, baseURL }) => {
+  await page.goto("/");
+  await expect(page.getByRole("contentinfo").getByRole("link")).toHaveCount(0);
+  const saved = await page.request.patch("/api/v1/settings", {
+    headers: { origin: baseURL! },
+    data: {
+      contactEmail: CONTACT,
+      websiteUrl: "https://www.example.be",
+      termsUrl: "https://www.example.be/voorwaarden",
+      privacyUrl: "https://www.example.be/privacy",
+    },
+  });
+  expect(saved.status()).toBe(200);
+  await page.reload();
+  const footer = page.getByRole("contentinfo");
+  await expect(footer.getByRole("link", { name: CONTACT })).toHaveAttribute("href", `mailto:${CONTACT}`);
+  await expect(footer.getByRole("link", { name: /^Website/ })).toHaveAttribute("href", "https://www.example.be");
+  await expect(footer.getByRole("link", { name: /^Verkoopvoorwaarden/ })).toBeVisible();
+  await expect(footer.getByRole("link", { name: /^Privacyverklaring/ })).toBeVisible();
+  await expectNoViolations(page);
 });
 
 test("a buyer picks two seats, orders them and gets the tickets", async ({ browser }) => {
@@ -88,6 +111,7 @@ test("a buyer picks two seats, orders them and gets the tickets", async ({ brows
   await expect(page.getByText("Je bestelling is bevestigd.")).toBeVisible();
   await expect(page.getByRole("heading", { name: /^Bestelling / })).toBeVisible();
   await expect(page.getByRole("img", { name: /^QR-code van ticket \d van 2$/ })).toHaveCount(2);
+  await expect(page.getByRole("main").getByRole("link", { name: CONTACT })).toHaveAttribute("href", /^mailto:.*subject=Bestelling/);
   await expectNoViolations(page);
 
   const pdf = await page.request.get((await page.getByRole("link", { name: "Tickets downloaden (PDF)" }).getAttribute("href"))!);

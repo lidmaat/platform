@@ -5,13 +5,24 @@ import { OrganizationLogo, LidmaatLogo } from "@/components/brand/brand";
 import { LocaleSwitcher } from "@/components/common/locale-switcher";
 import { brandPalette } from "@/core/organization";
 import { organizationName } from "@/modules/organization";
-import { getOrganization, getOrganizationLogo } from "@/modules/organization/request";
+import { getBuyerLinks, getOrganization, getOrganizationLogo } from "@/modules/organization/request";
 
-// The frame of the buyer pages: the organization's name and logo on top, "Tickets by Lidmaat" below.
+// The frame of the buyer pages: the organization's name and logo on top; how to reach it and "Tickets by Lidmaat" below.
 export async function PublicShell({ children }: { children: ReactNode }) {
-  const [org, logo, locale, t] = await Promise.all([getOrganization(), getOrganizationLogo(), getLocale(), getTranslations("public")]);
+  const [org, logo, links, locale, t] = await Promise.all([
+    getOrganization(),
+    getOrganizationLogo(),
+    getBuyerLinks(),
+    getLocale(),
+    getTranslations("public"),
+  ]);
   const name = org ? organizationName(org, locale) : "";
   const brand = org?.brandColor ? brandPalette(org.brandColor) : null;
+  const pages = [
+    { href: links.websiteUrl, text: t("footer.website") },
+    { href: links.termsUrl, text: t("footer.terms") },
+    { href: links.privacyUrl, text: t("footer.privacy") },
+  ].flatMap(({ href, text }) => (href ? [{ href, text }] : []));
   return (
     <>
       {/* The organization's color instead of Lidmaat's petrol (design doc 06 §1), on :root so dialogs and
@@ -37,8 +48,31 @@ export async function PublicShell({ children }: { children: ReactNode }) {
       <main id="main" tabIndex={-1} className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 focus:outline-none">
         {children}
       </main>
-      <footer className="mx-auto flex w-full max-w-5xl items-center gap-2 px-4 py-6 text-sm text-muted-foreground">
-        {t("poweredBy")} <LidmaatLogo size="sm" />
+      <footer className="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-6 text-sm text-muted-foreground">
+        {(org?.contactEmail || pages.length > 0) && (
+          <ul className="flex flex-wrap gap-x-6 gap-y-2">
+            {org?.contactEmail && (
+              <li>
+                {t("footer.contact")}{" "}
+                <a href={`mailto:${org.contactEmail}`} className="underline underline-offset-2">
+                  {org.contactEmail}
+                </a>
+              </li>
+            )}
+            {/* In a new tab: a buyer in the middle of an order keeps the page with what they typed. */}
+            {pages.map(({ href, text }) => (
+              <li key={text}>
+                <a href={href} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">
+                  {text}
+                  <span className="sr-only"> {t("checkout.newTab")}</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="flex items-center gap-2">
+          {t("poweredBy")} <LidmaatLogo size="sm" />
+        </p>
       </footer>
     </>
   );

@@ -35,7 +35,10 @@ const SettingsSchema = z
     icon: orNull(FileSchema).openapi({ description: "Browser tab icon of the public pages." }),
     iconDark: orNull(FileSchema).openapi({ description: "Tab icon for dark mode; empty = `icon`." }),
     websiteUrl: z.string().nullable().openapi({ example: "https://www.deplanken.be" }),
-    contactEmail: z.string().nullable().openapi({ description: "Where replies to the mails go.", example: "info@deplanken.be" }),
+    contactEmail: z
+      .string()
+      .nullable()
+      .openapi({ description: "Where replies to the mails go; shown on the public pages.", example: "info@deplanken.be" }),
     termsUrl: z
       .string()
       .nullable()
