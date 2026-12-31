@@ -17,6 +17,7 @@ import {
   endOf,
 } from "@/components/public/cart-summary";
 import { type ChosenExtras, extraChoices, ExtraFields, extrasCents } from "@/components/common/extra-fields";
+import { PAY_NOW } from "@/components/public/pay-button";
 import { DiscountCodeField, DiscountLines, useOrderPrice } from "@/components/common/order-price";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -281,7 +282,7 @@ export function CheckoutForm({
         return;
       }
       clearDraft();
-      router.push(ROUTES.order(result.data.token));
+      router.push(ROUTES.order(result.data.token) + (result.data.status === "pending_payment" ? PAY_NOW : ""));
       return LEAVING;
     });
   }

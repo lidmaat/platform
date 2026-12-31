@@ -178,6 +178,7 @@
       "code": "Code {code}",
       "pay": "Betalen",
       "payResume": "Verder betalen",
+      "openingPayment": "Je gaat nu naar de betaling…",
       "qrLabel": "QR-code om te betalen",
       "scanQr": "Scan de QR-code met je betaalapp (bv. Bancontact), of open de app rechtstreeks als je op je gsm zit.",
       "openApp": "Open de betaalapp",

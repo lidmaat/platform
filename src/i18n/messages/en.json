@@ -178,6 +178,7 @@
       "code": "Code {code}",
       "pay": "Pay",
       "payResume": "Continue paying",
+      "openingPayment": "Taking you to the payment…",
       "qrLabel": "QR code to pay",
       "scanQr": "Scan the QR code with your payment app (e.g. Bancontact), or open the app directly if you are on your phone.",
       "openApp": "Open the payment app",
