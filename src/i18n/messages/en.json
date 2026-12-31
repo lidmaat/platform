@@ -328,7 +328,7 @@
     "tooManyAttempts": "Too many attempts. Wait a moment and try again.",
     "forgotPassword": "Forgot password?",
     "passwordChanged": "Your password has been changed. Log in with your new password.",
-    "ssoFailed": "Signing in through the Lidmaat dashboard did not work. Maybe you have no account here with the same e-mail address yet, or two-step verification is on. Just log in below.",
+    "ssoFailed": "Signing in through the Lidmaat dashboard did not work. Maybe you have no account here with the same e-mail address yet. Just log in below.",
     "twoFactorTitle": "Two-step verification"
   },
   "forgotPassword": {

@@ -328,7 +328,7 @@
     "tooManyAttempts": "Te veel pogingen. Wacht even en probeer opnieuw.",
     "forgotPassword": "Wachtwoord vergeten?",
     "passwordChanged": "Je wachtwoord is gewijzigd. Log in met je nieuwe wachtwoord.",
-    "ssoFailed": "Inloggen via het Lidmaat-dashboard lukte niet. Misschien heb je hier nog geen account met hetzelfde e-mailadres, of staat tweestapsverificatie aan. Log hieronder gewoon in.",
+    "ssoFailed": "Inloggen via het Lidmaat-dashboard lukte niet. Misschien heb je hier nog geen account met hetzelfde e-mailadres. Log hieronder gewoon in.",
     "twoFactorTitle": "Tweestapsverificatie"
   },
   "forgotPassword": {
