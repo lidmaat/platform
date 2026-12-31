@@ -40,6 +40,12 @@
     "free": "Free",
     "route": "Directions",
     "poweredBy": "Tickets by",
+    "footer": {
+      "contact": "Contact:",
+      "website": "Website",
+      "terms": "Terms of sale",
+      "privacy": "Privacy statement"
+    },
     "skipToContent": "Skip to the content",
     "status": {
       "available": "Available",
@@ -170,6 +176,7 @@
     "order": {
       "metaTitle": "Your order",
       "title": "Order {number}",
+      "contact": "A question about your order? Mail <link>{email}</link>.",
       "orderedBy": "Ordered by {name} ({email})",
       "orderedByName": "Ordered by {name}",
       "total": "Total",
@@ -722,7 +729,7 @@
       "displayName": "Name for visitors",
       "displayNameHint": "Optional, per language. Empty = the official name.",
       "contactEmail": "Contact address",
-      "contactEmailHint": "Replies to mails arrive here, e.g. info@deplanken.be. Empty = mails do not ask for a reply.",
+      "contactEmailHint": "Replies to mails arrive here, e.g. info@deplanken.be. Visitors see the address on your ticket pages. Empty = mails do not ask for a reply.",
       "legalForm": "Legal form",
       "legalForms": {
         "none": "Choose…",
@@ -792,9 +799,9 @@
       "website": "Website",
       "websiteHint": "Your own website; your ticket pages link back to it.",
       "termsUrl": "Terms of sale",
-      "termsUrlHint": "Where your terms are. Buyers agree to them when ordering; the link is next to the checkbox.",
+      "termsUrlHint": "Where your terms are. Buyers agree to them when ordering; the link is next to the checkbox and at the bottom of your ticket pages.",
       "privacyUrl": "Privacy statement",
-      "privacyUrlHint": "How you handle buyers' data. The checkout links to it."
+      "privacyUrlHint": "How you handle buyers' data. The checkout and your ticket pages link to it."
     },
     "mail": {
       "title": "Email",
@@ -1151,6 +1158,7 @@
       "logoFileId": "Logo",
       "iconFileId": "Icon",
       "iconDarkFileId": "Dark mode icon",
+      "contactEmail": "Contact address",
       "role": "Role",
       "invitesRevoked": "Invites revoked",
       "owner": "Owner",

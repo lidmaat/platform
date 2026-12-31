@@ -64,8 +64,11 @@ export const getOrganizationLogo = cache(async (): Promise<FileView | null> => {
   return row ? toFileView(row.file) : null;
 });
 
-/** Where the buyer reads the terms of sale and the privacy statement (null: not set). */
-export const getBuyerLinks = cache(async (): Promise<{ termsUrl: string | null; privacyUrl: string | null }> => {
-  const [row] = await db().select({ termsUrl: organization.termsUrl, privacyUrl: organization.privacyUrl }).from(organization).limit(1);
-  return { termsUrl: row?.termsUrl ?? null, privacyUrl: row?.privacyUrl ?? null };
+/** The organization's own pages a buyer may need: its website, the terms of sale and the privacy statement (null: not set). */
+export const getBuyerLinks = cache(async (): Promise<{ websiteUrl: string | null; termsUrl: string | null; privacyUrl: string | null }> => {
+  const [row] = await db()
+    .select({ websiteUrl: organization.websiteUrl, termsUrl: organization.termsUrl, privacyUrl: organization.privacyUrl })
+    .from(organization)
+    .limit(1);
+  return row ?? { websiteUrl: null, termsUrl: null, privacyUrl: null };
 });

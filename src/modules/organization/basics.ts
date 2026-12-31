@@ -18,7 +18,7 @@ export type OrganizationBasics = {
   timezone: string;
   /** #rrggbb, or null for Lidmaat's own petrol. */
   brandColor: string | null;
-  /** Where replies to the mails go. */
+  /** Where replies to the mails go, shown on the public pages. */
   contactEmail: string | null;
 };
 

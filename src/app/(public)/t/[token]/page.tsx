@@ -15,7 +15,7 @@ import { entryText, type PassDate, passText } from "@/core/events";
 import { resolveText } from "@/core/text";
 import { cn } from "@/lib/utils";
 import { findOrder, TOKEN_PATTERN } from "@/modules/orders";
-import { getLocaleSettings } from "@/modules/organization/request";
+import { getLocaleSettings, getOrganization } from "@/modules/organization/request";
 
 // The buyer's order (design doc 05 §3, step 7), by its secret. Whoever has the link sees it, so it is
 // kept out of search engines and sends no referrer to the sites it links to. While the order waits
@@ -33,7 +33,7 @@ export default async function OrderPage({ params }: PageProps<"/t/[token]">) {
   const { token } = await params;
   const order = TOKEN_PATTERN.test(token) ? await findOrder(token) : null;
   if (!order) notFound();
-  const [t, tPublic, tMap, tEntry, localeName, format, { fallback, timeZone }] = await Promise.all([
+  const [t, tPublic, tMap, tEntry, localeName, format, { fallback, timeZone }, org] = await Promise.all([
     getTranslations("public.order"),
     getTranslations("public"),
     getTranslations("seatMap"),
@@ -41,6 +41,7 @@ export default async function OrderPage({ params }: PageProps<"/t/[token]">) {
     getLocale(),
     getFormatter(),
     getLocaleSettings(),
+    getOrganization(),
   ]);
   const locale = isLocale(localeName) ? localeName : DEFAULT_LOCALE;
   const name = (text: Parameters<typeof resolveText>[0]) => resolveText(text, locale, fallback);
@@ -238,6 +239,22 @@ export default async function OrderPage({ params }: PageProps<"/t/[token]">) {
               ))}
             </ul>
           </section>
+        )}
+
+        {org?.contactEmail && (
+          <p className="text-sm text-muted-foreground">
+            {t.rich("contact", {
+              email: org.contactEmail,
+              link: (chunks) => (
+                <a
+                  href={`mailto:${org.contactEmail}?subject=${encodeURIComponent(t("title", { number: order.number }))}`}
+                  className="underline underline-offset-2"
+                >
+                  {chunks}
+                </a>
+              ),
+            })}
+          </p>
         )}
       </div>
     </>

@@ -10534,7 +10534,7 @@ export interface components {
             /** @example https://www.deplanken.be */
             websiteUrl: string | null;
             /**
-             * @description Where replies to the mails go.
+             * @description Where replies to the mails go; shown on the public pages.
              * @example info@deplanken.be
              */
             contactEmail: string | null;
