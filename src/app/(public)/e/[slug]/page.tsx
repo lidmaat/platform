@@ -14,6 +14,7 @@ import { zonedParts } from "@/core/time";
 import { resolveText } from "@/core/text";
 import { findPublicEvent, type PublicEvent } from "@/modules/events";
 import { getLocaleSettings } from "@/modules/organization/request";
+import { sharePreview } from "../../share";
 
 async function load(slug: string): Promise<PublicEvent> {
   await connection();
@@ -25,8 +26,29 @@ async function load(slug: string): Promise<PublicEvent> {
 }
 
 export async function generateMetadata({ params }: PageProps<"/e/[slug]">): Promise<Metadata> {
-  const [event, locale, { fallback }] = await Promise.all([params.then((p) => load(p.slug)), getLocale(), getLocaleSettings()]);
-  return { title: resolveText(event.title, locale, fallback) };
+  const [event, t, locale, format, { fallback, timeZone }] = await Promise.all([
+    params.then((p) => load(p.slug)),
+    getTranslations("public"),
+    getLocale(),
+    getFormatter(),
+    getLocaleSettings(),
+  ]);
+  const title = resolveText(event.title, locale, fallback);
+  // The dates to come; of an event that is over, all of them.
+  const going = event.performances.filter((p) => p.sale !== "cancelled");
+  const toCome = going.filter((p) => p.sale !== "ended");
+  const [first, ...others] = toCome.length > 0 ? toCome : going;
+  const last = others.at(-1);
+  const when = !first
+    ? ""
+    : last
+      ? t("fromTo", {
+          from: format.dateTime(first.startsAt, { day: "numeric", month: "long", timeZone }),
+          to: format.dateTime(last.startsAt, { day: "numeric", month: "long", year: "numeric", timeZone }),
+        })
+      : format.dateTime(first.startsAt, { dateStyle: "full", timeStyle: "short", timeZone });
+  const description = [when, resolveText(event.subtitle, locale, fallback)].filter(Boolean).join(" · ");
+  return { title, ...(await sharePreview({ title, description, path: ROUTES.publicEvent(event.slug), image: event.image })) };
 }
 
 // The event page: the title on top, the general information on the left (photo, showtimes,

@@ -11,13 +11,18 @@ import { listPublicEvents } from "@/modules/events";
 import { listOpenSubscriptions } from "@/modules/subscriptions";
 import { getLocaleSettings, getOrganization } from "@/modules/organization/request";
 import { organizationName } from "@/modules/organization";
+import { sharePreview } from "./share";
 
 export async function generateMetadata(): Promise<Metadata> {
   await connection();
   const org = await getOrganization();
   if (!org) return {};
   const t = await getTranslations("public");
-  return { title: { absolute: `${t("whatsOn")} · ${organizationName(org, await getLocale())}` } };
+  const organization = organizationName(org, await getLocale());
+  return {
+    title: { absolute: `${t("whatsOn")} · ${organization}` },
+    ...(await sharePreview({ title: organization, description: t("homeDescription", { organization }), path: "/", image: null })),
+  };
 }
 
 // The front page: what is on, soonest first.
