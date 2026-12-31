@@ -83,6 +83,7 @@
       "free": "Free",
       "more": "One more {ticket}",
       "less": "One fewer {ticket}",
+      "most": "You can take at most {count} right now.",
       "quantity": "Number of {ticket}",
       "empty": "Choose how many tickets you want. They are then reserved for you for a while."
     },

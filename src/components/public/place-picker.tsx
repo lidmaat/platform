@@ -15,10 +15,13 @@ import {
 } from "@/components/public/cart-summary";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { type EarlyInfo, earlyText, type EntryTimes, entryText, type PassDate, passText } from "@/core/events";
 import type { Locale } from "@/core/locale";
+import { mostTickets } from "@/core/orders";
 import { resolveText, type LocalizedText } from "@/core/text";
 import { apiRequest } from "@/lib/api-client";
+import { createLastValueQueue } from "@/lib/last-value";
 
 // Places without a seat (free seating, design doc 05 §3): the buyer says how many of each ticket type
 // they want, and the server holds that many in the basket. The count of places left is live.
@@ -92,20 +95,61 @@ export function PlacePicker({
   }, [cart, performanceSlug]);
   const inBasket = ticketCount(cart);
 
-  async function change(ticketTypeId: string, quantity: number, date = { eventSlug, performanceSlug }) {
-    // Going back is always possible, also once the sale is over.
-    if (pending || (!canOrder && quantity > 0)) return;
-    setNotice(null);
-    clearError();
+  // What the buyer chose that the server has not answered yet: shown at once, sent after a pause.
+  const [unsent, setUnsent] = useState<ReadonlyMap<string, number>>(() => new Map());
+  const [queue] = useState(() => createLastValueQueue(setUnsent));
+  const unsettled = unsent.size > 0;
+  const shown = (ticketTypeId: string) => unsent.get(ticketTypeId) ?? mine.get(ticketTypeId) ?? 0;
+
+  async function send(ticketTypeId: string, quantity: number, date = { eventSlug, performanceSlug }) {
     const result = await ask(() => apiRequest("POST", "/cart/places", { body: { ...date, ticketTypeId, quantity } }));
     if (result?.ok) {
       setCart(result.data);
       announce(basketText(result.data));
     } else void reload();
+    return !!result?.ok;
+  }
+
+  function choose(ticketTypeId: string, quantity: number) {
+    // Going back is always possible, also once the sale is over.
+    if (!canOrder && quantity > 0) return;
+    setNotice(null);
+    clearError();
+    queue.set(ticketTypeId, quantity, send);
+  }
+
+  /** The most of this type the buyer can have, next to what they chose of the others. */
+  function mostOf(type: PlaceTicketType) {
+    const others = (counts: (t: PlaceTicketType) => boolean) =>
+      ticketTypes
+        .filter((other) => other.id !== type.id && counts(other))
+        .reduce((n, other) => n + (shown(other.id) - (mine.get(other.id) ?? 0)) * other.persons, 0);
+    return mostTickets({
+      ...type,
+      held: mine.get(type.id) ?? 0,
+      inBasket: inBasket + others(() => true),
+      ticketLimit,
+      freePlaces: type.visits !== null || freePlaces === null ? null : freePlaces - others((other) => other.visits === null),
+    });
+  }
+
+  function typed(type: PlaceTicketType, quantity: number) {
+    const most = mostOf(type);
+    choose(type.id, Math.min(quantity, most));
+    if (quantity <= most) return;
+    setNotice(tp("most", { count: most }));
+    announce(tp("most", { count: most }));
+  }
+
+  function remove(ticketTypeId: string, date: { eventSlug: string; performanceSlug: string }) {
+    if (pending || unsettled) return;
+    setNotice(null);
+    clearError();
+    return send(ticketTypeId, 0, date);
   }
 
   async function removeSeat(seat: CartSeat) {
-    if (pending) return;
+    if (pending || unsettled) return;
     const result = await ask(() => releaseSeat(cart, seat));
     if (result?.ok) {
       setCart(result.data);
@@ -132,16 +176,12 @@ export function PlacePicker({
       <div>
         <ul className="divide-y rounded-xl border bg-card">
           {ticketTypes.map((type) => {
-            const quantity = mine.get(type.id) ?? 0;
+            const quantity = shown(type.id);
             const name = resolveText(type.name, locale, fallback);
             const entry = type.passDates ? passText(type.passDates, format, tEntry, timeZone) : entryText(type, tEntry);
-            const canAdd =
-              canOrder &&
-              basket.ready &&
-              !pending &&
-              (type.visits !== null || freePlaces === null || freePlaces >= type.persons) &&
-              inBasket + type.persons <= ticketLimit &&
-              (type.maxPerOrder === null || quantity < type.maxPerOrder);
+            // Another change of the basket (a seat taken out) is on its way.
+            const busy = !basket.ready || (pending && !unsettled);
+            const canAdd = canOrder && !busy && quantity < mostOf(type);
             return (
               <li key={type.id} className="flex items-center justify-between gap-3 px-4 py-3">
                 <span>
@@ -163,17 +203,19 @@ export function PlacePicker({
                     type="button"
                     variant="outline"
                     size="icon"
-                    aria-disabled={pending || quantity === 0}
+                    aria-disabled={busy || quantity === 0}
                     className={`size-11 ${HELD_BACK}`}
                     aria-label={tp("less", { ticket: name })}
-                    onClick={() => quantity > 0 && void change(type.id, canOrder ? quantity - 1 : 0)}
+                    onClick={() => !busy && quantity > 0 && choose(type.id, canOrder ? quantity - 1 : 0)}
                   >
                     <MinusIcon />
                   </Button>
-                  <span className="w-6 text-center tabular-nums">
-                    <span className="sr-only">{tp("quantity", { ticket: name })} </span>
-                    {quantity}
-                  </span>
+                  <QuantityInput
+                    label={tp("quantity", { ticket: name })}
+                    quantity={quantity}
+                    readOnly={!canOrder || busy}
+                    onType={(n) => typed(type, n)}
+                  />
                   <Button
                     type="button"
                     variant="outline"
@@ -181,7 +223,7 @@ export function PlacePicker({
                     aria-disabled={!canAdd}
                     className={`size-11 ${HELD_BACK}`}
                     aria-label={tp("more", { ticket: name })}
-                    onClick={() => canAdd && void change(type.id, quantity + 1)}
+                    onClick={() => canAdd && choose(type.id, quantity + 1)}
                   >
                     <PlusIcon />
                   </Button>
@@ -210,15 +252,49 @@ export function PlacePicker({
           performanceSlug={performanceSlug}
           timeZone={timeZone}
           fallback={fallback}
-          pending={pending}
+          pending={pending || unsettled}
+          unsettled={unsettled}
           onRemoveSeat={(seat) => void removeSeat(seat)}
           onRemoveFlex={(id) => void removeFlex(id)}
           onRemovePlace={(place: CartPlace) =>
-            void change(place.ticketTypeId, 0, { eventSlug: place.eventSlug, performanceSlug: place.performanceSlug })
+            void remove(place.ticketTypeId, { eventSlug: place.eventSlug, performanceSlug: place.performanceSlug })
           }
         />
       </aside>
-      <BasketBar cart={cart} />
+      <BasketBar cart={cart} unsettled={unsettled} />
     </div>
+  );
+}
+
+/** The number itself, to type a large one. While it is empty nothing changes: a buyer clears it to type another. */
+function QuantityInput({
+  label,
+  quantity,
+  readOnly,
+  onType,
+}: {
+  label: string;
+  quantity: number;
+  readOnly: boolean;
+  onType: (quantity: number) => void;
+}) {
+  const [cleared, setCleared] = useState(false);
+  return (
+    <Input
+      inputMode="numeric"
+      autoComplete="off"
+      maxLength={3}
+      aria-label={label}
+      value={cleared ? "" : quantity}
+      readOnly={readOnly}
+      className="h-11 w-14 text-center tabular-nums"
+      onFocus={(e) => e.target.select()}
+      onBlur={() => setCleared(false)}
+      onChange={(e) => {
+        const digits = e.target.value.replace(/\D/g, "");
+        setCleared(digits === "");
+        if (digits !== "") onType(Number(digits));
+      }}
+    />
   );
 }

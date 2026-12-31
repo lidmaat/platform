@@ -33,6 +33,22 @@ export const seatFree = (s: { status: string; holdExpiresAt: Date | null; blockR
 /** The limit for one order of an event, `maxTicketsPerOrder` being the event's own choice. */
 export const ticketLimit = (eventMax: number | null): number => Math.min(eventMax ?? DEFAULT_MAX_TICKETS_PER_ORDER, MAX_TICKETS_PER_ORDER);
 
+/**
+ * How many of one ticket type a buyer can have, with `held` of them in the basket now. `inBasket` counts everybody in it,
+ * `freePlaces` (null = unlimited) what is left next to it. The server decides (`setPlaces`); this keeps the buttons honest.
+ */
+export function mostTickets(p: {
+  persons: number;
+  maxPerOrder: number | null;
+  held: number;
+  inBasket: number;
+  ticketLimit: number;
+  freePlaces: number | null;
+}): number {
+  const more = Math.floor(Math.min(p.ticketLimit - p.inBasket, p.freePlaces ?? Infinity) / p.persons);
+  return Math.max(p.held, Math.min(p.held + more, p.maxPerOrder ?? Infinity));
+}
+
 /** The cookie that holds a buyer's basket token (httpOnly: pages never read it). */
 export const CART_COOKIE = "lidmaat.cart";
 

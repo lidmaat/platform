@@ -83,6 +83,7 @@
       "free": "Gratis",
       "more": "Een {ticket} meer",
       "less": "Een {ticket} minder",
+      "most": "Je kunt er nu hoogstens {count} nemen.",
       "quantity": "Aantal {ticket}",
       "empty": "Kies hoeveel tickets je wil. Ze zijn dan een tijdje voor jou gereserveerd."
     },

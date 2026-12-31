@@ -190,6 +190,7 @@ export function CartSummary({
   timeZone,
   fallback,
   pending,
+  unsettled = false,
   onRemoveSeat,
   onRemovePlace,
   onRemoveFlex,
@@ -201,6 +202,8 @@ export function CartSummary({
   timeZone: string;
   fallback: Locale;
   pending: boolean;
+  /** The buyer changed something that is not in the basket yet: no way to the checkout until it is. */
+  unsettled?: boolean;
   onRemoveSeat: (seat: CartSeat) => void;
   onRemovePlace: (place: CartPlace) => void;
   onRemoveFlex: (id: string) => void;
@@ -324,13 +327,13 @@ export function CartSummary({
           <span>{t("total")}</span>
           <span>{euros(cart?.totalCents ?? 0)}</span>
         </p>
-        <CheckoutLink href={checkoutOf(cart)} className="h-11 w-full text-base" />
+        <CheckoutLink href={unsettled ? null : checkoutOf(cart)} className="h-11 w-full text-base" />
       </div>
     </>
   );
 }
 
-/** The way to checkout; while the basket is empty a grayed out link without an address, so nothing can follow it. */
+/** The way to checkout; while the basket is empty (or changing) a grayed out link without an address, so nothing can follow it. */
 function CheckoutLink({ href, className }: { href: string | null; className: string }) {
   const t = useTranslations("public.cart");
   const style = cn(buttonVariants(), className);
@@ -353,7 +356,7 @@ function CheckoutLink({ href, className }: { href: string | null; className: str
  * the order button grayed out until something is chosen. Hidden from screen readers but for its
  * link: they hear the basket itself (and its changes, through the announcer).
  */
-export function BasketBar({ cart }: { cart: Cart | null }) {
+export function BasketBar({ cart, unsettled = false }: { cart: Cart | null; unsettled?: boolean }) {
   const t = useTranslations("public.cart");
   const format = useFormatter();
   const count = ticketCount(cart);
@@ -371,7 +374,7 @@ export function BasketBar({ cart }: { cart: Cart | null }) {
         </span>
         {left !== null && <span className="tabular-nums text-muted-foreground">{t("barTimer", { time: clock(left) })}</span>}
       </p>
-      <CheckoutLink href={checkoutOf(cart)} className="h-11 px-4" />
+      <CheckoutLink href={unsettled ? null : checkoutOf(cart)} className="h-11 px-4" />
     </div>
   );
 }
