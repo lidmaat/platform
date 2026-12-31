@@ -10,10 +10,14 @@ import { PriceTable } from "@/components/public/price-table";
 import { SaleBadge } from "@/components/public/availability";
 import { ROUTES } from "@/core/constants";
 import { earlyText, entryText, passText } from "@/core/events";
+import { eventJsonLd, jsonLdScript } from "@/core/structured-data";
 import { resolveText } from "@/core/text";
 import { zonedParts } from "@/core/time";
+import { env } from "@/env";
 import { findPublicPerformance, type PublicPerformancePage, type ZonePrice } from "@/modules/events";
-import { getLocaleSettings } from "@/modules/organization/request";
+import { organizationName } from "@/modules/organization";
+import { getLocaleSettings, getOrganization } from "@/modules/organization/request";
+import { previewImage, sharePreview } from "../../../share";
 
 async function load(slug: string, date: string): Promise<PublicPerformancePage> {
   await connection();
@@ -33,19 +37,24 @@ export async function generateMetadata({ params }: PageProps<"/e/[slug]/[date]">
     getLocaleSettings(),
   ]);
   const when = format.dateTime(page.performance.startsAt, { dateStyle: "full", timeStyle: "short", timeZone });
-  return { title: `${resolveText(page.event.title, locale, fallback)} · ${when}` };
+  const title = `${resolveText(page.event.title, locale, fallback)} · ${when}`;
+  const description =
+    [page.performance.venue?.name, resolveText(page.event.subtitle, locale, fallback)].filter(Boolean).join(" · ") || when;
+  const path = ROUTES.publicPerformance(page.event.slug, page.performance.slug);
+  return { title, ...(await sharePreview({ title, description, path, image: page.event.image })) };
 }
 
 export default async function PerformancePage({ params }: PageProps<"/e/[slug]/[date]">) {
   const { slug, date } = await params;
   const page = await load(slug, date);
-  const [t, tEntry, tEarly, locale, format, { fallback, timeZone }] = await Promise.all([
+  const [t, tEntry, tEarly, locale, format, { fallback, timeZone }, org] = await Promise.all([
     getTranslations("public"),
     getTranslations("public.entry"),
     getTranslations("public.early"),
     getLocale(),
     getFormatter(),
     getLocaleSettings(),
+    getOrganization(),
   ]);
   const { performance: p, plan, zones, ticketTypes } = page;
   const name = (text: Parameters<typeof resolveText>[0]) => resolveText(text, locale, fallback);
@@ -81,8 +90,24 @@ export default async function PerformancePage({ params }: PageProps<"/e/[slug]/[
     ["", ticketTypes[single.indexOf(true)]?.priceCents ?? (ticketTypes.length ? null : "unavailable")],
   ]);
 
+  const { APP_URL } = env();
+  const cents = (plan ? zones.flatMap((z) => z.prices) : page.freePrices).flatMap((v) => (v === "unavailable" ? [] : [v ?? 0]));
+  const structured = eventJsonLd({
+    name: name(page.event.title),
+    description: name(page.event.subtitle),
+    url: `${APP_URL}${ROUTES.publicPerformance(page.event.slug, p.slug)}`,
+    image: page.event.image && `${APP_URL}${previewImage(page.event.image).url}`,
+    startsAt: p.startsAt,
+    endsAt: p.endsAt,
+    cancelled: p.sale === "cancelled",
+    venue: p.venue,
+    organizer: { name: org ? organizationName(org, locale) : "", url: APP_URL },
+    offer: canOrder && cents.length > 0 ? { priceCents: Math.min(...cents), soldOut: p.availability === "sold_out" } : null,
+  });
+
   return (
     <div className="space-y-8">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdScript(structured) }} />
       <header className="space-y-2">
         <BackLink
           href={

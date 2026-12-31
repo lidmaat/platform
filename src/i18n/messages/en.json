@@ -34,6 +34,7 @@
   },
   "public": {
     "whatsOn": "What's on",
+    "homeDescription": "See what is on at {organization} and order your tickets.",
     "nothingYet": "There are no events on the programme right now. Please check back soon.",
     "fromTo": "{from} to {to}",
     "fromPrice": "from {price}",

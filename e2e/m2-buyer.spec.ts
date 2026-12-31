@@ -52,6 +52,19 @@ test("an event with a free ticket type on the seating plan, published", async ({
   await expect(page.getByText("Gepubliceerd").first()).toBeVisible();
 });
 
+test("a shared link has a preview, and search engines find the event", async ({ request, baseURL }) => {
+  const html = await (await request.get(PERFORMANCE, { headers: { "user-agent": "facebookexternalhit/1.1" } })).text();
+  const head = html.slice(0, html.indexOf("</head>"));
+  expect(head).toMatch(new RegExp(`<meta property="og:title" content="${EVENT} · [^"]*${year}`));
+  expect(head).toContain(`<meta property="og:url" content="${baseURL}${PERFORMANCE}"`);
+  const data = /<script type="application\/ld\+json">(.*?)<\/script>/.exec(html)![1]!;
+  expect(JSON.parse(data)).toMatchObject({ "@type": "Event", name: EVENT, location: { name: VENUE }, offers: { price: "0.00" } });
+
+  const robots = await (await request.get("/robots.txt")).text();
+  expect(robots).toContain(`Sitemap: ${baseURL}/sitemap.xml`);
+  expect(await (await request.get("/sitemap.xml")).text()).toContain(`<loc>${baseURL}/e/sneeuwwitje</loc>`);
+});
+
 test("a buyer picks two seats, orders them and gets the tickets", async ({ browser }) => {
   const page = await visitor(browser);
 

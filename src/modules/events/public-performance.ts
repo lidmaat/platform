@@ -25,7 +25,7 @@ import { detail } from "./events";
 import { frozenLayout } from "./frozen-layout";
 import { liveStatus, standingOfPerformance } from "./places";
 import { atCurrentPrice } from "./ticket-types";
-import { findPublicPerformanceId, type PublicPerformance, toPublic, visibleEventRow } from "./public";
+import { findPublicPerformanceId, type PublicEvent, type PublicPerformance, toPublic, visibleEventRow } from "./public";
 
 // One performance as a buyer sees it (design doc 05 §3, step 3): its frozen seating plan with the
 // state of every seat, and what each ticket type costs in each zone.
@@ -60,7 +60,7 @@ type PublicZone = {
 };
 
 export type PublicPerformancePage = {
-  event: { slug: string; title: LocalizedText };
+  event: Pick<PublicEvent, "slug" | "title" | "subtitle" | "image">;
   performance: PublicPerformance;
   /** The ticket types buyers can choose on this date (not the box-office-only ones). */
   ticketTypes: PublicTicketType[];
@@ -152,7 +152,7 @@ export async function findPublicPerformance(
   }
 
   return {
-    event: { slug: view.slug, title: view.title },
+    event: { slug: view.slug, title: view.title, subtitle: view.subtitle, image: view.image },
     performance: found,
     ticketTypes: ticketTypes.map((t) => ({
       id: t.id,

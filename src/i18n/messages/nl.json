@@ -34,6 +34,7 @@
   },
   "public": {
     "whatsOn": "Wat is er te doen?",
+    "homeDescription": "Bekijk wat er te doen is bij {organization} en bestel je tickets.",
     "nothingYet": "Er staan momenteel geen evenementen op het programma. Kom binnenkort nog eens kijken.",
     "fromTo": "{from} tot en met {to}",
     "fromPrice": "vanaf {price}",
