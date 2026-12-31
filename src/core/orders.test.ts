@@ -7,6 +7,7 @@ import {
   orderNumber,
   TOKEN_PATTERN,
   ticketLimit,
+  mostTickets,
 } from "./orders";
 
 describe("holds", () => {
@@ -48,5 +49,23 @@ describe("TOKEN_PATTERN", () => {
     expect(TOKEN_PATTERN.test("a".repeat(42))).toBe(false);
     expect(TOKEN_PATTERN.test("a".repeat(44))).toBe(false);
     expect(TOKEN_PATTERN.test("a".repeat(42) + "/")).toBe(false);
+  });
+});
+
+describe("mostTickets", () => {
+  const type = { persons: 1, maxPerOrder: null, held: 2, inBasket: 3, ticketLimit: 10, freePlaces: null };
+
+  it("stops at the tickets of an order, the most of a type and the places left", () => {
+    expect(mostTickets(type)).toBe(9);
+    expect(mostTickets({ ...type, maxPerOrder: 4 })).toBe(4);
+    expect(mostTickets({ ...type, freePlaces: 1 })).toBe(3);
+  });
+
+  it("counts a family ticket as all of its people", () => {
+    expect(mostTickets({ ...type, persons: 4, held: 1, inBasket: 4, freePlaces: 7 })).toBe(2);
+  });
+
+  it("never asks to give back what is held", () => {
+    expect(mostTickets({ ...type, maxPerOrder: 1, freePlaces: -2 })).toBe(2);
   });
 });
