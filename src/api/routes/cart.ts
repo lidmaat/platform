@@ -10,6 +10,7 @@ import {
   addFlexPass,
   removeFlexPass,
   type Cart,
+  emptyCart,
   getCart,
   hasOpenCart,
   holdSeats,
@@ -219,6 +220,17 @@ const getCartRoute = defineRoute({
   ok: [200, "The basket", z.object({ cart: orNull(CartSchema) }).openapi("CartAnswer")],
 });
 
+const emptyRoute = defineRoute({
+  auth: "public",
+  limit: limitPerIp("cart-write", PUBLIC_LIMITS.cartWrite),
+  tag: "Cart",
+  method: "delete",
+  path: "/cart",
+  summary: "Empty the basket",
+  description: "Gives back everything in the basket and ends it. Without a basket there is nothing to do; an order is not touched.",
+  ok: [204, "There is no basket any more"],
+});
+
 const holdRoute = defineRoute({
   auth: "public",
   limit: limitPerIp("cart-write", PUBLIC_LIMITS.cartWrite),
@@ -365,6 +377,16 @@ export const cartRoutes = new OpenAPIHono()
     const cart = token ? await getCart(token) : null;
     if (token && !cart) deleteCookie(c, CART_COOKIE, { path: "/" });
     return c.json({ cart: cart ? view(cart) : null }, 200);
+  })
+  .openapi(emptyRoute, async (c) => {
+    const token = tokenOf(c);
+    if (token) {
+      await emptyCart(token);
+      // Its places no longer count for this network.
+      networkHolds.record(c.req.raw.headers, token, { seats: [], places: [], flexPasses: [], subscription: null, expiresAt: new Date() });
+      deleteCookie(c, CART_COOKIE, { path: "/" });
+    }
+    return c.body(null, 204);
   })
   .openapi(holdRoute, async (c) => {
     const { eventSlug, performanceSlug, seatKeys, allowSingles } = c.req.valid("json");
