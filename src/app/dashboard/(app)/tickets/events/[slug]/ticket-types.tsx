@@ -1,8 +1,8 @@
 "use client";
 
-import { ArrowDownIcon, ArrowUpIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import { ArrowDownIcon, ArrowUpIcon, ChevronDownIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
-import { useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { ConfirmDialog, DataTable, FormDialog, IconButton, type Fail, type Run, useConfirm } from "@/components/dashboard/crud";
 import { Section } from "@/components/dashboard/page-parts";
 import { readZonePrices, ZonePriceFields } from "@/components/dashboard/zone-prices";
@@ -139,6 +139,24 @@ const MAX_LISTED_DATES = 10;
 
 const DATE = { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" } as const;
 
+/** What most ticket types leave alone, folded away. Open when it has a value (`filled`), and as soon as something in it is wrong. */
+function Group({ title, filled, error = false, children }: { title: string; filled: boolean; error?: boolean; children: ReactNode }) {
+  const ref = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    if (error) ref.current!.open = true;
+  }, [error]);
+  return (
+    // The browser's own check (`required`, `min`) cannot show its message on a field that is folded away.
+    <details ref={ref} open={filled} onInvalidCapture={() => (ref.current!.open = true)} className="group rounded-lg border">
+      <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-sm font-medium select-none hover:bg-muted/50 [&::-webkit-details-marker]:hidden">
+        {title}
+        <ChevronDownIcon className="ml-auto size-4 text-muted-foreground transition-transform group-open:rotate-180" />
+      </summary>
+      <div className="flex flex-col gap-4 px-3 pt-1 pb-4">{children}</div>
+    </details>
+  );
+}
+
 /** The fields of a ticket type; `ticketType` fills them in when editing. Remounted on every open, so its state starts afresh. */
 function TicketTypeFields({
   ticketType,
@@ -164,6 +182,7 @@ function TicketTypeFields({
     () => new Set(ticketType?.dates?.map((d) => d.performanceId) ?? (ticketType?.flexDates ? performances.map((p) => p.id) : [])),
   );
   const id = (field: string) => `tt-${ticketType?.id ?? "new"}-${field}`;
+  const hasError = (...fields: string[]) => fields.some((field) => errorFor(field));
 
   return (
     <FieldGroup>
@@ -220,19 +239,31 @@ function TicketTypeFields({
           </Field>
         )}
       </div>
-      <ZonePriceFields
-        id={id}
-        zones={zones}
-        value={ticketType?.zonePrices}
-        free={pricing === "free"}
-        defaultLocale={defaultLocale}
-        errorFor={errorFor}
-      />
+      {zones.length > 0 && (
+        <Group
+          title={t("groups.zones")}
+          filled={!!ticketType && zones.some((z) => z.key in ticketType.zonePrices)}
+          error={hasError(...zones.map((z) => `zone-${z.key}`))}
+        >
+          <ZonePriceFields
+            id={id}
+            zones={zones}
+            value={ticketType?.zonePrices}
+            free={pricing === "free"}
+            defaultLocale={defaultLocale}
+            errorFor={errorFor}
+          />
+        </Group>
+      )}
       {pricing === "fixed" && (
-        <FieldSet>
+        <Group
+          title={t("early")}
+          filled={ticketType?.earlyPriceCents != null}
+          error={hasError("earlyPrice", ...zones.map((z) => `early-zone-${z.key}`))}
+        >
           <label className="flex items-center gap-2 text-sm font-medium">
             <input type="checkbox" name="early" checked={early} onChange={(e) => setEarly(e.target.checked)} className="size-4" />
-            {t("early")}
+            {t("earlyUse")}
           </label>
           {early && (
             <>
@@ -298,237 +329,267 @@ function TicketTypeFields({
               {errorFor("earlyPrice") && <FieldError id={errorId(id("earlyPrice"))}>{errorFor("earlyPrice")}</FieldError>}
             </>
           )}
-        </FieldSet>
+        </Group>
       )}
-      {datesMode !== "pass" && datesMode !== "flex" && (
-        <Field data-invalid={!!errorFor("persons") || undefined}>
-          <FieldLabel htmlFor={id("persons")}>{t("persons")}</FieldLabel>
-          <Input
-            id={id("persons")}
-            name="persons"
-            type="number"
-            min={1}
-            max={MAX_PERSONS}
-            defaultValue={ticketType?.persons ?? 1}
-            className="w-28"
-            {...invalidProps(id("persons"), errorFor("persons"))}
-          />
-          {errorFor("persons") && <FieldError id={errorId(id("persons"))}>{errorFor("persons")}</FieldError>}
-          <FieldDescription>{t("personsHint")}</FieldDescription>
-        </Field>
-      )}
-      {(performances.length > 0 || ticketType?.dates) && (
-        <FieldSet>
-          <Field data-invalid={!!errorFor("dates") || undefined}>
-            <FieldLabel htmlFor={id("dates")}>{t("dates")}</FieldLabel>
-            <NativeSelect
-              id={id("dates")}
-              name="dates"
-              value={datesMode}
-              onChange={(e) => setDatesMode(oneOf(DATES_MODES, e.target.value) ?? "all")}
-              {...invalidProps(id("dates"), errorFor("dates"))}
-            >
-              <option value="all">{t("datesAll")}</option>
-              <option value="chosen">{t("datesChosen")}</option>
-              <option value="pass">{t("datesPass")}</option>
-              <option value="flex">{t("datesFlex")}</option>
-            </NativeSelect>
-            {errorFor("dates") && <FieldError id={errorId(id("dates"))}>{errorFor("dates")}</FieldError>}
+      <Group
+        title={t("groups.dates")}
+        filled={!!ticketType && (!!ticketType.dates || !!ticketType.passScan || !!ticketType.flexDates || ticketType.persons > 1)}
+        error={hasError("persons", "dates")}
+      >
+        {datesMode !== "pass" && datesMode !== "flex" && (
+          <Field data-invalid={!!errorFor("persons") || undefined}>
+            <FieldLabel htmlFor={id("persons")}>{t("persons")}</FieldLabel>
+            <Input
+              id={id("persons")}
+              name="persons"
+              type="number"
+              min={1}
+              max={MAX_PERSONS}
+              defaultValue={ticketType?.persons ?? 1}
+              className="w-28"
+              {...invalidProps(id("persons"), errorFor("persons"))}
+            />
+            {errorFor("persons") && <FieldError id={errorId(id("persons"))}>{errorFor("persons")}</FieldError>}
+            <FieldDescription>{t("personsHint")}</FieldDescription>
           </Field>
-          {datesMode === "flex" && (
-            <>
-              <FieldDescription>{t("flexHint")}</FieldDescription>
-              <Field data-invalid={!!errorFor("persons") || undefined}>
-                <FieldLabel htmlFor={id("flexDates")}>{t("flexDates")}</FieldLabel>
-                <Input
-                  id={id("flexDates")}
-                  name="flexDates"
-                  type="number"
-                  min={2}
-                  max={MAX_FLEX_DATES}
-                  defaultValue={ticketType?.flexDates ?? 3}
-                  required
-                  className="w-28"
-                  {...invalidProps(id("flexDates"), errorFor("persons"))}
-                />
-                {errorFor("persons") && <FieldError id={errorId(id("flexDates"))}>{errorFor("persons")}</FieldError>}
-              </Field>
-            </>
-          )}
-          {datesMode === "pass" && (
-            <>
-              <FieldDescription>{t(passScan === "visits" ? "visitsHint" : "passHint")}</FieldDescription>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Field>
-                  <FieldLabel htmlFor={id("passScan")}>{t("passScan")}</FieldLabel>
-                  <NativeSelect
-                    id={id("passScan")}
-                    name="passScan"
-                    value={passScan}
-                    onChange={(e) => setPassScan(oneOf(PASS_SCANS, e.target.value) ?? "per_day")}
-                  >
-                    {PASS_SCANS.map((s) => (
-                      <option key={s} value={s}>
-                        {t(`passScans.${s}`)}
-                      </option>
-                    ))}
-                  </NativeSelect>
+        )}
+        {(performances.length > 0 || ticketType?.dates) && (
+          <FieldSet>
+            <Field data-invalid={!!errorFor("dates") || undefined}>
+              <FieldLabel htmlFor={id("dates")}>{t("dates")}</FieldLabel>
+              <NativeSelect
+                id={id("dates")}
+                name="dates"
+                value={datesMode}
+                onChange={(e) => setDatesMode(oneOf(DATES_MODES, e.target.value) ?? "all")}
+                {...invalidProps(id("dates"), errorFor("dates"))}
+              >
+                <option value="all">{t("datesAll")}</option>
+                <option value="chosen">{t("datesChosen")}</option>
+                <option value="pass">{t("datesPass")}</option>
+                <option value="flex">{t("datesFlex")}</option>
+              </NativeSelect>
+              {errorFor("dates") && <FieldError id={errorId(id("dates"))}>{errorFor("dates")}</FieldError>}
+            </Field>
+            {datesMode === "flex" && (
+              <>
+                <FieldDescription>{t("flexHint")}</FieldDescription>
+                <Field data-invalid={!!errorFor("persons") || undefined}>
+                  <FieldLabel htmlFor={id("flexDates")}>{t("flexDates")}</FieldLabel>
+                  <Input
+                    id={id("flexDates")}
+                    name="flexDates"
+                    type="number"
+                    min={2}
+                    max={MAX_FLEX_DATES}
+                    defaultValue={ticketType?.flexDates ?? 3}
+                    required
+                    className="w-28"
+                    {...invalidProps(id("flexDates"), errorFor("persons"))}
+                  />
+                  {errorFor("persons") && <FieldError id={errorId(id("flexDates"))}>{errorFor("persons")}</FieldError>}
                 </Field>
-                <Field>
-                  <FieldLabel htmlFor={id("passSaleUntil")}>{t("passSaleUntil")}</FieldLabel>
-                  <NativeSelect id={id("passSaleUntil")} name="passSaleUntil" defaultValue={ticketType?.passSaleUntil ?? "first_date"}>
-                    {PASS_SALES.map((s) => (
-                      <option key={s} value={s}>
-                        {t(`passSales.${s}`)}
-                      </option>
-                    ))}
-                  </NativeSelect>
-                </Field>
-                {passScan === "visits" && (
-                  <Field data-invalid={!!errorFor("persons") || undefined}>
-                    <FieldLabel htmlFor={id("visits")}>{t("visits")}</FieldLabel>
-                    <Input
-                      id={id("visits")}
-                      name="visits"
-                      type="number"
-                      min={2}
-                      max={MAX_VISITS}
-                      defaultValue={ticketType?.visits ?? 10}
-                      required
-                      className="w-28"
-                      {...invalidProps(id("visits"), errorFor("persons"))}
-                    />
-                    {errorFor("persons") && <FieldError id={errorId(id("visits"))}>{errorFor("persons")}</FieldError>}
+              </>
+            )}
+            {datesMode === "pass" && (
+              <>
+                <FieldDescription>{t(passScan === "visits" ? "visitsHint" : "passHint")}</FieldDescription>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Field>
+                    <FieldLabel htmlFor={id("passScan")}>{t("passScan")}</FieldLabel>
+                    <NativeSelect
+                      id={id("passScan")}
+                      name="passScan"
+                      value={passScan}
+                      onChange={(e) => setPassScan(oneOf(PASS_SCANS, e.target.value) ?? "per_day")}
+                    >
+                      {PASS_SCANS.map((s) => (
+                        <option key={s} value={s}>
+                          {t(`passScans.${s}`)}
+                        </option>
+                      ))}
+                    </NativeSelect>
                   </Field>
-                )}
-              </div>
-            </>
-          )}
-          {datesMode !== "all" && performances.length > 3 && (
-            <span className="flex gap-2">
-              <Button type="button" variant="outline" size="sm" onClick={() => setDates(new Set(performances.map((p) => p.id)))}>
-                {t("datesSelectAll")}
-              </Button>
-              <Button type="button" variant="outline" size="sm" onClick={() => setDates(new Set())}>
-                {t("datesSelectNone")}
-              </Button>
+                  <Field>
+                    <FieldLabel htmlFor={id("passSaleUntil")}>{t("passSaleUntil")}</FieldLabel>
+                    <NativeSelect id={id("passSaleUntil")} name="passSaleUntil" defaultValue={ticketType?.passSaleUntil ?? "first_date"}>
+                      {PASS_SALES.map((s) => (
+                        <option key={s} value={s}>
+                          {t(`passSales.${s}`)}
+                        </option>
+                      ))}
+                    </NativeSelect>
+                  </Field>
+                  {passScan === "visits" && (
+                    <Field data-invalid={!!errorFor("persons") || undefined}>
+                      <FieldLabel htmlFor={id("visits")}>{t("visits")}</FieldLabel>
+                      <Input
+                        id={id("visits")}
+                        name="visits"
+                        type="number"
+                        min={2}
+                        max={MAX_VISITS}
+                        defaultValue={ticketType?.visits ?? 10}
+                        required
+                        className="w-28"
+                        {...invalidProps(id("visits"), errorFor("persons"))}
+                      />
+                      {errorFor("persons") && <FieldError id={errorId(id("visits"))}>{errorFor("persons")}</FieldError>}
+                    </Field>
+                  )}
+                </div>
+              </>
+            )}
+            {datesMode !== "all" && performances.length > 3 && (
+              <span className="flex gap-2">
+                <Button type="button" variant="outline" size="sm" onClick={() => setDates(new Set(performances.map((p) => p.id)))}>
+                  {t("datesSelectAll")}
+                </Button>
+                <Button type="button" variant="outline" size="sm" onClick={() => setDates(new Set())}>
+                  {t("datesSelectNone")}
+                </Button>
+              </span>
+            )}
+            {datesMode !== "all" && (
+              <>
+                <FieldDescription>{t("datesHint")}</FieldDescription>
+                {performances
+                  .filter((p) => p.status !== "cancelled" || dates.has(p.id))
+                  .map((p) => {
+                    const day = format.dateTime(p.startsAt, DATE);
+                    const current = ticketType?.dates?.find((d) => d.performanceId === p.id);
+                    // A pass has no numbered seats, nor a flex pass.
+                    const numbered = datesMode !== "chosen" && p.seatingPlanId !== null;
+                    const chosen = dates.has(p.id) && !numbered;
+                    return (
+                      <div key={p.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+                        <label className="flex min-w-44 items-center gap-2">
+                          <input
+                            type="checkbox"
+                            name="date"
+                            value={p.id}
+                            checked={chosen}
+                            disabled={numbered}
+                            onChange={(e) => {
+                              const next = new Set(dates);
+                              if (e.target.checked) next.add(p.id);
+                              else next.delete(p.id);
+                              setDates(next);
+                            }}
+                            className="size-4"
+                          />
+                          {day}
+                          {numbered && <span className="text-muted-foreground">{t("dateNumbered")}</span>}
+                        </label>
+                        {chosen && (
+                          <span className="flex items-center gap-2">
+                            <Input
+                              type="time"
+                              name={`from-${p.id}`}
+                              aria-label={t("entryFrom", { date: day })}
+                              defaultValue={current?.entryFrom ?? ""}
+                              className="w-28"
+                            />
+                            –
+                            <Input
+                              type="time"
+                              name={`until-${p.id}`}
+                              aria-label={t("entryUntil", { date: day })}
+                              defaultValue={current?.entryUntil ?? ""}
+                              className="w-28"
+                            />
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
+              </>
+            )}
+          </FieldSet>
+        )}
+      </Group>
+      <Group
+        title={t("groups.limits")}
+        filled={!!(ticketType?.minPerOrder ?? ticketType?.maxPerOrder ?? ticketType?.maxPerPerformance)}
+        error={hasError("minPerOrder", "maxPerOrder", "maxPerPerformance")}
+      >
+        <div className="grid gap-4 sm:grid-cols-3">
+          <Field>
+            <FieldLabel htmlFor={id("minPerOrder")}>{t("minPerOrder")}</FieldLabel>
+            <Input
+              id={id("minPerOrder")}
+              name="minPerOrder"
+              type="number"
+              min={1}
+              max={1000}
+              defaultValue={ticketType?.minPerOrder ?? ""}
+            />
+          </Field>
+          <Field>
+            <FieldLabel htmlFor={id("maxPerOrder")}>{t("maxPerOrder")}</FieldLabel>
+            <Input
+              id={id("maxPerOrder")}
+              name="maxPerOrder"
+              type="number"
+              min={1}
+              max={1000}
+              defaultValue={ticketType?.maxPerOrder ?? ""}
+            />
+          </Field>
+          <Field>
+            <FieldLabel htmlFor={id("maxPerPerformance")}>{t("maxPerPerformance")}</FieldLabel>
+            <Input
+              id={id("maxPerPerformance")}
+              name="maxPerPerformance"
+              type="number"
+              min={1}
+              max={100000}
+              defaultValue={ticketType?.maxPerPerformance ?? ""}
+            />
+          </Field>
+        </div>
+        <FieldDescription>{t("limitsHint")}</FieldDescription>
+      </Group>
+      <Group
+        title={t("groups.door")}
+        filled={!!ticketType && (ticketType.visibility !== "public" || ticketType.requiresAttendeeName || ticketType.reentry)}
+      >
+        <Field>
+          <FieldLabel htmlFor={id("visibility")}>{t("visibility")}</FieldLabel>
+          <NativeSelect id={id("visibility")} name="visibility" defaultValue={ticketType?.visibility ?? "public"}>
+            {TICKET_VISIBILITIES.map((v) => (
+              <option key={v} value={v}>
+                {t(`visibilities.${v}`)}
+              </option>
+            ))}
+          </NativeSelect>
+          <FieldDescription>{t("visibilityHint")}</FieldDescription>
+        </Field>
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" name="requiresAttendeeName" checked={asksName} onChange={(e) => setAsksName(e.target.checked)} />
+          {t("requiresAttendeeName")}
+        </label>
+        {asksName && (
+          <label className="flex items-start gap-2 pl-6 text-sm">
+            <input type="checkbox" name="buyerCanRename" defaultChecked={ticketType?.buyerCanRename ?? false} className="mt-0.5 size-4" />
+            <span>
+              {t("buyerCanRename")}
+              <span className="block text-muted-foreground">{t("buyerCanRenameHint")}</span>
             </span>
-          )}
-          {datesMode !== "all" && (
-            <>
-              <FieldDescription>{t("datesHint")}</FieldDescription>
-              {performances
-                .filter((p) => p.status !== "cancelled" || dates.has(p.id))
-                .map((p) => {
-                  const day = format.dateTime(p.startsAt, DATE);
-                  const current = ticketType?.dates?.find((d) => d.performanceId === p.id);
-                  // A pass has no numbered seats, nor a flex pass.
-                  const numbered = datesMode !== "chosen" && p.seatingPlanId !== null;
-                  const chosen = dates.has(p.id) && !numbered;
-                  return (
-                    <div key={p.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-                      <label className="flex min-w-44 items-center gap-2">
-                        <input
-                          type="checkbox"
-                          name="date"
-                          value={p.id}
-                          checked={chosen}
-                          disabled={numbered}
-                          onChange={(e) => {
-                            const next = new Set(dates);
-                            if (e.target.checked) next.add(p.id);
-                            else next.delete(p.id);
-                            setDates(next);
-                          }}
-                          className="size-4"
-                        />
-                        {day}
-                        {numbered && <span className="text-muted-foreground">{t("dateNumbered")}</span>}
-                      </label>
-                      {chosen && (
-                        <span className="flex items-center gap-2">
-                          <Input
-                            type="time"
-                            name={`from-${p.id}`}
-                            aria-label={t("entryFrom", { date: day })}
-                            defaultValue={current?.entryFrom ?? ""}
-                            className="w-28"
-                          />
-                          –
-                          <Input
-                            type="time"
-                            name={`until-${p.id}`}
-                            aria-label={t("entryUntil", { date: day })}
-                            defaultValue={current?.entryUntil ?? ""}
-                            className="w-28"
-                          />
-                        </span>
-                      )}
-                    </div>
-                  );
-                })}
-            </>
-          )}
-        </FieldSet>
-      )}
-      <Field>
-        <FieldLabel htmlFor={id("visibility")}>{t("visibility")}</FieldLabel>
-        <NativeSelect id={id("visibility")} name="visibility" defaultValue={ticketType?.visibility ?? "public"}>
-          {TICKET_VISIBILITIES.map((v) => (
-            <option key={v} value={v}>
-              {t(`visibilities.${v}`)}
-            </option>
-          ))}
-        </NativeSelect>
-        <FieldDescription>{t("visibilityHint")}</FieldDescription>
-      </Field>
-      <div className="grid gap-4 sm:grid-cols-3">
-        <Field>
-          <FieldLabel htmlFor={id("minPerOrder")}>{t("minPerOrder")}</FieldLabel>
-          <Input id={id("minPerOrder")} name="minPerOrder" type="number" min={1} max={1000} defaultValue={ticketType?.minPerOrder ?? ""} />
-        </Field>
-        <Field>
-          <FieldLabel htmlFor={id("maxPerOrder")}>{t("maxPerOrder")}</FieldLabel>
-          <Input id={id("maxPerOrder")} name="maxPerOrder" type="number" min={1} max={1000} defaultValue={ticketType?.maxPerOrder ?? ""} />
-        </Field>
-        <Field>
-          <FieldLabel htmlFor={id("maxPerPerformance")}>{t("maxPerPerformance")}</FieldLabel>
-          <Input
-            id={id("maxPerPerformance")}
-            name="maxPerPerformance"
-            type="number"
-            min={1}
-            max={100000}
-            defaultValue={ticketType?.maxPerPerformance ?? ""}
-          />
-        </Field>
-      </div>
-      <FieldDescription>{t("limitsHint")}</FieldDescription>
-      <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" name="requiresAttendeeName" checked={asksName} onChange={(e) => setAsksName(e.target.checked)} />
-        {t("requiresAttendeeName")}
-      </label>
-      {asksName && (
-        <label className="flex items-start gap-2 pl-6 text-sm">
-          <input type="checkbox" name="buyerCanRename" defaultChecked={ticketType?.buyerCanRename ?? false} className="mt-0.5 size-4" />
-          <span>
-            {t("buyerCanRename")}
-            <span className="block text-muted-foreground">{t("buyerCanRenameHint")}</span>
-          </span>
-        </label>
-      )}
-      {/* A pass that is scanned once is swapped for a wristband: nothing to scan again. */}
-      {!(datesMode === "pass" && passScan === "once") && (
-        <label className="flex items-start gap-2 text-sm">
-          <input type="checkbox" name="reentry" defaultChecked={ticketType?.reentry ?? false} className="mt-0.5 size-4" />
-          <span>
-            {t("reentry")}
-            <span className="block text-muted-foreground">{t("reentryHint")}</span>
-          </span>
-        </label>
-      )}
-      <FieldSet>
-        <FieldLegend variant="label">{t("description")}</FieldLegend>
+          </label>
+        )}
+        {/* A pass that is scanned once is swapped for a wristband: nothing to scan again. */}
+        {!(datesMode === "pass" && passScan === "once") && (
+          <label className="flex items-start gap-2 text-sm">
+            <input type="checkbox" name="reentry" defaultChecked={ticketType?.reentry ?? false} className="mt-0.5 size-4" />
+            <span>
+              {t("reentry")}
+              <span className="block text-muted-foreground">{t("reentryHint")}</span>
+            </span>
+          </label>
+        )}
+      </Group>
+      <Group title={t("description")} filled={ordered.some((l) => ticketType?.description[l])}>
         <FieldDescription>{t("descriptionHint")}</FieldDescription>
         {ordered.map((l) => (
           <Field key={l} orientation="horizontal">
@@ -544,7 +605,7 @@ function TicketTypeFields({
             />
           </Field>
         ))}
-      </FieldSet>
+      </Group>
     </FieldGroup>
   );
 }

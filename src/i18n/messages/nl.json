@@ -1565,6 +1565,8 @@
       "nameRequiredShort": "naam per ticket",
       "createTitle": "Tarief toevoegen",
       "editTitle": "Tarief bewerken",
+      "groups": { "zones": "Andere prijs per zone", "dates": "Datums, passen en gezinnen", "limits": "Limieten", "door": "Kassa en deur" },
+      "earlyUse": "Vroegboekprijs gebruiken",
       "dialogDescription": "Kopers kiezen per ticket een tarief.",
       "namePlaceholder": "Volwassene",
       "pricing": "Prijs",

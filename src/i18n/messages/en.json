@@ -1565,6 +1565,13 @@
       "nameRequiredShort": "name per ticket",
       "createTitle": "Add ticket type",
       "editTitle": "Edit ticket type",
+      "groups": {
+        "zones": "Another price per zone",
+        "dates": "Dates, passes and families",
+        "limits": "Limits",
+        "door": "Box office and door"
+      },
+      "earlyUse": "Use an early price",
       "dialogDescription": "Buyers choose a ticket type per ticket.",
       "namePlaceholder": "Adult",
       "pricing": "Price",

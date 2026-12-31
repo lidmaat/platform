@@ -72,13 +72,31 @@ test("an event on that plan, with a price per zone, published", async ({ page })
   const tt = page.getByRole("dialog");
   await tt.locator("#tt-new-name-nl").fill("Volwassene");
   await tt.locator("#tt-new-price").fill("15,00");
+  // Only name and price are in view; the rest is folded away.
+  await expect(tt.locator("#tt-new-visibility")).toBeHidden();
+  await tt.getByText("Andere prijs per zone").click();
   await tt.locator("#tt-new-zone-mode-standaard").selectOption("other");
   await tt.getByLabel("Prijs in zone Standaard").fill("12,50");
   // Box office only: the end-to-end server runs as production without a payment method, and publishing
   // a priced ticket type that buyers can order online is refused then (no_payment_method).
+  await tt.getByText("Kassa en deur").click();
   await tt.locator("#tt-new-visibility").selectOption("box_office_only");
+  // A mistake in a group that was closed again opens it.
+  await tt.getByText("Limieten").click();
+  await tt.locator("#tt-new-minPerOrder").fill("0");
+  await tt.getByText("Limieten").click();
+  await expect(tt.locator("#tt-new-minPerOrder")).toBeHidden();
+  await tt.getByRole("button", { name: "Opslaan" }).click();
+  await expect(tt.locator("#tt-new-minPerOrder")).toBeFocused();
+  await tt.locator("#tt-new-minPerOrder").fill("");
   await tt.getByRole("button", { name: "Opslaan" }).click();
   await expect(page.getByRole("cell", { name: /Standaard € 12,50/ })).toBeVisible();
+  // Groups with a value are open when it is changed later.
+  await page.getByRole("button", { name: /^Bewerken.*Volwassene/ }).click();
+  await expect(tt.getByLabel("Prijs in zone Standaard")).toBeVisible();
+  await expect(tt.getByLabel("Wie kan het kiezen?")).toBeVisible();
+  await expect(tt.getByLabel("Min. per bestelling")).toBeHidden();
+  await page.keyboard.press("Escape");
 
   // Publishing freezes the plan.
   await page.getByRole("button", { name: "Publiceren" }).first().click();
