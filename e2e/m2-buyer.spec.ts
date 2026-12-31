@@ -105,6 +105,22 @@ test("a buyer picks two seats, orders them and gets the tickets", async ({ brows
   await page.context().close();
 });
 
+test("lost tickets are sent again from the link in the footer", async ({ page, browser }) => {
+  const buyer = await visitor(browser);
+  await buyer.goto("/");
+  await buyer.getByRole("link", { name: "Tickets kwijt?" }).click();
+  await buyer.getByLabel("E-mailadres").fill(BUYER.email);
+  await buyer.getByRole("button", { name: "Stuur mijn tickets" }).click();
+  await expect(buyer.getByRole("status").filter({ hasText: BUYER.email })).toBeVisible();
+  await expectNoViolations(buyer);
+  await buyer.context().close();
+
+  // Staff see a second confirmation on the order.
+  await page.goto("/dashboard/tickets/orders");
+  await page.getByRole("row").filter({ hasText: BUYER.last }).getByRole("link").first().click();
+  await expect(page.getByText("Bevestiging met tickets")).toHaveCount(2);
+});
+
 test("the order is in the dashboard, and the scanner page passes axe", async ({ page }) => {
   await page.goto("/dashboard/tickets/orders");
   await expect(

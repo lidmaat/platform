@@ -7722,6 +7722,17 @@
           "expiresAt"
         ]
       },
+      "LostTickets": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "email"
+        ]
+      },
       "PaymentProviders": {
         "type": "object",
         "properties": {
@@ -19201,6 +19212,50 @@
           },
           "429": {
             "description": "`too_many_requests`: Too many requests. Wait a moment and try again.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/orders/lost-tickets": {
+      "post": {
+        "tags": [
+          "Cart"
+        ],
+        "summary": "Send lost tickets again",
+        "description": "Mails the tickets of every order with this address for a date that is still to come, to that address. The answer is always the same: it does not tell whether there is an order. An address gets a few of these an hour.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LostTickets"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Asked for; a mail goes out when there is an order"
+          },
+          "400": {
+            "description": "`invalid_request`: The request is not valid; see errors.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`too_many_requests`: Too many requests. Wait a moment and try again.\n`too_many_requests`: Too many requests. Wait a moment and try again.",
             "content": {
               "application/problem+json": {
                 "schema": {

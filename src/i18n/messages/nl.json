@@ -41,6 +41,12 @@
     "route": "Route",
     "poweredBy": "Tickets via",
     "skipToContent": "Naar de inhoud",
+    "lostTickets": {
+      "title": "Tickets kwijt?",
+      "intro": "Vul het e-mailadres in waarmee je bestelde. We sturen de tickets van je komende voorstellingen opnieuw naar dat adres.",
+      "send": "Stuur mijn tickets",
+      "sent": "Zijn er bestellingen voor een komende datum met {email}, dan krijg je binnen enkele minuten een mail. Niets gekregen? Kijk bij ongewenste mail, of probeer het adres dat je bij het bestellen invulde."
+    },
     "status": {
       "available": "Beschikbaar",
       "few_left": "Bijna uitverkocht",

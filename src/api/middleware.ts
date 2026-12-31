@@ -101,6 +101,7 @@ export const PUBLIC_LIMITS = {
   checkout: { limit: 10, windowMs: MINUTE },
   // Each one mails an address somebody typed.
   waitingListJoin: { limit: 10, windowMs: 10 * MINUTE },
+  lostTickets: { limit: 10, windowMs: 10 * MINUTE },
   // Discount codes that do not exist, so nobody finds one by trying.
   wrongDiscountCode: { limit: 20, windowMs: 10 * MINUTE },
   paymentStart: { limit: 20, windowMs: MINUTE },

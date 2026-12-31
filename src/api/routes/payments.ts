@@ -4,6 +4,7 @@ import { ROUTES } from "@/core/constants";
 import { DomainError } from "@/core/errors";
 import { TOKEN_PATTERN } from "@/core/orders";
 import { PAYMENT_GRACE_MS, PAYMENT_STATUSES } from "@/core/payments";
+import { normalizeEmail } from "@/core/text";
 import { env } from "@/env";
 import { logger } from "@/server/logger";
 import {
@@ -14,7 +15,7 @@ import {
   startPayment,
   type StartedPayment,
 } from "@/modules/payments";
-import { renameOwnTicket } from "@/modules/orders";
+import { renameOwnTicket, sendLostTickets } from "@/modules/orders";
 import { AttendeeNameSchema, defineRoute, iso, orNull } from "../kit";
 import { PUBLIC_LIMITS, countPerIp, limitPerIp, networkHolds } from "../middleware";
 
@@ -95,6 +96,21 @@ const renameRoute = defineRoute({
   errors: ["invalid_request", "order_not_found", "ticket_not_renameable"],
 });
 
+const lostTicketsRoute = defineRoute({
+  auth: "public",
+  limit: limitPerIp("lost-tickets", PUBLIC_LIMITS.lostTickets, { inTests: false }),
+  tag: "Cart",
+  method: "post",
+  path: "/orders/lost-tickets",
+  summary: "Send lost tickets again",
+  description:
+    "Mails the tickets of every order with this address for a date that is still to come, to that address. The answer is always the " +
+    "same: it does not tell whether there is an order. An address gets a few of these an hour.",
+  body: z.object({ email: z.string().trim().pipe(z.email().max(254)) }).openapi("LostTickets"),
+  ok: [202, "Asked for; a mail goes out when there is an order"],
+  errors: ["invalid_request", "too_many_requests"],
+});
+
 const absolute = (path: string) => `${env().APP_URL ?? ""}${path}`;
 
 const paymentJson = (p: StartedPayment) => ({
@@ -116,6 +132,11 @@ export const paymentRoutes = new OpenAPIHono()
     const { token, code } = c.req.valid("param");
     await renameOwnTicket(token, code, c.req.valid("json").name);
     return c.body(null, 204);
+  })
+  .openapi(lostTicketsRoute, (c) => {
+    // Not awaited: how long the answer takes would tell whether there is an order.
+    sendLostTickets(normalizeEmail(c.req.valid("json").email)).catch((err: unknown) => logger.error({ err }, "lost tickets: not sent"));
+    return c.body(null, 202);
   })
   .openapi(refreshRoute, async (c) => {
     const { token } = c.req.valid("param");
