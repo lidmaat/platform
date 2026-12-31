@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { ADDRESS_COUNTRIES, DEFAULT_COUNTRY } from "@/core/address";
 import { LOCALES, LOCALE_NAMES } from "@/core/locale";
 import { VAT_RATES } from "@/core/money";
+import { MAX_SEAT_HOLD_MINUTES, MIN_SEAT_HOLD_MINUTES } from "@/core/orders";
 import { LEGAL_FORMS, normalizeEnterpriseNumber, vatNumberFor } from "@/core/organization";
 import { type OrganizationSettingsView } from "@/modules/organization";
 import { useSaveSettings } from "./use-save-settings";
@@ -287,6 +288,46 @@ export function LocaleForm({ settings, zones }: { settings: OrganizationSettings
             </NativeSelect>
             <FieldError id={errorId("timezone")}>{errorFor("timezone")}</FieldError>
             <FieldDescription>{t("timezoneHint")}</FieldDescription>
+          </Field>
+          <SaveBar pending={pending} status={status} />
+        </FieldGroup>
+      </form>
+    </Section>
+  );
+}
+
+/** How long a buyer may take over an order. */
+export function OrderingForm({ settings }: { settings: OrganizationSettingsView }) {
+  const t = useTranslations("settings.ordering");
+  const { save, pending, status, errorFor } = useSaveSettings();
+  const [dirty, setDirty] = useState(false);
+  useUnsavedGuard(dirty || pending);
+  const bounds = { min: MIN_SEAT_HOLD_MINUTES, max: MAX_SEAT_HOLD_MINUTES };
+
+  function onSubmit(form: FormData) {
+    // Cleared before sending: what is typed while the answer is on its way is unsaved again.
+    setDirty(false);
+    void save({ seatHoldMinutes: Number(form.get("seatHoldMinutes")) }).then((ok) => !ok && setDirty(true));
+  }
+
+  return (
+    <Section title={t("title")} description={t("description")}>
+      <form onSubmit={submitHandler(onSubmit)} onInput={() => setDirty(true)}>
+        <FieldGroup>
+          <Field data-invalid={!!errorFor("seatHoldMinutes") || undefined}>
+            <FieldLabel htmlFor="seatHoldMinutes">{t("seatHoldMinutes")}</FieldLabel>
+            <Input
+              id="seatHoldMinutes"
+              name="seatHoldMinutes"
+              type="number"
+              {...bounds}
+              required
+              defaultValue={settings.seatHoldMinutes}
+              className="w-24"
+              {...invalidProps("seatHoldMinutes", errorFor("seatHoldMinutes"))}
+            />
+            <FieldError id={errorId("seatHoldMinutes")}>{errorFor("seatHoldMinutes")}</FieldError>
+            <FieldDescription>{t("seatHoldMinutesHint", bounds)}</FieldDescription>
           </Field>
           <SaveBar pending={pending} status={status} />
         </FieldGroup>

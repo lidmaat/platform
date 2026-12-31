@@ -10512,6 +10512,11 @@ export interface components {
             vatLiable: boolean;
             /** @description VAT (%) of new sales while vatLiable; 6 = cultural events. */
             defaultVatRate: 0 | 6 | 12 | 21;
+            /**
+             * @description How long a basket is kept, in minutes.
+             * @example 10
+             */
+            seatHoldMinutes: number;
             /** @example BE0403170701 */
             vatNumber: string | null;
             address: components["schemas"]["Address"] | null;
@@ -10600,6 +10605,8 @@ export interface components {
             enterpriseNumber?: string;
             vatLiable?: boolean;
             defaultVatRate?: 0 | 6 | 12 | 21;
+            /** @description For new baskets; a basket that is open keeps its time. */
+            seatHoldMinutes?: number;
             vatNumber?: string;
             address?: components["schemas"]["Address"] | null;
             /**

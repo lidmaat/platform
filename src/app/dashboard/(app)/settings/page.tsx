@@ -8,7 +8,7 @@ import { requireStaffPage } from "@/modules/auth/session";
 import { timeZoneOptions } from "@/core/organization";
 import { getOrganizationSettings } from "@/modules/organization";
 import { BrandingForm } from "./branding-form";
-import { GeneralForm, LocaleForm, TestMail } from "./general-form";
+import { GeneralForm, LocaleForm, OrderingForm, TestMail } from "./general-form";
 
 // The organization's own settings: its details, languages and time zone, its look, and a test mail.
 
@@ -32,6 +32,7 @@ export default async function SettingsPage() {
       <PageHeader sub title={t("title")} description={t("description")} />
       <GeneralForm settings={settings} />
       <LocaleForm settings={settings} zones={timeZoneOptions(settings.timezone)} />
+      <OrderingForm settings={settings} />
       <BrandingForm settings={settings} />
       <TestMail email={user.email} />
     </div>

@@ -79,8 +79,7 @@ describe("holdSeats", () => {
     const [a] = (await seatKeysOf(performances[0]!)) as [string];
     const now = new Date();
     const cart = await holdSeats({ token: null, performanceId: performances[0]!, seatKeys: [a] }, now);
-    // Settings may not offer it yet (a later step): then the default holds.
-    expect([5, 10]).toContain((cart.expiresAt.getTime() - now.getTime()) / 60_000);
+    expect((cart.expiresAt.getTime() - now.getTime()) / 60_000).toBe(5);
   });
 
   it("gives all seats or none", async () => {
