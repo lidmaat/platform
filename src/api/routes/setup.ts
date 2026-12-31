@@ -123,17 +123,19 @@ const WorkerSchema = z.enum(["ok", "late"]).openapi({
 const HealthSchema = z
   .object({
     status: z.literal("ok"),
+    // The component detail below is only for signed-in staff with `settings.manage`; the internet gets `status` alone.
     version: z
       .string()
+      .optional()
       .openapi({ description: "The release this instance runs (X.Y.Z), or `dev` for a build outside a release.", example: "0.4.0" }),
-    database: z.literal("ok"),
+    database: z.literal("ok").optional(),
     // Only informative: live updates are a convenience, the app works without them.
-    realtime: z.enum(["ok", "idle", "reconnecting"]).openapi({
+    realtime: z.enum(["ok", "idle", "reconnecting"]).optional().openapi({
       description:
         "Listening for live updates: `idle` until the first page asks for them, `reconnecting` after the connection to the database dropped.",
     }),
     // Informative here too: the web pages work without the worker. GET /health/worker fails on it.
-    worker: WorkerSchema,
+    worker: WorkerSchema.optional(),
   })
   .openapi("Health");
 
@@ -144,7 +146,8 @@ const healthRoute = defineRoute({
   path: "/health",
   summary: "Health check",
   description:
-    "For load balancers and the container's healthcheck: is this web process up and does it reach the database. 503 while it shuts down.",
+    "For load balancers and the container's healthcheck: is this web process up and does it reach the database. 503 while it shuts down. " +
+    "The internet gets only `status`; the component detail (version, realtime, worker) is for signed-in staff with `settings.manage`.",
   ok: [200, "Up and running", HealthSchema],
   errors: ["database_unavailable", "shutting_down"],
 });
@@ -192,6 +195,9 @@ const workerHealthRoute = defineRoute({
 export const healthRoutes = new OpenAPIHono()
   .openapi(healthRoute, async (c) => {
     if (!(await databaseReachable())) throw new ApiError(503, "database_unavailable", "The database is not reachable.");
+    // The internet learns only that the instance is up; the component detail is for staff who run it.
+    const session = await loadStaffSession(c.req.raw.headers);
+    if (!session?.role || !can(session.role, "settings.manage")) return c.json({ status: "ok" as const }, 200);
     const { worker } = await workerStatus();
     return c.json({ status: "ok" as const, version: env().APP_VERSION, database: "ok" as const, realtime: realtimeStatus(), worker }, 200);
   })

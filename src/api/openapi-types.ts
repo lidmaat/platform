@@ -9,7 +9,7 @@ export interface paths {
         };
         /**
          * Health check
-         * @description For load balancers and the container's healthcheck: is this web process up and does it reach the database. 503 while it shuts down.
+         * @description For load balancers and the container's healthcheck: is this web process up and does it reach the database. 503 while it shuts down. The internet gets only `status`; the component detail (version, realtime, worker) is for signed-in staff with `settings.manage`.
          */
         get: {
             parameters: {
@@ -10247,19 +10247,19 @@ export interface components {
              * @description The release this instance runs (X.Y.Z), or `dev` for a build outside a release.
              * @example 0.4.0
              */
-            version: string;
+            version?: string;
             /** @enum {string} */
-            database: "ok";
+            database?: "ok";
             /**
              * @description Listening for live updates: `idle` until the first page asks for them, `reconnecting` after the connection to the database dropped.
              * @enum {string}
              */
-            realtime: "ok" | "idle" | "reconnecting";
+            realtime?: "ok" | "idle" | "reconnecting";
             /**
              * @description Background jobs (mail, ending baskets): `late` when the minutely job has not finished in 3 minutes (the worker is down or stuck, or the app has only just started).
              * @enum {string}
              */
-            worker: "ok" | "late";
+            worker?: "ok" | "late";
         };
         Problem: {
             /** @example about:blank */
