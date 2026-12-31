@@ -10,9 +10,9 @@ import { placesTaken } from "@/modules/events/places";
 import { keptForWaiting } from "@/modules/events/waiting";
 import { atCurrentPrice, ticketTypesForSale } from "@/modules/events/ticket-types";
 import { getRegional } from "@/modules/organization";
-import { sellablePerformance } from "./holds";
+import { anyPerformance, sellablePerformance } from "./holds";
 import { overLimit } from "./limits";
-import { openCart, recalculate, restartIfEmpty, refuseOtherEvent, startCart, ticketsInCart, toCart, type Cart } from "./cart";
+import { endOfferTime, openCart, recalculate, restartIfEmpty, refuseOtherEvent, startCart, ticketsInCart, toCart, type Cart } from "./cart";
 
 // Places without a seat (free seating, design doc 05 §3): the buyer says how many of a ticket type they
 // want, and that many places of the performance's capacity (none = unlimited) are held in the basket, with the same
@@ -66,19 +66,19 @@ export async function anyKept(tx: Tx, performanceIds: readonly string[], now: Da
 export async function setPlaces(input: PlacesInput, now = new Date()): Promise<Cart> {
   const { quantity } = input;
   return db().transaction(async (tx) => {
-    const found = await sellablePerformance(tx, input.performanceId, now);
+    const found = await (quantity > 0 ? sellablePerformance : anyPerformance)(tx, input.performanceId, now);
     const [type] = await atCurrentPrice(
       tx,
       (await ticketTypesForSale(tx, found.event.id, [input.ticketTypeId])).filter(
-        (t) => t.id === input.ticketTypeId && t.visibility === "public" && t.flexDates === null,
+        (t) => t.id === input.ticketTypeId && (quantity === 0 || (t.visibility === "public" && t.flexDates === null)),
       ),
       now,
     );
-    // Taken off this date meanwhile: a buyer can still empty their basket of it.
+    // Taken off this date or out of the shop meanwhile: a buyer can still empty their basket of it.
     if (!type || (quantity > 0 && !soldOn(type, found.performance.id))) throw new DomainError("ticket_type_not_found");
     const places = quantity * type.persons;
     const price = priceInZone(type, null);
-    if (price === "unavailable") throw new DomainError("places_not_for_sale");
+    if (quantity > 0 && price === "unavailable") throw new DomainError("places_not_for_sale");
 
     // The basket before the performance, as in checkout: the other way round they could deadlock.
     let cart: typeof order.$inferSelect | null = await openCart(tx, input.token, now);
@@ -92,7 +92,7 @@ export async function setPlaces(input: PlacesInput, now = new Date()): Promise<C
       .where(inArray(performance.id, dateIds))
       .orderBy(asc(performance.id))
       .for(PERFORMANCE_LOCK);
-    if (locked.some((p) => p.seatingPlanId !== null)) throw new DomainError("places_not_for_sale");
+    if (quantity > 0 && locked.some((p) => p.seatingPlanId !== null)) throw new DomainError("places_not_for_sale");
     const { timezone } = await getRegional(tx);
     const onSale = isPass ? passOnSale(type, locked, now) : soldUntil(type, found.performance, timezone) > now;
     if (quantity > 0 && !onSale) throw new DomainError("ticket_type_not_found");
@@ -126,6 +126,7 @@ export async function setPlaces(input: PlacesInput, now = new Date()): Promise<C
 
       // What others hold or bought, and what this basket already has in its other lines.
       const more = places > (line?.quantity ?? 0);
+      if (more && !input.forWaiting) cart = await endOfferTime(tx, cart, now);
       const kept =
         more &&
         !type.visits &&
@@ -144,7 +145,7 @@ export async function setPlaces(input: PlacesInput, now = new Date()): Promise<C
       if (over) throw new DomainError("places_not_available", [{ path: "places", message: String(over.left) }]);
     }
 
-    const unit = price ?? 0;
+    const unit = price === "unavailable" ? 0 : (price ?? 0);
     const values = { quantity: places, unitPriceCents: unit, totalCents: unit * quantity };
     if (quantity === 0) {
       if (line) await tx.delete(orderLine).where(eq(orderLine.id, line.id));

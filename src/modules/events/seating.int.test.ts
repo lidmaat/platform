@@ -324,6 +324,14 @@ describe("blocking and renewing (11c)", () => {
     await takeSeats(id, "sold");
     expect((await json<{ code: string }>(call("POST", `/performances/${id}/seats/renew`, admin))).code).toBe("seats_taken");
   });
+
+  it("keeps the blocks of a cancelled date", async () => {
+    const id = await published();
+    await call("POST", `/performances/${id}/seats/block`, admin, { seatKeys: ["A1"], reason: "techniek" });
+    await db().update(performance).set({ status: "cancelled" }).where(eq(performance.id, id));
+    expect((await json<{ code: string }>(call("POST", `/performances/${id}/seats/renew`, admin))).code).toBe("seating_not_frozen");
+    expect((await seatsView(id)).seats.filter((s) => s.status === "blocked")).toHaveLength(1);
+  });
 });
 
 describe("deleting a seating plan", () => {

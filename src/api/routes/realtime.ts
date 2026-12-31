@@ -44,6 +44,8 @@ const streams = processState("realtime.streams", () => createStreamLimiter(STREA
 
 export const realtimeRoutes = new Hono()
   .get("/realtime/stream", async (c) => {
+    // Hono answers HEAD with this handler and drops the body: nobody would ever close that stream.
+    if (c.req.method === "HEAD") return c.body(null, 200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache" });
     // The place first: a flood of requests is turned away before it reaches the database.
     const close = streams.open(limitKey(c.req.raw.headers, env().TRUSTED_PROXIES));
     if (!close) throw new ApiError(429, "too_many_streams", "Too many live connections. Close a few pages and try again.");

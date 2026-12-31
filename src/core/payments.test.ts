@@ -1,19 +1,35 @@
 import { describe, expect, it } from "vitest";
-import { keptCents, REFUND_ATTENTION_AFTER_MS, refundableCents, refundNeedsAttention } from "./payments";
+import { keptCents, REFUND_ATTENTION_AFTER_MS, refundableCents, refundableTotal, refundNeedsAttention, ticketShares } from "./payments";
 
 describe("keptCents", () => {
-  const seat = { quantity: 1, totalCents: 1250, cancelled: 0 };
+  const line = (quantity: number, totalCents: number, cancelled: number[] = [], persons = 1) => ({
+    quantity,
+    totalCents,
+    persons,
+    cancelled,
+  });
+  const seat = line(1, 1250);
 
   it("is the value of a confirmed order less its cancelled tickets", () => {
     expect(keptCents(true, [seat, seat])).toBe(2500);
-    expect(keptCents(true, [seat, { ...seat, cancelled: 1 }])).toBe(1250);
+    expect(keptCents(true, [seat, line(1, 1250, [0])])).toBe(1250);
     // Three places on one line, one of them cancelled.
-    expect(keptCents(true, [{ quantity: 3, totalCents: 3000, cancelled: 1 }])).toBe(2000);
+    expect(keptCents(true, [line(3, 3000, [1])])).toBe(2000);
   });
 
   it("keeps a fee, and nothing of an order that is not confirmed", () => {
-    expect(keptCents(true, [seat, { quantity: 1, totalCents: 100, cancelled: 0 }])).toBe(1350);
+    expect(keptCents(true, [seat, line(1, 100)])).toBe(1350);
     expect(keptCents(false, [seat, seat])).toBe(0);
+  });
+
+  it("counts the cent more that one ticket of a line cost with that ticket", () => {
+    // €32.50 over three tickets: 1084 + 1083 + 1083.
+    expect(keptCents(true, [line(3, 3250, [0])])).toBe(2166);
+    expect(keptCents(true, [line(3, 3250, [2])])).toBe(2167);
+    expect(keptCents(true, [line(3, 3250, [0, 1, 2])])).toBe(0);
+    // Two family tickets for two: 501 + 500, and 501 over its people is 251 + 250.
+    expect(ticketShares(1001, 4, 2)).toEqual([251, 250, 250, 250]);
+    expect(keptCents(true, [line(4, 1001, [0, 1], 2)])).toBe(500);
   });
 });
 
@@ -35,6 +51,14 @@ describe("refundableCents", () => {
     const twice = { keptCents: 2500, paidCents: 5000, refundedCents: 0 };
     expect(refundableCents(paid, twice)).toBe(2500);
     expect(refundableCents({ ...paid, refundedCents: 500 }, { ...twice, refundedCents: 500 })).toBe(2000);
+  });
+
+  it("counts what the order can spare once, over all its payments", () => {
+    // Paid twice, one of two tickets cancelled: each payment could go back whole, together no more than 3750.
+    const twice = { keptCents: 1250, paidCents: 5000, refundedCents: 0 };
+    expect(refundableTotal([2500, 2500], twice)).toBe(3750);
+    expect(refundableTotal([2500, 2500], { ...twice, keptCents: 0 })).toBe(5000);
+    expect(refundableTotal([], { keptCents: 0, paidCents: 0, refundedCents: 0 })).toBe(0);
   });
 
   it("gives nothing back of a payment that was not paid", () => {

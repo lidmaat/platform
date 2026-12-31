@@ -5,15 +5,16 @@ import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { Section, StatusAlert, type Status } from "@/components/dashboard/page-parts";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { PAYMENT_MODES, type PaymentMode } from "@/core/payments";
 import { apiRequest } from "@/lib/api-client";
 import { submitHandler, useProblemText, useSubmit } from "@/lib/forms";
+import { useUnsavedGuard } from "@/lib/use-unsaved-guard";
 import { cn } from "@/lib/utils";
 import type { ProviderView } from "@/modules/payments";
+import { BusyButton } from "@/components/common/busy-button";
 
 /** How the organization is connected to each payment provider (design doc 02 §2.10). The providers are tiles
  *  to pick from (icon, name, status); the chosen one's settings open below it. Adding a provider is a
@@ -44,7 +45,12 @@ export function PaymentsForm({
           />
         ))}
       </div>
-      {selected && <ProviderCard key={selected.id} provider={selected} active={selected.id === activeId} production={production} />}
+      {/* All of them: a key typed for one provider is still there after a look at another. */}
+      {providers.map((p) => (
+        <div key={p.id} hidden={p.id !== selected?.id}>
+          <ProviderCard provider={p} active={p.id === activeId} production={production} />
+        </div>
+      ))}
     </Section>
   );
 }
@@ -116,6 +122,8 @@ function ProviderCard({ provider, active, production }: { provider: ProviderView
   const problemText = useProblemText();
   const { pending, submit } = useSubmit();
   const [status, setStatus] = useState<Status | null>(null);
+  const [dirty, setDirty] = useState(false);
+  useUnsavedGuard(dirty);
   const texts = providerTexts(t)[provider.id] ?? { name: provider.id, description: "" };
   const settingLabels: Record<string, string> = { apiKey: t("settingLabels.apiKey"), webhookSecret: t("settingLabels.webhookSecret") };
   const problem = provider.problem;
@@ -132,6 +140,8 @@ function ProviderCard({ provider, active, production }: { provider: ProviderView
 
   function onSubmit(form: FormData) {
     setStatus(null);
+    // Before saving: what is typed meanwhile is unsaved again.
+    setDirty(false);
     return submit(async () => {
       const settings: Record<string, string> = {};
       for (const s of provider.settings) settings[s.key] = String(form.get(s.key) ?? "");
@@ -141,6 +151,7 @@ function ProviderCard({ provider, active, production }: { provider: ProviderView
         body: { mode: (production ? "live" : String(form.get("mode"))) as PaymentMode, enabled: form.get("enabled") === "on", settings },
       });
       if (!result.ok) {
+        setDirty(true);
         setStatus({ ok: false, text: problemText(result.problem) });
         return;
       }
@@ -150,7 +161,7 @@ function ProviderCard({ provider, active, production }: { provider: ProviderView
   }
 
   return (
-    <form onSubmit={submitHandler(onSubmit)} className="space-y-4 rounded-xl border bg-card p-4 shadow-xs">
+    <form onSubmit={submitHandler(onSubmit)} onChange={() => setDirty(true)} className="space-y-4 rounded-xl border bg-card p-4 shadow-xs">
       <div className="flex items-start gap-3">
         <ProviderIcon providerId={provider.id} />
         <div className="space-y-1">
@@ -218,9 +229,9 @@ function ProviderCard({ provider, active, production }: { provider: ProviderView
         {provider.enabled && !provider.complete && problemReason && <p className="text-sm text-destructive">{problemReason}</p>}
         <StatusAlert status={status} />
         <div>
-          <Button type="submit" disabled={pending}>
+          <BusyButton type="submit" pending={pending}>
             {t("save")}
-          </Button>
+          </BusyButton>
         </div>
       </FieldGroup>
     </form>

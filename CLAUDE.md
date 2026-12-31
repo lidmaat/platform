@@ -9,10 +9,10 @@ Open-source ticketing platform for non-profits. Design decisions (Dutch) live in
 
 ## Rules
 - Talk to the maintainer in Dutch. Code, comments, commits, issues and PRs in English.
-- Conventional Commits. During development (one maintainer, repo not public yet) work directly on `main`:
+- Conventional Commits. `development` collects the work (CONTRIBUTING.md); one maintainer, repo not public yet:
   no branches or PRs unless asked. Never commit, push or open a PR yourself; end with a proposed commit
   message. Once the repo moves to the `lidmaat` GitHub organization and goes public: a branch per change and
-  a PR against `main` (design doc 07 §2).
+  a PR against `development` (design doc 07 §2).
 - API: Hono under `/api/v1` (design doc 02 §2.20). No server actions. Logic lives in plain functions;
   routes only validate, check permissions and call them. Errors as RFC 9457 with a stable `code`.
 - Primary keys are `uuidv7()`; never put them in public URLs (use slugs or random tokens).

@@ -119,6 +119,9 @@ export const OrderDetailSchema = z
         visits: orNull(VisitsSchema),
       }),
     ),
+    refundableCents: z.number().int().openapi({
+      description: "What can still go back over all payments together: less than their sum when an order was paid twice.",
+    }),
     payments: z.array(
       z.object({
         id: z.uuid(),

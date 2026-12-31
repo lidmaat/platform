@@ -2,6 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { ListIcon, MapIcon } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { resolveText } from "@/core/text";
@@ -140,12 +141,14 @@ export function SeatMap({
   const panning = useRef<View | null>(null);
   const text = (value: Parameters<typeof resolveText>[0]) => resolveText(value, locale, fallback);
 
-  // A new plan (e.g. after an import) starts again zoomed out.
+  // A new plan (e.g. after an import) starts again zoomed out. The same plan read again (every live refresh) does not.
   const [shown, setShown] = useState(layout);
   if (shown !== layout) {
     setShown(layout);
-    setView(fullView(size));
-    setFocusedKey(topLeft(listSeats(layout)));
+    if (JSON.stringify(shown) !== JSON.stringify(layout)) {
+      setView(fullView(size));
+      setFocusedKey(topLeft(listSeats(layout)));
+    }
   }
 
   const center = () => ({ x: view.x + view.width / 2, y: view.y + view.height / 2 });
@@ -315,7 +318,11 @@ export function SeatMap({
           role="group"
           aria-label={title}
           aria-describedby={helpId}
-          className="block max-h-[70vh] w-full cursor-grab touch-pan-y select-none active:cursor-grabbing"
+          // Zoomed in, a finger moves the plan in every direction; else it scrolls the page past it.
+          className={cn(
+            "block max-h-[70vh] w-full cursor-grab select-none active:cursor-grabbing",
+            zoomed > 1 ? "touch-none" : "touch-pan-y",
+          )}
           style={{ aspectRatio: `${size.width} / ${size.height}` }}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}

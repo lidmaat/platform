@@ -84,12 +84,21 @@ describe("/settings", () => {
     expect(await (await call("PATCH", cookie, { websiteUrl: null })).json()).toMatchObject({ websiteUrl: null });
   });
 
+  it("saves and clears the contact address", async () => {
+    const cookie = await signInAs("admin");
+    expect(await (await call("PATCH", cookie, { contactEmail: " info@deplanken.be " })).json()).toMatchObject({
+      contactEmail: "info@deplanken.be",
+    });
+    expect(await (await call("PATCH", cookie, { contactEmail: null })).json()).toMatchObject({ contactEmail: null });
+  });
+
   it("rejects invalid values per field", async () => {
     const res = await call("PATCH", await signInAs("admin"), {
       name: "",
       enterpriseNumber: "0403.170.702",
       timezone: "Mars/Olympus",
       brandColor: "red",
+      contactEmail: "info@deplanken.be, evil@example.com",
       websiteUrl: "javascript:alert(1)",
       termsUrl: "http://localhost/terms",
       privacyUrl: "javascript:alert(1)",
@@ -99,6 +108,7 @@ describe("/settings", () => {
     expect(code).toBe("invalid_request");
     expect(errors.map((e) => e.path).sort()).toEqual([
       "brandColor",
+      "contactEmail",
       "enterpriseNumber",
       "name",
       "privacyUrl",

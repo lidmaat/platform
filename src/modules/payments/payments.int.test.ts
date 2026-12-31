@@ -1,10 +1,10 @@
 // The API first: it teaches zod about OpenAPI before any schema is made (as in the other integration tests).
 import "@/api/app";
-import { eq, sql } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { PAYMENT_GRACE_MS } from "@/core/payments";
 import { db } from "@/db";
-import { emailLog, order, payment, performanceSeat, ticket, webhookEvent } from "@/db/schema";
+import { emailLog, order, orderLine, payment, performanceSeat, seat, ticket, webhookEvent } from "@/db/schema";
 import { SYSTEM_ACTOR } from "@/modules/audit";
 import { updatePerformance } from "@/modules/events";
 import { cancelOrder, checkout, expireCarts, findOrder, holdSeats } from "@/modules/orders";
@@ -315,6 +315,24 @@ describe("time", () => {
     expect(await db().select().from(performanceSeat).where(eq(performanceSeat.status, "sold"))).toHaveLength(0);
     expect(await attentionMails()).toHaveLength(1);
   });
+});
+
+it("does not confirm an order that lost a free seat after its time", async () => {
+  const now = new Date();
+  const { token } = await placedOrder(now);
+  const [mine] = await db().select().from(order);
+  const lines = await db().select().from(orderLine).where(eq(orderLine.orderId, mine!.id)).orderBy(asc(orderLine.id));
+  // The second seat was a free child ticket: what is left still adds up to what was paid.
+  await db().update(orderLine).set({ unitPriceCents: 0, totalCents: 0 }).where(eq(orderLine.id, lines[1]!.id));
+  await db().update(order).set({ totalCents: 1250, subtotalCents: 1250 });
+  const started = await startPayment(token, returnUrl, now);
+  const later = new Date(started.expiresAt!.getTime() + PAYMENT_GRACE_MS + 1000);
+  const [free] = await db().select().from(seat).where(eq(seat.id, lines[1]!.seatId!));
+  await holdSeats({ token: null, performanceId, seatKeys: [free!.seatKey], allowSingles: true }, later);
+  const [p] = await payments();
+  await simulateTestOutcome(p!.providerPaymentId!, "paid");
+  expect((await payments())[0]).toMatchObject({ status: "paid", providerData: expect.objectContaining({ needsAttention: true }) });
+  expect(await db().select().from(ticket)).toHaveLength(0);
 });
 
 const attentionMails = () =>

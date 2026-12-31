@@ -95,6 +95,7 @@ export function ManualSearch({ performanceId, onPick }: { performanceId: string 
 
       {/* Read to a screen reader once the answer is in: how many were found, or why none could be. */}
       <p role="status" className="text-sm text-muted-foreground">
+        {searching && !current && t("searching")}
         {current && "problem" in current && t("scanFailed", { reason: problemText(current.problem) })}
         {hits && (hits.length === 0 ? t("noResults") : t("manualHits", { count: hits.length }))}
       </p>

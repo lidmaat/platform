@@ -30,6 +30,16 @@ describe("parseEnv", () => {
     expect(parseEnv(production).APP_URL).toBe("https://tickets.example.org");
   });
 
+  it("takes a sender nodemailer can use, also in the quotes docker run --env-file leaves around it", () => {
+    for (const from of ["tickets@example.org", "Tickets <tickets@example.org>", '"Box, office" <tickets@example.org>']) {
+      expect(parseEnv({ ...production, MAIL_FROM: from }).MAIL_FROM).toBe(from);
+      expect(parseEnv({ ...production, MAIL_FROM: `"${from}"` }).MAIL_FROM).toBe(from);
+    }
+    for (const from of ["tickets@example.org Tickets", "Tickets <tickets@example.org", "@example.org", "tickets@", "a@b.be, c@d.be"]) {
+      expect(() => parseEnv({ ...production, MAIL_FROM: from })).toThrow(/MAIL_FROM/);
+    }
+  });
+
   it("wants an https APP_URL in production, except on this machine itself", () => {
     expect(() => parseEnv({ ...production, APP_URL: "http://tickets.example.org" })).toThrow(/APP_URL/);
     expect(() => parseEnv({ ...production, APP_URL: "http://192.168.1.10:3000" })).toThrow(/APP_URL/);

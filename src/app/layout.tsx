@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { PRODUCT_NAME } from "@/core/constants";
-import { Bricolage_Grotesque, IBM_Plex_Mono, IBM_Plex_Sans } from "next/font/google";
+import localFont from "next/font/local";
 import { NextIntlClientProvider } from "next-intl";
 import { getLocale } from "next-intl/server";
 import { clientMessages, PUBLIC_CLIENT_NAMESPACES } from "@/i18n/client-messages";
@@ -8,23 +8,21 @@ import "./globals.css";
 import { cn } from "@/lib/utils";
 import { getPublicIcons, LIDMAAT_ICONS } from "@/modules/organization/request";
 
-// next/font downloads the files at build time and serves them from our own domain:
-// browsers never contact Google (design doc 06 §4).
-const plexSans = IBM_Plex_Sans({ subsets: ["latin", "latin-ext"], variable: "--font-plex-sans" });
+// In the repo, not from Google at build time: an image can be built without the internet, and browsers never contact anyone
+// else for them (design doc 06 §4). Latin and latin-ext, from github.com/google/fonts, licenses next to them.
+const plexSans = localFont({ src: "./fonts/ibm-plex-sans.woff2", weight: "100 700", variable: "--font-plex-sans" });
 
-const plexMono = IBM_Plex_Mono({
+const plexMono = localFont({
   // Only the 2FA secret, the backup codes and the color field use it: no preload on every page.
   preload: false,
-  subsets: ["latin", "latin-ext"],
-  weight: ["400", "500"],
+  src: [
+    { path: "./fonts/ibm-plex-mono-400.woff2", weight: "400" },
+    { path: "./fonts/ibm-plex-mono-500.woff2", weight: "500" },
+  ],
   variable: "--font-plex-mono",
 });
 
-const bricolage = Bricolage_Grotesque({
-  subsets: ["latin", "latin-ext"],
-  axes: ["opsz"],
-  variable: "--font-bricolage",
-});
+const bricolage = localFont({ src: "./fonts/bricolage-grotesque.woff2", weight: "200 800", variable: "--font-bricolage" });
 
 // Public pages get the organization's tab icon; /dashboard and /setup set Lidmaat's
 // (file-based icons like app/icon.svg would win over both, so there are none).

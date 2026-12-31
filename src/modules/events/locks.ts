@@ -22,7 +22,12 @@ export const PERFORMANCE_LOCK = "no key update";
  */
 export const lockSeats = (tx: Tx, where: SQL | undefined) =>
   tx
-    .select({ performanceId: performanceSeat.performanceId, seatId: performanceSeat.seatId, key: seat.seatKey })
+    .select({
+      performanceId: performanceSeat.performanceId,
+      seatId: performanceSeat.seatId,
+      key: seat.seatKey,
+      blockReason: performanceSeat.blockReason,
+    })
     .from(performanceSeat)
     .innerJoin(seat, eq(seat.id, performanceSeat.seatId))
     .where(where)

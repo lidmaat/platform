@@ -3,10 +3,10 @@
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
 import { ROUTES } from "@/core/constants";
 import { apiRequest } from "@/lib/api-client";
 import { LEAVING, submitHandler, useProblemText, useSubmit } from "@/lib/forms";
+import { BusyButton } from "@/components/common/busy-button";
 
 /** Which of last season's seats the subscriber keeps: they go in the basket, and on to the ordinary checkout. */
 export function RenewalForm({
@@ -51,9 +51,9 @@ export function RenewalForm({
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       )}
-      <Button type="submit" className="h-11 px-4 text-base" disabled={pending} aria-busy={pending}>
+      <BusyButton type="submit" className="h-11 px-4 text-base" pending={pending}>
         {t("submit")}
-      </Button>
+      </BusyButton>
     </form>
   );
 }

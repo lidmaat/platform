@@ -2,7 +2,7 @@ import { type ReactNode } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useTranslations } from "next-intl";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
+import { BusyButton } from "@/components/common/busy-button";
 
 /**
  * The title and the line under it at the top of an admin page; `children` is an action beside it. `sub`: a page inside
@@ -83,9 +83,9 @@ export function SaveBar({ pending, status, label }: { pending: boolean; status: 
     <>
       <StatusAlert status={status} />
       <div>
-        <Button type="submit" disabled={pending}>
+        <BusyButton type="submit" pending={pending}>
           {label ?? t("save")}
-        </Button>
+        </BusyButton>
       </div>
     </>
   );

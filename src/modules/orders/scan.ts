@@ -475,8 +475,8 @@ export type ScanSearchHit = {
   isExtra: boolean;
 };
 
-/** How many rows the manual search returns at most. */
-const SEARCH_LIMIT = 20;
+/** How many rows the manual search returns at most; a whole order number gives every ticket of it, for the group at the door. */
+const searchLimit = (q: string) => (/^\d{4}-\d{6,}$/.test(q) ? 10_000 : 20);
 
 /**
  * The manual lookup at the door (design doc 12 M5.2): part of the attendee's name, the order number or
@@ -518,7 +518,7 @@ export async function searchScanTickets(performanceId: string, q: string): Promi
       ),
     )
     .orderBy(asc(order.number), asc(seat.sortOrder), asc(ticket.id))
-    .limit(SEARCH_LIMIT);
+    .limit(searchLimit(q));
   const extras = await db()
     .select({
       ticketId: extraItem.id,
@@ -545,7 +545,7 @@ export async function searchScanTickets(performanceId: string, q: string): Promi
       ),
     )
     .orderBy(asc(order.number), asc(extraItem.id))
-    .limit(SEARCH_LIMIT);
+    .limit(searchLimit(q));
   const tickets = rows.map((r) => ({
     ticketId: r.ticketId,
     code: r.code,

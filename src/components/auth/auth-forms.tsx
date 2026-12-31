@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { type ReactNode, useState } from "react";
 import { FormError } from "@/components/dashboard/page-parts";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -16,6 +16,7 @@ import { apiRequest } from "@/lib/api-client";
 import { errorId, invalidProps, LEAVING, submitHandler, useProblemText, useSubmit } from "@/lib/forms";
 import { quietLink } from "@/lib/utils";
 import { authClient, needsTwoFactor, normalizeCode, TOTP_PATTERN } from "@/lib/auth-client";
+import { BusyButton } from "@/components/common/busy-button";
 
 // The forms of the public pages: sign in (with the 2FA step), forgot and reset password, and
 // accepting an invite. The setup wizard shares `PasswordPair` and `useAuthForm`.
@@ -146,9 +147,9 @@ function TwoFactorStep({ onVerified, onRestart }: { onVerified: () => void; onRe
           {t("trustDevice", { days: TRUST_DEVICE_DAYS })}
         </label>
         <FormError message={error} />
-        <Button type="submit" disabled={pending}>
+        <BusyButton type="submit" pending={pending}>
           {t("submit")}
-        </Button>
+        </BusyButton>
         <div className="flex flex-wrap justify-between gap-2 text-sm">
           <button
             type="button"
@@ -228,9 +229,9 @@ export function LoginForm({ passwordChanged = false, ssoFailed = false }: { pass
             <Input id="password" name="password" type="password" autoComplete="current-password" required />
           </Field>
           <FormError message={error} />
-          <Button type="submit" disabled={pending}>
+          <BusyButton type="submit" pending={pending}>
             {t("submit")}
-          </Button>
+          </BusyButton>
         </FieldGroup>
       </form>
     </AuthCard>
@@ -277,9 +278,9 @@ export function ForgotPasswordForm() {
             <Input id="email" name="email" type="email" autoComplete="username" required autoFocus />
           </Field>
           <FormError message={error} />
-          <Button type="submit" disabled={pending}>
+          <BusyButton type="submit" pending={pending}>
             {t("submit")}
-          </Button>
+          </BusyButton>
           {backToLogin}
         </FieldGroup>
       </form>
@@ -317,9 +318,9 @@ export function ResetPasswordForm({ token }: { token: string }) {
             autoFocus
           />
           <FormError message={error} />
-          <Button type="submit" disabled={pending}>
+          <BusyButton type="submit" pending={pending}>
             {t("submit")}
-          </Button>
+          </BusyButton>
         </FieldGroup>
       </form>
     </AuthCard>
@@ -442,9 +443,9 @@ export function AcceptInviteForm({
             </>
           )}
           <FormError message={error} />
-          <Button type="submit" disabled={pending}>
+          <BusyButton type="submit" pending={pending}>
             {t(hasAccount ? "submitExisting" : "submit")}
-          </Button>
+          </BusyButton>
         </FieldGroup>
       </form>
     </AuthCard>

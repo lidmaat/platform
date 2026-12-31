@@ -82,6 +82,7 @@ export const AUDIT_GROUPS = [...new Set(AUDIT_ACTIONS.map((a) => a.split(".")[0]
   | "organization"
   | "settings"
   | "staff"
+  | "role"
   | "account"
   | "venue"
   | "season"
@@ -90,6 +91,7 @@ export const AUDIT_GROUPS = [...new Set(AUDIT_ACTIONS.map((a) => a.split(".")[0]
   | "discount"
   | "payment_provider"
   | "order"
+  | "waiting_list"
 )[];
 export type AuditGroup = (typeof AUDIT_GROUPS)[number];
 

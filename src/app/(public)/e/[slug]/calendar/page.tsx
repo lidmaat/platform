@@ -136,7 +136,7 @@ export default async function CalendarPage({ params, searchParams }: PageProps<"
                 {week.map((day, i) => {
                   const performances = day ? (byDay.get(day) ?? []) : [];
                   return (
-                    <td key={day ?? `empty-${i}`} className="h-20 border align-top p-1 max-sm:px-0.5">
+                    <td key={day ?? `empty-${i}`} className="h-20 border align-top p-0.5 sm:p-1">
                       {day && (
                         <>
                           <span className={performances.length ? "font-semibold" : "text-muted-foreground"}>{Number(day.slice(8))}</span>
@@ -156,7 +156,7 @@ export default async function CalendarPage({ params, searchParams }: PageProps<"
                                         href={
                                           p.timeSlot ? ROUTES.publicCalendar(event.slug, day) : ROUTES.publicPerformance(event.slug, p.slug)
                                         }
-                                        className="block rounded-sm bg-primary px-1 py-0.5 text-center text-xs text-primary-foreground hover:underline"
+                                        className="block rounded bg-primary py-0.5 text-center text-xs sm:px-1 text-primary-foreground hover:underline"
                                       >
                                         {time}
                                         <span className="sr-only"> {format.dateTime(p.startsAt, { dateStyle: "full", timeZone })}</span>
@@ -165,8 +165,8 @@ export default async function CalendarPage({ params, searchParams }: PageProps<"
                                       <span className="block text-center text-xs text-muted-foreground line-through">{time}</span>
                                     )}
                                     {(p.sale !== "open" || p.availability !== "available") && (
-                                      <span className="mt-0.5 block text-center max-sm:*:h-auto max-sm:*:w-full max-sm:*:border-0 max-sm:*:p-0 max-sm:*:text-[0.625rem] max-sm:*:whitespace-normal max-sm:*:hyphens-auto">
-                                        <SaleBadge sale={p.sale} availability={p.availability} />
+                                      <span className="mt-0.5 block text-center">
+                                        <SaleBadge sale={p.sale} availability={p.availability} narrow />
                                       </span>
                                     )}
                                   </li>

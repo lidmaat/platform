@@ -27,6 +27,7 @@ import { useUnsavedGuard } from "@/lib/use-unsaved-guard";
 import { cn } from "@/lib/utils";
 import type { FileView } from "@/modules/files";
 import { CardPreview, clamp, Panel, NumberField, FieldPanel } from "./card-parts";
+import { BusyButton } from "@/components/common/busy-button";
 
 // The name card editor (design doc 05 §7): the card on the left with the fields to drag, the settings on the right. What is
 // shown is what gets printed: the same fractions, the same shrinking of long names, the background cut the same way.
@@ -148,14 +149,14 @@ export function NameCardEditor({ eventId, saved, background }: Props) {
             {dirty ? t("unsaved") : t("saved")}
           </span>
           {saved && (
-            <Button type="button" variant="ghost" disabled={pending} onClick={() => remove.ask(true)}>
+            <BusyButton type="button" variant="ghost" pending={pending} onClick={() => remove.ask(true)}>
               <Trash2Icon />
               {t("remove")}
-            </Button>
+            </BusyButton>
           )}
-          <Button type="button" disabled={pending || !dirty || perSheet === 0} onClick={save}>
+          <BusyButton type="button" pending={pending} disabled={!dirty || perSheet === 0} onClick={save}>
             {t("save")}
-          </Button>
+          </BusyButton>
         </div>
       </div>
       {error && (
@@ -176,10 +177,10 @@ export function NameCardEditor({ eventId, saved, background }: Props) {
         <div className="space-y-6">
           <Panel title={t("background.title")}>
             <div className="flex flex-wrap gap-2">
-              <Button type="button" variant="outline" disabled={uploading} onClick={() => input.current?.click()}>
+              <BusyButton type="button" variant="outline" pending={uploading} onClick={() => input.current?.click()}>
                 <ImageUpIcon />
                 {uploading ? t("background.uploading") : image ? t("background.replace") : t("background.choose")}
-              </Button>
+              </BusyButton>
               {image && (
                 <Button type="button" variant="ghost" onClick={() => setImage(null)}>
                   <XIcon />

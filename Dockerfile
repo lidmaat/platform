@@ -8,7 +8,7 @@ ARG PNPM_VERSION=11.27.0
 ARG PNPM_INTEGRITY=sha512-rRKCFGO7FDKV8fo+zed6a5uXp5kDhtqAD/V7/8OWTcZLexx1WdXb5cM3rqZZ7ZyJN9Q3C9GYyiAJvG+gJJgI5w==
 
 # Pinned by digest, so a build gets exactly this image; Dependabot proposes new digests.
-FROM node:26-slim@sha256:e6bedef217677b276c591795e169840edd9096dbf13f29df8ef8d1856b8820bc AS node-base
+FROM node:26-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS node-base
 
 FROM node-base AS base
 ARG PNPM_VERSION

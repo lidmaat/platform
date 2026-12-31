@@ -1,9 +1,10 @@
-import { and, asc, desc, eq, inArray, lt, ne, sql } from "drizzle-orm";
+import { createHash } from "node:crypto";
+import { and, asc, desc, eq, gt, inArray, isNotNull, lt, ne, sql } from "drizzle-orm";
 import type { Actor } from "@/core/audit";
 import { DomainError } from "@/core/errors";
-import { keptCents, refundableCents, type RefundMode, refundNeedsAttention, type RefundStatus } from "@/core/payments";
+import { keptCents, refundableCents, refundableTotal, type RefundMode, refundNeedsAttention, type RefundStatus } from "@/core/payments";
 import { db, lockRow, type Reader, type Tx } from "@/db";
-import { order, orderLine, payment, refund, user } from "@/db/schema";
+import { order, orderLine, payment, refund, ticketType, user } from "@/db/schema";
 import { recordChange } from "@/modules/audit";
 import { configuredProvider } from "@/modules/payments/registry";
 import { type ProviderRefund, ProviderRefusedError } from "@/modules/payments/types";
@@ -30,8 +31,8 @@ export type RefundView = {
 
 export type PaymentMoney = { refundedCents: number; refundableCents: number };
 
-/** Per payment of the order (newest first): what went back and what still can. */
-export async function refundState(q: Reader, orderId: string): Promise<Map<string, PaymentMoney>> {
+/** Per payment of the order (newest first): what went back and what still can; and what still can over all of them. */
+export async function refundState(q: Reader, orderId: string): Promise<{ payments: Map<string, PaymentMoney>; refundableCents: number }> {
   const [theOrder] = await q.select({ status: order.status }).from(order).where(eq(order.id, orderId));
   // One after the other: `q` may be a transaction, which runs one query at a time.
   const payments = await q
@@ -45,15 +46,21 @@ export async function refundState(q: Reader, orderId: string): Promise<Map<strin
     .innerJoin(payment, eq(payment.id, refund.paymentId))
     .where(and(eq(payment.orderId, orderId), ne(refund.status, "failed")))
     .groupBy(refund.paymentId);
-  // Written out: in a query on one table drizzle leaves the table name off, which makes "id" ambiguous in the subquery.
+  // The place of a ticket in its line is its place on the order page (getOrderDetail in admin.ts), which decides its price to the cent.
   const lines = await q
     .select({
       quantity: orderLine.quantity,
       totalCents: orderLine.totalCents,
-      cancelled: sql<number>`(select count(*)::int from ticket t where t.order_line_id = "order_line"."id" and t.status = 'cancelled')
-        + (select count(*)::int from extra_item i where i.order_line_id = "order_line"."id" and i.status = 'cancelled')`,
+      persons: sql<number>`case when ${orderLine.seatId} is null then coalesce(${ticketType.persons}, 1) else 1 end`,
+      cancelled: sql<number[]>`array(
+        select x.place from (
+          select (row_number() over (order by t.created_at, t.id) - 1)::int as place, t.status from ticket t where t.order_line_id = ${orderLine.id}
+          union all
+          select (row_number() over (order by i.id) - 1)::int, i.status from extra_item i where i.order_line_id = ${orderLine.id}
+        ) x where x.status = 'cancelled')`,
     })
     .from(orderLine)
+    .leftJoin(ticketType, eq(ticketType.id, orderLine.ticketTypeId))
     .where(eq(orderLine.orderId, orderId));
   const refundedOf = new Map(refunded.map((r) => [r.paymentId, r.cents]));
   const orderMoney = {
@@ -61,12 +68,14 @@ export async function refundState(q: Reader, orderId: string): Promise<Map<strin
     paidCents: payments.filter((p) => p.status === "paid").reduce((sum, p) => sum + p.amountCents, 0),
     refundedCents: refunded.reduce((sum, r) => sum + r.cents, 0),
   };
-  return new Map(
+  const money = new Map(
     payments.map((p) => {
       const refundedCents = refundedOf.get(p.id) ?? 0;
       return [p.id, { refundedCents, refundableCents: refundableCents({ ...p, refundedCents }, orderMoney) }];
     }),
   );
+  const perPayment = [...money.values()].map((m) => m.refundableCents);
+  return { payments: money, refundableCents: refundableTotal(perPayment, orderMoney) };
 }
 
 /** The refunds of the given payments, oldest first, with who recorded them. */
@@ -101,15 +110,35 @@ export type RefundInput = {
   paymentId?: string;
   amountCents: number;
   reason?: string | null;
+  /** Random, the same when a request is sent again: its refund is made once (needs `paymentId`). */
+  requestId?: string;
   /** `api` when the provider moved the money (refundViaProvider); the default `manual` records a pay-back done elsewhere. */
   mode?: RefundMode;
   /** `pending` while a provider is still asked (refundViaProvider); the default `done` is money that went back. */
   status?: RefundStatus;
 };
 
+/** The id of the refund a request makes: a UUID that follows from the order and the request. */
+function requestedRefundId(orderId: string, requestId: string): string {
+  const h = createHash("sha256").update(`${orderId}:${requestId}`).digest("hex");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-8${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
+}
+
+/** The refund an earlier try of this request made (the order locked), if any. Throws when the provider refused it. */
+async function refundedBefore(tx: Tx, orderId: string, requestId: string | undefined): Promise<ProviderRefundResult | null> {
+  if (!requestId) return null;
+  const [made] = await tx
+    .select({ id: refund.id, status: refund.status })
+    .from(refund)
+    .where(eq(refund.id, requestedRefundId(orderId, requestId)));
+  if (!made) return null;
+  if (made.status === "failed") throw new DomainError("payment_provider_error");
+  return { id: made.id, status: made.status };
+}
+
 /**
  * Records, in the caller's transaction (the order locked), that money went back to the buyer. Throws refund_too_high
- * with the most that can go back. A late payment that is paid back in full stops being flagged. Returns the new rows.
+ * with the most that can go back. A payment of which all that was due went back stops being flagged. Returns the new rows.
  * A `pending` refund already counts against what can go back, so a second request cannot pay the same money twice.
  */
 export async function addRefund(tx: Tx, orderId: string, input: RefundInput, actor: Actor): Promise<string[]> {
@@ -121,8 +150,8 @@ export async function addRefund(tx: Tx, orderId: string, input: RefundInput, act
   if (input.paymentId && !payments.some((p) => p.id === input.paymentId)) throw new DomainError("payment_not_found");
 
   const state = await refundState(tx, orderId);
-  const candidates = [...state].filter(([id]) => !input.paymentId || id === input.paymentId);
-  const most = candidates.reduce((sum, [, s]) => sum + s.refundableCents, 0);
+  const candidates = [...state.payments].filter(([id]) => !input.paymentId || id === input.paymentId);
+  const most = input.paymentId ? candidates[0]![1].refundableCents : state.refundableCents;
   if (input.amountCents > most) throw new DomainError("refund_too_high", [{ path: "amountCents", message: String(most) }]);
 
   const reason = input.reason?.trim() || null;
@@ -135,6 +164,7 @@ export async function addRefund(tx: Tx, orderId: string, input: RefundInput, act
     const [created] = await tx
       .insert(refund)
       .values({
+        ...(input.requestId ? { id: requestedRefundId(orderId, input.requestId) } : {}),
         paymentId,
         amountCents,
         reason,
@@ -144,7 +174,7 @@ export async function addRefund(tx: Tx, orderId: string, input: RefundInput, act
       })
       .returning({ id: refund.id });
     ids.push(created!.id);
-    if ((input.status ?? "done") === "done") await clearAttentionWhenPaidBack(tx, paymentId);
+    if ((input.status ?? "done") === "done") await clearAttentionWhenPaidBack(tx, orderId, paymentId);
   }
   const [theOrder] = await tx.select({ number: order.number }).from(order).where(eq(order.id, orderId));
   await recordChange(tx, actor, {
@@ -155,8 +185,18 @@ export async function addRefund(tx: Tx, orderId: string, input: RefundInput, act
   return ids;
 }
 
-/** A late payment whose money all went back (done refunds only) stops being flagged. */
-async function clearAttentionWhenPaidBack(tx: Tx, paymentId: string): Promise<void> {
+/** Flags payments for a person: money the buyer was promised did not go back. */
+async function flagPayments(q: Tx | ReturnType<typeof db>, paymentIds: string[]): Promise<void> {
+  if (paymentIds.length === 0) return;
+  await q
+    .update(payment)
+    .set({ providerData: sql`${payment.providerData} || '{"needsAttention": true}'::jsonb` })
+    .where(inArray(payment.id, paymentIds));
+}
+
+/** A payment of which all that was due went back (nothing pending) stops being flagged. */
+async function clearAttentionWhenPaidBack(tx: Tx, orderId: string, paymentId: string): Promise<void> {
+  if ((await refundState(tx, orderId)).payments.get(paymentId)!.refundableCents > 0) return;
   await tx
     .update(payment)
     .set({ providerData: sql`${payment.providerData} || '{"needsAttention": false}'::jsonb` })
@@ -164,7 +204,7 @@ async function clearAttentionWhenPaidBack(tx: Tx, paymentId: string): Promise<vo
       and(
         eq(payment.id, paymentId),
         sql`${payment.providerData}->>'needsAttention' = 'true'`,
-        sql`${payment.amountCents} = (select coalesce(sum(r.amount_cents), 0) from refund r where r.payment_id = ${paymentId} and r.status = 'done')`,
+        sql`not exists (select 1 from refund r where r.payment_id = ${paymentId} and r.status = 'pending')`,
       ),
     );
 }
@@ -173,6 +213,8 @@ async function clearAttentionWhenPaidBack(tx: Tx, paymentId: string): Promise<vo
 export async function recordRefund(orderId: string, input: RefundInput & { paymentId: string }, actor: Actor): Promise<string> {
   return db().transaction(async (tx) => {
     await lockRow(tx, order, orderId, "order_not_found");
+    const before = await refundedBefore(tx, orderId, input.requestId);
+    if (before) return before.id;
     const [id] = await addRefund(tx, orderId, input, actor);
     return id!;
   });
@@ -183,6 +225,60 @@ export type ProviderRefundResult = {
   /** `done` the money went back; `pending` the provider is still busy or did not answer (the reconcile job settles it). */
   status: Exclude<RefundStatus, "failed">;
 };
+
+/** A refund that is written down (`pending`), and what is needed to ask the provider for it. */
+type ReservedRefund = { id: string; orderId: string; paymentId: string; amountCents: number; ask: () => Promise<ProviderRefund> };
+
+/**
+ * Step 1 of paying back through a provider: writes down a `pending` refund in the caller's transaction (the order locked).
+ * Null when this payment's provider cannot pay back through Lidmaat: then the money stays due.
+ */
+async function reserveRefund(
+  tx: Tx,
+  orderId: string,
+  input: Omit<RefundInput, "mode" | "status"> & { paymentId: string },
+  actor: Actor,
+): Promise<ReservedRefund | null> {
+  const { paymentId, amountCents } = input;
+  const [p] = await tx
+    .select({
+      provider: payment.provider,
+      providerPaymentId: payment.providerPaymentId,
+      providerData: payment.providerData,
+    })
+    .from(payment)
+    .where(and(eq(payment.id, paymentId), eq(payment.orderId, orderId)));
+  if (!p) throw new DomainError("payment_not_found");
+  const configured = await configuredProvider(p.provider, {}, tx);
+  const { providerPaymentId } = p;
+  if (!configured?.provider.refund || !providerPaymentId) return null;
+  const { provider, ctx } = configured;
+  const [id] = await addRefund(tx, orderId, { ...input, mode: "api", status: "pending" }, actor);
+  const refundId = id!;
+  const ask = () => provider.refund!(ctx, { refundId, providerPaymentId, amountCents, data: p.providerData });
+  return { id: refundId, orderId, paymentId, amountCents, ask };
+}
+
+/** Steps 2 and 3: asks the provider and writes its answer down. `failed`: it refused, nothing went back. */
+async function askForRefund(
+  { id: refundId, orderId, paymentId, ask }: ReservedRefund,
+  options: { flagFailure?: boolean } = {},
+): Promise<RefundStatus> {
+  let answer: ProviderRefund;
+  try {
+    answer = await ask();
+  } catch (err) {
+    if (err instanceof ProviderRefusedError) {
+      logger.warn({ err, paymentId, orderId, refundId }, "the payment provider refused the refund");
+      return settleRefund(refundId, { state: "failed", providerRefundId: null }, options);
+    }
+    // The money may or may not have gone: the refund stays pending (and reserved) until the reconcile job knows.
+    logger.error({ err, paymentId, orderId, refundId }, "no answer from the provider about a refund");
+    return "pending";
+  }
+  // `failed` also after it was accepted (Stripe can turn a refund down later): nothing went back.
+  return settleRefund(refundId, answer, options);
+}
 
 /**
  * Pays money back through the payment provider's own API, in three steps, so that money never moves twice and never
@@ -199,50 +295,16 @@ export async function refundViaProvider(
   input: Omit<RefundInput, "mode" | "status"> & { paymentId: string },
   actor: Actor,
 ): Promise<ProviderRefundResult> {
-  const [p] = await db()
-    .select({
-      provider: payment.provider,
-      providerPaymentId: payment.providerPaymentId,
-      providerData: payment.providerData,
-    })
-    .from(payment)
-    .where(and(eq(payment.id, input.paymentId), eq(payment.orderId, orderId)));
-  if (!p) throw new DomainError("payment_not_found");
-  const configured = await configuredProvider(p.provider);
-  if (!configured?.provider.refund || !p.providerPaymentId) throw new DomainError("payment_provider_error");
-  const providerPaymentId = p.providerPaymentId;
-
-  const refundId = await db().transaction(async (tx) => {
+  const { before, reserved } = await db().transaction(async (tx) => {
     await lockRow(tx, order, orderId, "order_not_found");
-    const [id] = await addRefund(tx, orderId, { ...input, mode: "api", status: "pending" }, actor);
-    return id!;
+    const before = await refundedBefore(tx, orderId, input.requestId);
+    return { before, reserved: before ? null : await reserveRefund(tx, orderId, input, actor) };
   });
-
-  let answer: ProviderRefund;
-  try {
-    answer = await configured.provider.refund(configured.ctx, {
-      refundId,
-      providerPaymentId,
-      amountCents: input.amountCents,
-      data: p.providerData,
-    });
-  } catch (err) {
-    if (err instanceof ProviderRefusedError) {
-      logger.warn({ err, provider: p.provider, paymentId: input.paymentId, orderId, refundId }, "the payment provider refused the refund");
-      await settleRefund(refundId, { state: "failed", providerRefundId: null });
-      throw new DomainError("payment_provider_error");
-    }
-    // The money may or may not have gone: the refund stays pending (and reserved) until the reconcile job knows.
-    logger.error(
-      { err, provider: p.provider, paymentId: input.paymentId, orderId, refundId },
-      "no answer from the provider about a refund",
-    );
-    return { id: refundId, status: "pending" };
-  }
-  const status = await settleRefund(refundId, answer);
-  // Failed after it was accepted (Stripe can turn a refund down later): nothing went back.
+  if (before) return before;
+  if (!reserved) throw new DomainError("payment_provider_error");
+  const status = await askForRefund(reserved);
   if (status === "failed") throw new DomainError("payment_provider_error");
-  return { id: refundId, status };
+  return { id: reserved.id, status };
 }
 
 export type OrderRefundResult = {
@@ -252,33 +314,53 @@ export type OrderRefundResult = {
 };
 
 /**
- * Pays back up to `amountCents` of an order through the providers of its payments, newest payment first, as far as
- * their providers can (refundViaProvider, one request each). Meant for after tickets or the order were cancelled:
- * `amountCents` must not be more than what can go back (refund_too_high otherwise, before anything moves). What the
- * provider does not pay back stays due: the order page shows it and a person settles it.
+ * Writes down, in the transaction that cancelled tickets or the order, what goes back through the providers of its
+ * payments (newest first, `amountCents` or everything that can go back): when the process stops after it, the reconcile job
+ * still finds what was promised. What no provider can pay back is flagged for a person. Pass the result to
+ * payReservedRefunds once the transaction is committed.
  */
-export async function refundOrderViaProvider(
+export async function reserveOrderRefund(
+  tx: Tx,
   orderId: string,
-  amountCents: number,
+  amountCents: number | "all",
   reason: string | null,
   actor: Actor,
-): Promise<OrderRefundResult> {
-  const state = await refundState(db(), orderId);
-  const most = [...state.values()].reduce((sum, m) => sum + m.refundableCents, 0);
-  if (amountCents > most) throw new DomainError("refund_too_high", [{ path: "amountCents", message: String(most) }]);
-  const result: OrderRefundResult = { doneCents: 0, pendingCents: 0, leftCents: amountCents };
-  for (const [paymentId, money] of state) {
-    const cents = Math.min(result.leftCents, money.refundableCents);
+): Promise<{ amountCents: number; refunds: ReservedRefund[] }> {
+  const state = await refundState(tx, orderId);
+  const most = state.refundableCents;
+  const total = amountCents === "all" ? most : amountCents;
+  if (total > most) throw new DomainError("refund_too_high", [{ path: "amountCents", message: String(most) }]);
+  const refunds: ReservedRefund[] = [];
+  const byHand: string[] = [];
+  let left = total;
+  for (const [paymentId, money] of state.payments) {
+    const cents = Math.min(left, money.refundableCents);
     if (cents <= 0) continue;
-    try {
-      const answer = await refundViaProvider(orderId, { paymentId, amountCents: cents, reason }, actor);
-      result.leftCents -= cents;
-      if (answer.status === "done") result.doneCents += cents;
-      else result.pendingCents += cents;
-    } catch (err) {
-      // A provider that cannot (or will not) pay this one back: the rest of the money may still be on another payment.
-      if (!(err instanceof DomainError) || err.code !== "payment_provider_error") throw err;
+    const reserved = await reserveRefund(tx, orderId, { paymentId, amountCents: cents, reason }, actor);
+    // A provider that cannot pay this one back: the rest of the money may still be on another payment.
+    if (!reserved) {
+      byHand.push(paymentId);
+      continue;
     }
+    refunds.push(reserved);
+    left -= cents;
+  }
+  if (left > 0) await flagPayments(tx, byHand);
+  return { amountCents: total, refunds };
+}
+
+/**
+ * Asks the providers for refunds that were written down. What a provider does not pay back stays due: the order page
+ * shows it, flagged, and a person settles it.
+ */
+export async function payReservedRefunds(reserved: { amountCents: number; refunds: ReservedRefund[] }): Promise<OrderRefundResult> {
+  const result: OrderRefundResult = { doneCents: 0, pendingCents: 0, leftCents: reserved.amountCents };
+  for (const r of reserved.refunds) {
+    const status = await askForRefund(r, { flagFailure: true });
+    if (status === "failed") continue;
+    result.leftCents -= r.amountCents;
+    if (status === "done") result.doneCents += r.amountCents;
+    else result.pendingCents += r.amountCents;
   }
   return result;
 }
@@ -291,7 +373,17 @@ export async function refundOrderViaProvider(
 async function settleRefund(
   refundId: string,
   answer: { state: RefundStatus; providerRefundId: string | null },
-  now = new Date(),
+  {
+    now = new Date(),
+    from = "pending",
+    flagFailure = false,
+  }: {
+    now?: Date;
+    /** The status it was read with. */
+    from?: "pending" | "done";
+    /** Nobody who can act on it sees the answer: a refund that failed is flagged on the order. */
+    flagFailure?: boolean;
+  } = {},
 ): Promise<RefundStatus> {
   return db().transaction(async (tx) => {
     const [ref] = await tx
@@ -303,12 +395,13 @@ async function settleRefund(
     // The order first, as everywhere else (addRefund, applyState).
     await lockRow(tx, order, ref.orderId, "order_not_found");
     const row = await lockRow(tx, refund, refundId, "order_not_found");
-    if (row.status !== "pending") return row.status;
+    if (row.status !== from) return row.status;
     await tx
       .update(refund)
       .set({ status: answer.state, providerRefundId: answer.providerRefundId ?? row.providerRefundId, checkedAt: now })
       .where(eq(refund.id, refundId));
-    if (answer.state === "done") await clearAttentionWhenPaidBack(tx, row.paymentId);
+    if (answer.state === "done") await clearAttentionWhenPaidBack(tx, ref.orderId, row.paymentId);
+    if (answer.state === "failed" && flagFailure) await flagPayments(tx, [row.paymentId]);
     return answer.state;
   });
 }
@@ -345,7 +438,7 @@ export async function settleRefundByHand(
     if (!row) throw new DomainError("refund_not_found");
     if (!refundNeedsAttention(row, now)) throw new DomainError("refund_not_stuck");
     await tx.update(refund).set({ status: outcome }).where(eq(refund.id, refundId));
-    if (outcome === "done") await clearAttentionWhenPaidBack(tx, row.paymentId);
+    if (outcome === "done") await clearAttentionWhenPaidBack(tx, orderId, row.paymentId);
     await recordChange(tx, actor, {
       action: "order.refund_settle",
       entity: { type: "order", id: orderId, label: theOrder.number },
@@ -404,12 +497,49 @@ export async function reconcileRefunds(now = new Date()): Promise<{ checked: num
         logger.error({ refundId: r.id, provider: r.provider }, "a pending refund cannot be checked with its provider");
         continue;
       }
-      await settleRefund(r.id, answer);
+      await settleRefund(r.id, answer, { now, flagFailure: true });
       checked++;
     } catch (err) {
       failed++;
       logger.warn({ err, refundId: r.id, provider: r.provider }, "checking a pending refund failed; trying again later");
     }
   }
+  await recheckDoneRefunds(now);
   return { checked, failed };
+}
+
+/** A bank can send a refund back weeks after the provider called it done (Stripe: up to 30 days). */
+const REFUND_RECHECK_DAYS = 30;
+const REFUND_RECHECK_EVERY_MS = 24 * 3600_000;
+const REFUND_RECHECK_BATCH = 10;
+
+/** Asks once a day whether money that went back stayed there; when it did not, it is due again and the order is flagged. */
+async function recheckDoneRefunds(now: Date): Promise<void> {
+  const before = (ms: number) => new Date(now.getTime() - ms);
+  const rows = await db()
+    .select({ id: refund.id, providerRefundId: refund.providerRefundId, provider: payment.provider })
+    .from(refund)
+    .innerJoin(payment, eq(payment.id, refund.paymentId))
+    .where(
+      and(
+        eq(refund.status, "done"),
+        eq(refund.mode, "api"),
+        isNotNull(refund.providerRefundId),
+        gt(refund.createdAt, before(REFUND_RECHECK_DAYS * 24 * 3600_000)),
+        lt(refund.checkedAt, before(REFUND_RECHECK_EVERY_MS)),
+      ),
+    )
+    .orderBy(asc(refund.checkedAt))
+    .limit(REFUND_RECHECK_BATCH);
+  for (const r of rows) {
+    // Also when it cannot be asked: tomorrow is soon enough.
+    await db().update(refund).set({ checkedAt: now }).where(eq(refund.id, r.id));
+    try {
+      const configured = await configuredProvider(r.provider);
+      const answer = await configured?.provider.getRefund?.(configured.ctx, r.providerRefundId!);
+      if (answer?.state === "failed") await settleRefund(r.id, answer, { now, from: "done", flagFailure: true });
+    } catch (err) {
+      logger.warn({ err, refundId: r.id, provider: r.provider }, "checking a paid refund again failed");
+    }
+  }
 }

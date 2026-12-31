@@ -85,8 +85,9 @@ function createAuth() {
     // NODE_ENV never turns it off. Tests sign in many times in a row.
     rateLimit: { enabled: config.NODE_ENV !== "test" },
     // Our own PATCH /api/v1/me changes the name (with its rules); the generic Better Auth
-    // endpoint would bypass them and accept fields like `image`.
-    disabledPaths: ["/update-user"],
+    // endpoint would bypass them and accept fields like `image`. The other two are not used here and say whether a
+    // password is right without counting the wrong ones (PASSWORD_CHECKS).
+    disabledPaths: ["/update-user", "/verify-password", "/two-factor/get-totp-uri"],
     // Sliding: each day of use extends it. the session check below also ends sessions
     // after an absolute maximum (SESSION_MAX_SECONDS).
     session: {

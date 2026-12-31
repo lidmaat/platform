@@ -353,10 +353,9 @@ async function fillCart(c: Context, tickets: number, fill: (token: string | null
   networkHolds.refuseWhenOver(c.req.raw.headers, token, tickets);
   const cart = await fill(token);
   networkHolds.record(c.req.raw.headers, cart.token ?? token!, cart);
-  if (cart.token) {
-    newBaskets.count(c.req.raw.headers);
-    setCartCookie(c, cart.token, cart.expiresAt);
-  }
+  if (cart.token) newBaskets.count(c.req.raw.headers);
+  // Every time: a basket that started again, or an offer that lost its extra time, ends at another moment.
+  setCartCookie(c, cart.token ?? token!, cart.expiresAt);
   return view(cart);
 }
 

@@ -5,7 +5,8 @@ import { db } from "@/db";
 import { emailLog } from "@/db/schema";
 import { env } from "@/env";
 import { logger } from "@/server/logger";
-import { displayName, getOrganization } from "@/modules/organization";
+import type { Locale } from "@/core/locale";
+import { displayName, getOrganization, organizationName } from "@/modules/organization";
 import { EMAIL_QUEUE } from "@/server/queue";
 // Straight from the file: the orders barrel would load checkout, holds and the rest into the worker.
 import { renderTicketPdf } from "@/modules/orders/ticket-pdf";
@@ -51,6 +52,15 @@ export function needsStartTls(smtpUrl: string, allowPlain = false): boolean {
 }
 
 /**
+ * The sender: the organization's name with the address of MAIL_FROM (SPF and DKIM are set up for that one).
+ * Name and address apart, so nodemailer escapes the name.
+ */
+export function mailSender(mailFrom: string, org: Parameters<typeof organizationName>[0] | null, locale: Locale) {
+  if (!org) return mailFrom;
+  return { name: organizationName(org, locale), address: /<([^<>]+)>\s*$/.exec(mailFrom)?.[1] ?? mailFrom.trim() };
+}
+
+/**
  * Sends one queued mail and records the outcome in email_log. Throws on failure so pg-boss
  * retries; `lastAttempt` marks the log as failed instead of queued.
  */
@@ -86,6 +96,7 @@ export async function deliverEmail(job: EmailJob, options: { transport: Transpor
       organizationName: displayName(org, log.locale),
       appUrl: env().APP_URL,
       brandColor: org?.brandColor,
+      canReply: !!org?.contactEmail,
     });
     // The tickets are drawn now, not when the mail was queued: the PDF always shows the tickets as they are.
     const attachments = template === "orderConfirmed" ? await ticketAttachment((data as { token: string }).token) : undefined;
@@ -96,7 +107,8 @@ export async function deliverEmail(job: EmailJob, options: { transport: Transpor
       return;
     }
     info = await options.transport.sendMail({
-      from: env().MAIL_FROM,
+      from: mailSender(env().MAIL_FROM, org, log.locale),
+      replyTo: org?.contactEmail ?? undefined,
       to: log.toEmail,
       subject: mail.subject,
       html: mail.html,

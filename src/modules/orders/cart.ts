@@ -2,7 +2,7 @@ import { and, asc, eq, isNull, ne, sql } from "drizzle-orm";
 import { DomainError } from "@/core/errors";
 import { DEFAULT_SEAT_HOLD_MINUTES, holdDeadline, holdExpired, MAX_SEAT_HOLD_MINUTES, MIN_SEAT_HOLD_MINUTES } from "@/core/orders";
 import { db, one, type Reader, type Tx } from "@/db";
-import { event, order, orderLine, organization, performance, seat, subscription, ticketType } from "@/db/schema";
+import { event, order, orderLine, organization, performance, performanceSeat, seat, subscription, ticketType } from "@/db/schema";
 import { type PassDate } from "@/core/events";
 import { type LocalizedText } from "@/core/text";
 import { passDatesOfTypes, shownPassDates } from "@/modules/events/places";
@@ -145,6 +145,24 @@ export async function restartIfEmpty(tx: Tx, cart: typeof order.$inferSelect, no
       .where(eq(order.id, cart.id))
       .returning(),
   );
+}
+
+/** Whether the basket is an offer of the waiting list, with more than the normal time. */
+export const hasOfferTime = async (tx: Tx, cart: typeof order.$inferSelect, now: Date) =>
+  cart.expiresAt !== null && cart.expiresAt > holdDeadline(now, await seatHoldMinutes(tx));
+
+/**
+ * An offer of the waiting list holds its places for hours. Once the buyer adds something, the basket gets the normal time, or
+ * everything they add would be held that long too.
+ */
+export async function endOfferTime(tx: Tx, cart: typeof order.$inferSelect, now: Date): Promise<typeof order.$inferSelect> {
+  if (!(await hasOfferTime(tx, cart, now))) return cart;
+  const expiresAt = holdDeadline(now, await seatHoldMinutes(tx));
+  await tx
+    .update(performanceSeat)
+    .set({ holdExpiresAt: expiresAt })
+    .where(and(eq(performanceSeat.orderId, cart.id), eq(performanceSeat.status, "held")));
+  return one(await tx.update(order).set({ expiresAt }).where(eq(order.id, cart.id)).returning());
 }
 
 /** What the basket holds, in a stable order. */

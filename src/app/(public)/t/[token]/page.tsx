@@ -89,7 +89,11 @@ export default async function OrderPage({ params }: PageProps<"/t/[token]">) {
       <div className="max-w-2xl space-y-6">
         <header className="space-y-1">
           <h1 className="text-3xl font-bold text-brand-dark">{t("title", { number: order.number })}</h1>
-          <p className="text-muted-foreground">{t("orderedBy", { name: order.buyerName, email: order.buyerEmail })}</p>
+          <p className="text-muted-foreground">
+            {order.buyerEmail
+              ? t("orderedBy", { name: order.buyerName, email: order.buyerEmail })
+              : t("orderedByName", { name: order.buyerName })}
+          </p>
         </header>
         <div role="status" className="space-y-3 rounded-xl border bg-card p-4">
           <p>{status}</p>

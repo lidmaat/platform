@@ -62,7 +62,7 @@ async function cameraPermission(): Promise<PermissionState | null> {
 export type ScanSession = {
   /** The performance being scanned for. */
   selectedPerformance: ScanPerformance | null;
-  /** The counter to show: the last scan's while a result is up, else the last known one, else the page's. */
+  /** The counter to show: the last one a scan gave, else the page's. */
   counts: ScanCounts | null;
   cameraError: CameraError | null;
   /** Starts the camera again after an error (the person allowed it, or plugged one in). */
@@ -76,6 +76,8 @@ export type ScanSession = {
   relatedTickets: ScanSearchHit[];
   videoRef: RefObject<HTMLVideoElement | null>;
   dismissResult: () => void;
+  /** The counter after letting in someone else of the order of result `sequence`. */
+  updateCounts: (sequence: number, counts: ScanCounts) => void;
   /** Scans a ticket picked in the manual search (its code), like the camera does with a QR. */
   scanCode: (code: string) => void;
   /** While true, decodes are ignored (a picker is open over the camera); the camera keeps running. */
@@ -121,7 +123,8 @@ export function useScanSession(performances: ScanPerformance[], performanceId: s
           pausedUntilRef.current = Date.now() + PAUSE_AFTER_ANSWER_MS;
           const outcome = result.data;
           dispatch({ type: "answered", request, outcome });
-          beeper?.beep(resultToColor(outcome.result));
+          const color = resultToColor(outcome.result);
+          beeper?.beep(color);
           vibrate();
 
           // The other tickets and the extras of the same order. An answer for an older scan is dropped.
@@ -143,10 +146,12 @@ export function useScanSession(performances: ScanPerformance[], performanceId: s
   const handleScan = useCallback(
     (qrText: string) => {
       const now = Date.now();
-      if (pausedRef.current || sendingRef.current || now < pausedUntilRef.current) return;
+      const previous = lastScanRef.current;
+      const repeat = isRepeatScan(previous, qrText, performanceId, now);
+      if (repeat && previous) previous.seenAt = now;
       // Same QR as the last scan (still in front of the camera): do nothing.
-      if (isRepeatScan(lastScanRef.current, qrText, performanceId, now)) return;
-      const last: LastScan = { qr: qrText, performanceId };
+      if (repeat || pausedRef.current || sendingRef.current || now < pausedUntilRef.current) return;
+      const last: LastScan = { qr: qrText, performanceId, seenAt: now };
       lastScanRef.current = last;
       send({ qr: qrText }, last);
     },
@@ -222,6 +227,8 @@ export function useScanSession(performances: ScanPerformance[], performanceId: s
     dispatch({ type: "dismissed" });
   }, [beeper]);
 
+  const updateCounts = useCallback((sequence: number, counts: ScanCounts) => dispatch({ type: "counted", sequence, counts }), []);
+
   const setPaused = useCallback((paused: boolean) => {
     pausedRef.current = paused;
     // Closing the picker: the ticket in front of the camera is not scanned in the same moment.
@@ -232,8 +239,8 @@ export function useScanSession(performances: ScanPerformance[], performanceId: s
 
   return {
     selectedPerformance,
-    // The counter follows the last scan while a result is shown, else the performance's own counts
-    counts: state.result?.counts ?? state.counts ?? selectedPerformance?.counts ?? null,
+    // The counter follows the last scan that had one (a code that is no ticket has none), else the performance's own counts
+    counts: state.counts ?? selectedPerformance?.counts ?? null,
     cameraError,
     retryCamera,
     checking: state.phase === "sending",
@@ -242,6 +249,7 @@ export function useScanSession(performances: ScanPerformance[], performanceId: s
     relatedTickets,
     videoRef,
     dismissResult,
+    updateCounts,
     scanCode,
     setPaused,
   };

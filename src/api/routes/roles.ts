@@ -4,7 +4,7 @@ import { createRole, deleteRole, listRoles, updateRole } from "@/modules/staff";
 import { IdParams, LocalizedTextSchema, RequiredLocalizedTextSchema, actorOf, defineRoute } from "../kit";
 import { type StaffEnv } from "../middleware";
 
-// The organization's roles (design doc 05 §6). Every staff member can read them (to see who may do what); making and changing
+// The organization's roles (design doc 05 §6). Who manages staff can read them (to give one to somebody); making and changing
 // them needs roles.manage. Nobody gives a role more than they may do themselves, nor changes their own role; the admin
 // role (every permission) cannot be changed or removed.
 

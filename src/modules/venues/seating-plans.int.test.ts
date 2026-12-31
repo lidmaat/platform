@@ -96,6 +96,10 @@ describe("seating plans", () => {
         { message: "table_incomplete", path: JSON.stringify({ table: "A" }) },
       ],
     });
+    // Cells that can be read, but a hall far larger than a plan can be.
+    const huge = { info: {}, TLayout: Array.from({ length: 200 }, () => Array.from({ length: 20 }, () => Array(100).fill(""))) };
+    const refused = await call("POST", `/venues/${venueId}/seating-plans/import`, admin, { format: "grid-v1", data: huge });
+    expect(await refused.json()).toMatchObject({ code: "import_failed" });
     expect(
       await (await call("POST", `/venues/${venueId}/seating-plans/import`, admin, { format: "grid-v1", data: "nope" })).json(),
     ).toMatchObject({
@@ -114,6 +118,10 @@ describe("seating plans", () => {
     expect(saved.seatCount).toBe(plan.seatCount);
     const reloaded = (await (await call("GET", `/seating-plans/${plan.id}`, admin)).json()) as Plan;
     expect(reloaded.layout.sections[0]!.groups[0]!.seats[0]!.tags).toEqual(["wheelchair"]);
+
+    // The same save again (its answer got lost): stored already.
+    const again = await call("PUT", `/seating-plans/${plan.id}/layout`, admin, { revision: 1, layout });
+    expect(await again.json()).toMatchObject({ revision: 2 });
 
     // A second editor still on revision 1.
     const stale = await call("PUT", `/seating-plans/${plan.id}/layout`, admin, { revision: 1, layout: plan.layout });

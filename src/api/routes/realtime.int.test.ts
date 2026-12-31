@@ -65,6 +65,12 @@ describe("realtime demo", () => {
       await reader.cancel();
     });
 
+    it("answers HEAD without opening a stream that nobody would close", async () => {
+      const head = () => api.request(url("/realtime/stream?room=demo"), { method: "HEAD", headers: { "x-forwarded-for": "203.0.113.9" } });
+      for (let i = 0; i <= STREAM_LIMITS.perClient; i++) expect((await head()).status).toBe(200);
+      expect(roomStats().rooms).toBe(0);
+    });
+
     it("limits the open streams per client", async () => {
       const open = async (ip: string) => api.request(url("/realtime/stream?room=demo"), { headers: { "x-forwarded-for": ip } });
       const streams = await Promise.all(Array.from({ length: STREAM_LIMITS.perClient }, () => open("203.0.113.7")));

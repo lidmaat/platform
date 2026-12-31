@@ -1,8 +1,9 @@
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import { createTranslator } from "use-intl/core";
 import { toCsv } from "@/core/csv";
 import type { Locale } from "@/core/locale";
 import { centsToInput } from "@/core/money";
+import { ticketShares } from "@/core/payments";
 import { type OrderChannel } from "@/core/orders";
 import { type LocalizedText, resolveText } from "@/core/text";
 import { db } from "@/db";
@@ -64,6 +65,10 @@ export async function listGuests(performanceId: string): Promise<GuestList | nul
       ...seatColumns,
       lineCents: orderLine.totalCents,
       quantity: orderLine.quantity,
+      // The place in its line decides its price to the cent, as on the order page.
+      persons: sql<number>`case when ${orderLine.seatId} is null then ${ticketType.persons} else 1 end`,
+      place: sql<number>`(select count(*)::int from ticket o where o.order_line_id = ${orderLine.id}
+        and (o.created_at, o.id) < (${ticket.createdAt}, ${ticket.id}))`,
       checkedInAt: checkedInAt([performanceId]),
     })
     .from(ticket)
@@ -87,8 +92,7 @@ export async function listGuests(performanceId: string): Promise<GuestList | nul
       channel: r.channel,
       ticketTypeName: r.ticketTypeName,
       seat: seatOf(r),
-      // A line with more places (no numbered seats): each ticket its share.
-      priceCents: Math.round(r.lineCents / r.quantity),
+      priceCents: ticketShares(r.lineCents, r.quantity, r.persons)[r.place]!,
       checkedInAt: r.checkedInAt,
     })),
   };

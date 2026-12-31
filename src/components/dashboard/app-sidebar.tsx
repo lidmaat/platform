@@ -58,6 +58,7 @@ import { settingsTabsFor } from "./settings-tabs";
 import { apiRequest } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { LinkSpinner } from "@/components/common/link-spinner";
 import { authClient } from "@/lib/auth-client";
 
 type NavItem = {
@@ -109,6 +110,7 @@ export function AppSidebar({
 }) {
   const t = useTranslations("dashboardNav");
   const pathname = usePathname();
+  const { setOpenMobile } = useSidebar();
   const visible = (item: NavItem) => !item.permission || (!!role && can(role, item.permission));
   const sections = SECTIONS.map((s) => ({ ...s, items: s.items.filter(visible) })).filter((s) => s.items.length > 0);
   // Settings opens on the first tab this role may see (the board: the audit trail).
@@ -121,7 +123,7 @@ export function AppSidebar({
       <SidebarHeader>
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton size="lg" render={<Link href={ROUTES.dashboard} />}>
+            <SidebarMenuButton size="lg" render={<Link href={ROUTES.dashboard} onClick={() => setOpenMobile(false)} />}>
               {logo ? (
                 <span className="flex size-8 shrink-0 items-center justify-center">
                   <OrganizationLogo logo={logo} alt="" sizes="32px" className="max-h-8 w-auto max-w-8" />
@@ -190,7 +192,7 @@ function UserMenu({
   const t = useTranslations("userMenu");
   const tCommon = useTranslations("common");
   const signOut = useSignOut();
-  const { isMobile } = useSidebar();
+  const { isMobile, setOpenMobile } = useSidebar();
 
   return (
     <SidebarMenu>
@@ -222,7 +224,7 @@ function UserMenu({
               </DropdownMenuLabel>
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
-            <DropdownMenuItem render={<Link href={ROUTES.account} />}>
+            <DropdownMenuItem render={<Link href={ROUTES.account} onClick={() => setOpenMobile(false)} />}>
               <UserCogIcon />
               {t("account")}
             </DropdownMenuItem>
@@ -269,7 +271,7 @@ function NavLink({ item, active }: { item: NavItem; active: boolean }) {
         render={<Link href={item.href} aria-current={active ? "page" : undefined} />}
         onClick={() => setOpenMobile(false)}
       >
-        <item.icon />
+        <LinkSpinner icon={item.icon} />
         <span>{t(item.label)}</span>
       </SidebarMenuButton>
     </SidebarMenuItem>
@@ -308,7 +310,13 @@ function VersionFooter({ current, update }: { current: string; update: Available
                   <li>
                     {t("stepBackup")}
                     <pre className="mt-1 overflow-x-auto rounded-md bg-muted px-3 py-2 font-mono text-xs select-all">
-                      docker compose -f compose.prod.yaml restart backup
+                      docker compose -f compose.prod.yaml restart backup && docker compose -f compose.prod.yaml logs -f --since 1m backup
+                    </pre>
+                  </li>
+                  <li>
+                    {t("stepFiles")}
+                    <pre className="mt-1 overflow-x-auto rounded-md bg-muted px-3 py-2 font-mono text-xs select-all">
+                      git fetch --tags && git checkout v{update.version}
                     </pre>
                   </li>
                   <li>
@@ -318,7 +326,8 @@ function VersionFooter({ current, update }: { current: string; update: Available
                   <li>
                     {t("stepPull")}
                     <pre className="mt-1 overflow-x-auto rounded-md bg-muted px-3 py-2 font-mono text-xs select-all">
-                      docker compose -f compose.prod.yaml pull && docker compose -f compose.prod.yaml up -d
+                      docker compose -f compose.prod.yaml pull && docker compose -f compose.prod.yaml up -d && docker compose -f
+                      compose.prod.yaml restart caddy
                     </pre>
                   </li>
                 </ol>

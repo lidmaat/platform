@@ -147,7 +147,7 @@ describe("createPayment", () => {
     mocks.create.mockResolvedValueOnce(session());
     await stripeProvider.createPayment(ctx(), input);
     expect(mocks.clients).toEqual([
-      { key: "rk_test_4eC39HqLyjWDarjtT1zdp7dc", config: { apiVersion: "2026-11-18.endive", timeout: 8000, maxNetworkRetries: 0 } },
+      { key: "rk_test_4eC39HqLyjWDarjtT1zdp7dc", config: { apiVersion: "2026-12-16.endive", timeout: 8000, maxNetworkRetries: 0 } },
     ]);
   });
 

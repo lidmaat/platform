@@ -1,3 +1,5 @@
+import { splitCents } from "./money";
+
 // Payments (design doc 02 §2.10, design doc 03 §payment): the words every provider and page share.
 
 /** `test` is a stand-in that pays on a screen of our own: development and tests only, never in production. */
@@ -61,8 +63,12 @@ export function refundNeedsAttention(
   return now.getTime() - (r.checkedAt ?? r.createdAt).getTime() > REFUND_ATTENTION_AFTER_MS;
 }
 
-/** One line of an order, to know what it is still worth: it loses the value of its cancelled tickets (or extras). */
-export type KeptLine = { quantity: number; totalCents: number; cancelled: number };
+/** What each ticket of an order line cost, to the cent: the line over its (family) tickets, and a family ticket over its `persons`. */
+export const ticketShares = (totalCents: number, quantity: number, persons: number): number[] =>
+  splitCents(totalCents, quantity / persons).flatMap((cents) => splitCents(cents, persons));
+
+/** One line of an order, to know what it is still worth: it loses the value of its cancelled tickets (or extras), by their place in the line. */
+export type KeptLine = { quantity: number; totalCents: number; persons: number; cancelled: readonly number[] };
 
 /**
  * What an order keeps of the money paid for it (design doc 03 §10, invariant 4): for a confirmed order what it cost less
@@ -70,8 +76,13 @@ export type KeptLine = { quantity: number; totalCents: number; cancelled: number
  */
 export function keptCents(confirmed: boolean, lines: readonly KeptLine[]): number {
   if (!confirmed) return 0;
-  return lines.reduce((sum, l) => sum + Math.round((l.totalCents * Math.max(0, l.quantity - l.cancelled)) / l.quantity), 0);
+  const kept = lines.flatMap((l) => ticketShares(l.totalCents, l.quantity, l.persons).filter((_, i) => !l.cancelled.includes(i)));
+  return kept.reduce((sum, cents) => sum + cents, 0);
 }
+
+export type OrderMoney = { keptCents: number; paidCents: number; refundedCents: number };
+
+const surplusCents = (o: OrderMoney) => o.paidCents - o.refundedCents - o.keptCents;
 
 /**
  * How much of one payment can still be paid back: what is left of it, as long as the order still keeps what it is
@@ -79,10 +90,18 @@ export function keptCents(confirmed: boolean, lines: readonly KeptLine[]): numbe
  */
 export function refundableCents(
   thePayment: { status: PaymentStatus; amountCents: number; refundedCents: number },
-  theOrder: { keptCents: number; paidCents: number; refundedCents: number },
+  theOrder: OrderMoney,
 ): number {
   if (thePayment.status !== "paid") return 0;
-  const left = thePayment.amountCents - thePayment.refundedCents;
-  const surplus = theOrder.paidCents - theOrder.refundedCents - theOrder.keptCents;
-  return Math.max(0, Math.min(left, surplus));
+  return Math.max(0, Math.min(thePayment.amountCents - thePayment.refundedCents, surplusCents(theOrder)));
 }
+
+/** How much can go back over all payments together: each may have room for the same surplus (paid twice). */
+export const refundableTotal = (perPayment: readonly number[], theOrder: OrderMoney): number =>
+  Math.max(
+    0,
+    Math.min(
+      perPayment.reduce((sum, cents) => sum + cents, 0),
+      surplusCents(theOrder),
+    ),
+  );

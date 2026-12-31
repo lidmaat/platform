@@ -4,9 +4,10 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 import { LEAVING, useProblemText, useSubmit } from "@/lib/forms";
 import { apiRequest } from "@/lib/api-client";
+import { BusyButton } from "@/components/common/busy-button";
 
 /** Where a payment is made: a link, and for apps a QR code that holds an address. */
 export type PaymentTarget = { checkoutUrl: string | null; qrPayload: string | null };
@@ -43,10 +44,10 @@ export function PayButton({ token, live }: { token: string; /** The payment that
       {target?.qrPayload ? (
         <AppPayment target={target} />
       ) : (
-        <Button
+        <BusyButton
           type="button"
           className="h-11 px-4 text-base"
-          disabled={pending}
+          pending={pending}
           onClick={() =>
             void submit(async () => {
               const result = await apiRequest("POST", "/orders/{token}/payments", { params: { token } });
@@ -62,7 +63,7 @@ export function PayButton({ token, live }: { token: string; /** The payment that
           }
         >
           {target ? t("payResume") : t("pay")}
-        </Button>
+        </BusyButton>
       )}
     </div>
   );

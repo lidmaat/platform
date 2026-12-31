@@ -15,7 +15,7 @@ const PLAN = "Theateropstelling";
 const EVENT = "Sneeuwwitje";
 const year = new Date().getFullYear() + 1;
 const PERFORMANCE = `/e/sneeuwwitje/${year}-04-11-1500`;
-const BUYER = { first: "Noor", last: "Claes", email: "noor.claes@e2e.lidmaat.test" };
+const BUYER = { first: "Noor", last: "Şahin", email: "noor.claes@e2e.lidmaat.test" };
 
 /** A visitor: no staff session, a fresh basket. */
 async function visitor(browser: Browser): Promise<Page> {
@@ -94,6 +94,8 @@ test("a buyer picks two seats, orders them and gets the tickets", async ({ brows
   expect(pdf.status()).toBe(200);
   expect(pdf.headers()["content-type"]).toContain("application/pdf");
   expect((await pdf.body()).subarray(0, 5).toString()).toBe("%PDF-");
+  // The fonts every reader has cannot write this name: the built server found the ones to embed.
+  expect((await pdf.body()).toString("latin1")).toContain("+IBMPlexSans-Bold");
 
   // Another visitor sees those seats as taken.
   const other = await visitor(browser);
@@ -112,6 +114,18 @@ test("the order is in the dashboard, and the scanner page passes axe", async ({ 
       .first(),
   ).toBeVisible();
   await expectNoViolations(page);
+
+  // The search belongs to the address: gone from the address by the sidebar, gone from the field; back again with "back".
+  const search = page.getByRole("searchbox").first();
+  await search.pressSequentially("niemand");
+  await expect(page).toHaveURL(/q=niemand/);
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue("niemand");
+  await page.getByRole("link", { name: "Bestellingen" }).first().click();
+  await expect(page).toHaveURL(/orders$/);
+  await expect(search).toHaveValue("");
+  await page.goBack();
+  await expect(search).toHaveValue("niemand");
 
   await page.goto("/dashboard/tickets/scan");
   await expect(page.getByText(/Pinokkio|Sneeuwwitje/).first()).toBeVisible();

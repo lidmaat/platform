@@ -6,13 +6,13 @@ import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { OrganizationLogo } from "@/components/brand/brand";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
 import { FieldDescription, FieldLabel } from "@/components/ui/field";
 import { type FilePurpose, MAX_UPLOAD_BYTES, MAX_UPLOAD_MB } from "@/core/files";
 import type { FileView } from "@/modules/files";
 import { apiRequest } from "@/lib/api-client";
 import { useProblemText } from "@/lib/forms";
 import { cn } from "@/lib/utils";
+import { BusyButton } from "@/components/common/busy-button";
 
 const ACCEPT = "image/png,image/jpeg,image/webp,image/svg+xml";
 
@@ -121,15 +121,15 @@ export function ImageField({
           )}
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="outline" disabled={pending} onClick={() => input.current?.click()}>
+          <BusyButton type="button" variant="outline" pending={pending} onClick={() => input.current?.click()}>
             <ImageUpIcon />
             {pending ? t("uploading") : current ? t("replace") : t("choose")}
-          </Button>
+          </BusyButton>
           {current && (
-            <Button type="button" variant="ghost" disabled={pending} onClick={remove}>
+            <BusyButton type="button" variant="ghost" pending={pending} onClick={remove}>
               <Trash2Icon />
               {t("remove")}
-            </Button>
+            </BusyButton>
           )}
         </div>
         <input

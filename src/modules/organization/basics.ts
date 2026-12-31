@@ -18,6 +18,8 @@ export type OrganizationBasics = {
   timezone: string;
   /** #rrggbb, or null for Lidmaat's own petrol. */
   brandColor: string | null;
+  /** Where replies to the mails go. */
+  contactEmail: string | null;
 };
 
 /** The organization of this instance, or null before setup. */
@@ -30,6 +32,7 @@ export async function getOrganization(q: Reader = db()): Promise<OrganizationBas
       enabled: organization.enabledLocales,
       timezone: organization.timezone,
       brandColor: organization.brandColor,
+      contactEmail: organization.contactEmail,
     })
     .from(organization)
     .limit(1);

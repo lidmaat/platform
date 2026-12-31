@@ -6,7 +6,7 @@ import { type Problem } from "@/core/errors";
 import { resolveText } from "@/core/text";
 import { apiRequest, settle } from "@/lib/api-client";
 import { formatSeat, formatTicketType } from "./format";
-import { hasTicket, type OrderExtra, orderExtras, type ScanCounts, type ScanSearchHit } from "./scan-core";
+import { type ApiScanResult, hasTicket, type OrderExtra, orderExtras, type ScanSearchHit } from "./scan-core";
 import { type ScanSession } from "./use-scan-session";
 
 // The scanned order in the scan mode (scan-mode.tsx): its tickets, to let the others in at the door, and its extras, to hand out.
@@ -21,6 +21,8 @@ type GroupMember = {
   seat: string | null;
   /** When it was let in (ISO), null while not. */
   checkedInAt: string | null;
+  /** Why it was not let in from here, null when it was not tried or went in. */
+  refused: ApiScanResult["result"] | null;
   /** The code to send to POST /scan; null for the scanned ticket itself. */
   code: string | null;
   /** The ticket that was just scanned. */
@@ -36,8 +38,6 @@ export type OrderGroup = {
   /** Its extras: not let in, so not in the counts above, and handed out one by one. */
   extras: OrderExtra[];
   checkedInCount: number;
-  /** The counter as the last check-in of the group gave it, else null (use the session's). */
-  counts: ScanCounts | null;
   busy: boolean;
   error: Problem | null;
   /** Lets the given tickets in, or hands out an extra: one POST /scan each (the same as scanning them). */
@@ -47,7 +47,7 @@ export type OrderGroup = {
 type LocalGroupState = {
   sequence: number;
   checked: Record<string, string>;
-  counts: ScanCounts | null;
+  refused: Record<string, ApiScanResult["result"]>;
   busy: boolean;
   error: Problem | null;
 };
@@ -56,11 +56,16 @@ type LocalGroupState = {
  * The tickets of the scanned ticket's order, with what was let in from this screen. The local part belongs to one
  * result (its `sequence`): a new scan starts from the server's answer again.
  */
-export function useOrderGroup(result: ScanResult | null, related: ScanSearchHit[], performanceId: string | null): OrderGroup {
+export function useOrderGroup(
+  result: ScanResult | null,
+  related: ScanSearchHit[],
+  performanceId: string | null,
+  updateCounts: ScanSession["updateCounts"],
+): OrderGroup {
   const locale = useLocale();
-  const [local, setLocal] = useState<LocalGroupState>({ sequence: -1, checked: {}, counts: null, busy: false, error: null });
+  const [local, setLocal] = useState<LocalGroupState>({ sequence: -1, checked: {}, refused: {}, busy: false, error: null });
   const sequence = result?.sequence ?? -1;
-  const mine = local.sequence === sequence ? local : { sequence, checked: {}, counts: null, busy: false, error: null };
+  const mine = local.sequence === sequence ? local : { sequence, checked: {}, refused: {}, busy: false, error: null };
 
   const members: GroupMember[] = [];
   const outcome = result?.outcome;
@@ -78,6 +83,7 @@ export function useOrderGroup(result: ScanResult | null, related: ScanSearchHit[
       ticketType: formatTicketType(ticket.ticketTypeName, locale),
       seat: ticket.seat ? formatSeat(ticket.seat) : null,
       checkedInAt: scannedIn,
+      refused: null,
       code: null,
       current: true,
       cancelled: outcome.result === "cancelled",
@@ -92,6 +98,7 @@ export function useOrderGroup(result: ScanResult | null, related: ScanSearchHit[
         ticketType: resolveText(hit.ticketTypeName, locale, locale),
         seat: hit.seat ? formatSeat(hit.seat) : null,
         checkedInAt: mine.checked[hit.ticketId] ?? (hit.checkedInAt ? String(hit.checkedInAt) : null),
+        refused: mine.refused[hit.ticketId] ?? null,
         code: hit.code,
         current: false,
         cancelled: hit.status !== "valid",
@@ -105,7 +112,7 @@ export function useOrderGroup(result: ScanResult | null, related: ScanSearchHit[
   const checkIn = useCallback(
     async (items: { id: string; code: string | null }[]) => {
       if (!performanceId) return;
-      setLocal((prev) => ({ ...(prev.sequence === sequence ? prev : { sequence, checked: {}, counts: null }), busy: true, error: null }));
+      setLocal((prev) => ({ ...(prev.sequence === sequence ? prev : { sequence, checked: {}, refused: {} }), busy: true, error: null }));
       for (const { id, code } of items) {
         if (!code) continue;
         const answer = await settle(() =>
@@ -127,18 +134,17 @@ export function useOrderGroup(result: ScanResult | null, related: ScanSearchHit[
                   ? o.handedOut.at
                   : null;
         setLocal((prev) =>
-          prev.sequence === sequence
-            ? {
-                ...prev,
-                checked: at ? { ...prev.checked, [id]: at } : prev.checked,
-                counts: hasTicket(o) && o.counts ? o.counts : prev.counts,
-              }
-            : prev,
+          prev.sequence !== sequence
+            ? prev
+            : at
+              ? { ...prev, checked: { ...prev.checked, [id]: at } }
+              : { ...prev, refused: { ...prev.refused, [id]: o.result } },
         );
+        if (hasTicket(o) && o.counts) updateCounts(sequence, o.counts);
       }
       setLocal((prev) => (prev.sequence === sequence ? { ...prev, busy: false } : prev));
     },
-    [performanceId, sequence],
+    [performanceId, sequence, updateCounts],
   );
 
   return {
@@ -146,7 +152,6 @@ export function useOrderGroup(result: ScanResult | null, related: ScanSearchHit[
     pending,
     extras: outcome ? orderExtras(outcome, related, mine.checked) : [],
     checkedInCount: members.filter((m) => m.checkedInAt !== null).length,
-    counts: mine.counts,
     busy: mine.busy,
     error: mine.error,
     checkIn,

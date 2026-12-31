@@ -3,10 +3,9 @@
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import Link from "next/link";
 import { useState } from "react";
-import { DataTable } from "@/components/dashboard/crud";
+import { ConfirmDialog, DataTable, useConfirm } from "@/components/dashboard/crud";
 import { FormError, Section, type Status, StatusAlert } from "@/components/dashboard/page-parts";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -18,6 +17,7 @@ import { submitHandler, useApiAction } from "@/lib/forms";
 import { tableLink } from "@/lib/utils";
 import { zonedInput, zonedInputTime } from "@/lib/zoned-input";
 import type { RenewalRow, RenewalStart } from "@/modules/subscriptions";
+import { BusyButton } from "@/components/common/busy-button";
 
 /** Last season's subscribers keep their seats until a day the organization chooses: starting that, and how far they are. */
 export function Renewals({
@@ -58,25 +58,27 @@ export function Renewals({
     const until = zonedInputTime(String(form.get("until") ?? ""), timeZone);
     if (!until) return fail(t("untilRequired"));
     const fromId = from?.id ?? String(form.get("fromId"));
-    await run(async () => {
-      const result = await apiRequest("PUT", "/subscriptions/{id}/renewals", { params: { id: subscriptionId }, body: { fromId, until } });
-      if (result.ok) {
-        const { renewals: count, seats, mailed } = result.data;
-        setStatus({ ok: true, text: started && count === 0 ? t("changed") : t("startedResult", { count, seats, mailed }) });
-        setMissed(result.data.missed);
-      }
-      return result;
-    });
+    // Changing the end mails nobody.
+    if (started) await run(() => send({ fromId, until }));
+    else starting.ask({ fromId, until });
   }
 
-  async function remind() {
+  const send = async (body: { fromId: string; until: string }) => {
+    const result = await apiRequest("PUT", "/subscriptions/{id}/renewals", { params: { id: subscriptionId }, body });
+    if (result.ok) {
+      const { renewals: count, seats, mailed } = result.data;
+      setStatus({ ok: true, text: started && count === 0 ? t("changed") : t("startedResult", { count, seats, mailed }) });
+      setMissed(result.data.missed);
+    }
+    return result;
+  };
+  const starting = useConfirm(send);
+  const reminding = useConfirm(async () => {
     setStatus(null);
-    await run(async () => {
-      const result = await apiRequest("POST", "/subscriptions/{id}/renewals/remind", { params: { id: subscriptionId } });
-      if (result.ok) setStatus({ ok: true, text: t("reminded", { count: result.data.mailed }) });
-      return result;
-    });
-  }
+    const result = await apiRequest("POST", "/subscriptions/{id}/renewals/remind", { params: { id: subscriptionId } });
+    if (result.ok) setStatus({ ok: true, text: t("reminded", { count: result.data.mailed }) });
+    return result;
+  });
 
   if (!started && !mayManage) return null;
   return (
@@ -111,16 +113,30 @@ export function Renewals({
                 <FieldLabel htmlFor="until">{t("until")}</FieldLabel>
                 <Input id="until" name="until" type="datetime-local" required defaultValue={zonedInput(renewUntil, timeZone)} />
               </Field>
-              <Button type="submit" variant={started ? "outline" : "default"} disabled={pending} aria-busy={pending}>
+              <BusyButton type="submit" variant={started ? "outline" : "default"} pending={pending}>
                 {t(started ? "change" : "start")}
-              </Button>
+              </BusyButton>
               {started && open > 0 && (
-                <Button type="button" variant="outline" disabled={pending} onClick={() => void remind()}>
+                <BusyButton type="button" variant="outline" pending={pending} onClick={() => reminding.ask(true)}>
                   {t("remind", { count: open })}
-                </Button>
+                </BusyButton>
               )}
             </form>
           )}
+          <ConfirmDialog
+            {...starting.props}
+            title={t("startTitle")}
+            description={t("startBody")}
+            confirmLabel={t("start")}
+            destructive={false}
+          />
+          <ConfirmDialog
+            {...reminding.props}
+            title={t("remindTitle")}
+            description={t("remindBody", { count: open })}
+            confirmLabel={t("remind", { count: open })}
+            destructive={false}
+          />
           <FormError message={error} />
           <div role="status">
             <StatusAlert status={status} />

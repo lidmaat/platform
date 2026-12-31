@@ -59,7 +59,7 @@ export default async function OrderPage({ params }: PageProps<"/dashboard/ticket
   // A refund through the provider that the provider has not answered about for a while: a person settles it.
   const refundStuck = order.payments.some((p) => p.refunds.some((r) => r.needsAttention));
   // Money that came in and is still to go back: after a cancel, or paid on top of what the order costs.
-  const refundDue = order.payments.some((p) => p.refundableCents > 0);
+  const refundDue = order.refundableCents > 0;
   const mailName = (template: string) => (MAIL_TEMPLATES.has(template) ? t(`mailTemplates.${template as MailTemplate}`) : template);
   const cancellable = order.status === "confirmed" || order.status === "pending_payment";
   const severalDates = new Set(order.tickets.map((tk) => tk.startsAt.getTime())).size > 1;
@@ -378,7 +378,7 @@ export default async function OrderPage({ params }: PageProps<"/dashboard/ticket
               number={order.number}
               items={cancellableItems}
               paidLeftCents={paidLeftCents}
-              refundableCents={order.payments.reduce((sum, p) => sum + p.refundableCents, 0)}
+              refundableCents={order.refundableCents}
               canRefundViaProvider={order.payments.some((p) => p.status === "paid" && p.providerRefunds && p.amountCents > p.refundedCents)}
             />
           )}

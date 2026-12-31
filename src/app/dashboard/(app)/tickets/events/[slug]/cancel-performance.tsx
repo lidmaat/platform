@@ -19,6 +19,7 @@ import { CURRENCY } from "@/core/money";
 import { apiRequest } from "@/lib/api-client";
 import { useApiAction } from "@/lib/forms";
 import type { components } from "@/api/openapi-types";
+import { BusyButton } from "@/components/common/busy-button";
 
 type Impact = components["schemas"]["PerformanceCancelImpact"];
 type Result = components["schemas"]["CancelPerformanceResult"];
@@ -105,9 +106,11 @@ function CancelBody({
                 : t("doneBody", { count: result.orders })
               : !impact && !loadFailed
                 ? t("loading")
-                : !touches
-                  ? t("noOrders")
-                  : t("body", { orders: impact!.orders, tickets: impact!.tickets })}
+                : loadFailed
+                  ? t("loadFailed")
+                  : !touches
+                    ? t("noOrders")
+                    : t("body", { orders: impact!.orders, tickets: impact!.tickets })}
           </AlertDialogDescription>
         </AlertDialogHeader>
 
@@ -148,11 +151,6 @@ function CancelBody({
           </div>
         )}
 
-        {loadFailed && (
-          <Alert variant="destructive">
-            <AlertDescription>{t("loadFailed")}</AlertDescription>
-          </Alert>
-        )}
         {error && (
           <Alert variant="destructive" role="alert">
             <AlertDescription>{error}</AlertDescription>
@@ -167,15 +165,9 @@ function CancelBody({
           ) : (
             <>
               <AlertDialogCancel disabled={pending}>{t("keep")}</AlertDialogCancel>
-              <Button
-                type="button"
-                variant="destructive"
-                disabled={pending || (!impact && !loadFailed)}
-                aria-busy={pending}
-                onClick={confirm}
-              >
+              <BusyButton type="button" variant="destructive" pending={pending} disabled={!impact && !loadFailed} onClick={confirm}>
                 {t("confirm")}
-              </Button>
+              </BusyButton>
             </>
           )}
         </AlertDialogFooter>

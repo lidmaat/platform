@@ -20,6 +20,11 @@ test("two seats sold at the box office", async ({ page }) => {
   await page.getByLabel("Naam", { exact: true }).fill(BUYER.last);
   await page.getByRole("button", { name: /cash ontvangen/ }).click();
   await expect(page.getByText(/Bestelling .* verkocht/)).toBeVisible();
+  // The focus goes along with the result and the next sale: one Tab away is the first thing to do.
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("link", { name: "Tickets tonen" })).toBeFocused();
+  await page.getByRole("button", { name: "Nieuwe verkoop" }).click();
+  await expect(page.locator("form:focus")).toHaveCount(1);
 });
 
 test("a ticket found by name at the door: let in with the rest of its order, then already in", async ({ page }) => {

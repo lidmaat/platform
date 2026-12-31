@@ -90,6 +90,33 @@ describe("staff invite", () => {
   });
 });
 
+describe("the invitation to reply", () => {
+  const order = { firstName: "An", number: "A-1" };
+  type Options = Parameters<typeof renderEmail>[2];
+  const mails: [string, (o: Options) => ReturnType<typeof renderEmail>][] = [
+    ["an expired order", (o) => renderEmail("orderExpired", { ...order, eventSlug: "peter-pan" }, o)],
+    ["a cancelled order", (o) => renderEmail("orderCancelled", order, o)],
+    ["a refund", (o) => renderEmail("orderCancelled", { ...order, refundCents: 500 }, o)],
+    ["a refund on its way", (o) => renderEmail("orderCancelled", { ...order, refundCents: 500, refundSoon: true }, o)],
+    ["cancelled tickets", (o) => renderEmail("ticketsCancelled", { ...order, count: 1 }, o)],
+  ];
+
+  it.each(mails)("is in the mail about %s only when someone reads the replies", async (_, render) => {
+    for (const [locale, invitation] of [
+      ["nl", /antwoord .*op deze mail/i],
+      ["en", /reply to this mail/i],
+    ] as const) {
+      expect((await render({ ...options, locale, canReply: true })).text).toMatch(invitation);
+      expect((await render({ ...options, locale })).text).not.toMatch(invitation);
+    }
+  });
+
+  it("names the organization to someone who did pay, when a reply reaches nobody", async () => {
+    const { text } = await renderEmail("orderExpired", { ...order, eventSlug: "peter-pan" }, { ...options, locale: "en" });
+    expect(text).toContain("Did you pay? Contact De Planken");
+  });
+});
+
 describe("htmlToText", () => {
   it("keeps link targets and decodes entities", async () => {
     expect(htmlToText('<p>See <a href="https://x.be/a?b=1&amp;c=2">our site</a> &amp; more</p>')).toBe(
