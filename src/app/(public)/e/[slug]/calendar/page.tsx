@@ -89,7 +89,9 @@ export default async function CalendarPage({ params, searchParams }: PageProps<"
                   ) : (
                     <span className="block py-1.5 text-sm text-muted-foreground tabular-nums line-through">{label}</span>
                   )}
-                  {(p.sale !== "open" || p.availability !== "available") && <SaleBadge sale={p.sale} availability={p.availability} />}
+                  {(p.sale !== "open" || p.availability !== "available") && (
+                    <SaleBadge sale={p.sale} availability={p.availability} salesStartAt={p.salesStartAt} />
+                  )}
                 </li>
               );
             })}

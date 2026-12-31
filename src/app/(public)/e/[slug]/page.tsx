@@ -12,6 +12,7 @@ import { ROUTES, orderHref } from "@/core/constants";
 import { earlyText, passText, slotDays } from "@/core/events";
 import { zonedParts } from "@/core/time";
 import { resolveText } from "@/core/text";
+import { cn } from "@/lib/utils";
 import { findPublicEvent, type PublicEvent } from "@/modules/events";
 import { getLocaleSettings } from "@/modules/organization/request";
 
@@ -90,7 +91,11 @@ export default async function EventPage({ params }: PageProps<"/e/[slug]">) {
               <SaleBadge sale="open" availability="sold_out" />
             )
           ) : (
-            <p className="text-sm text-muted-foreground">{t("noneToOrder")}</p>
+            <p className={cn("text-sm", event.salesStartAt ? "font-medium" : "text-muted-foreground")}>
+              {event.salesStartAt
+                ? t("salesStart", { when: format.dateTime(event.salesStartAt, { dateStyle: "full", timeStyle: "short", timeZone }) })
+                : t("noneToOrder")}
+            </p>
           )}
         </section>
 
@@ -119,7 +124,9 @@ export default async function EventPage({ params }: PageProps<"/e/[slug]">) {
                         when
                       )}
                     </span>
-                    {(p.sale !== "open" || p.availability !== "available") && <SaleBadge sale={p.sale} availability={p.availability} />}
+                    {(p.sale !== "open" || p.availability !== "available") && (
+                      <SaleBadge sale={p.sale} availability={p.availability} salesStartAt={p.salesStartAt} />
+                    )}
                   </li>
                 );
               })}

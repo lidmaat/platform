@@ -43,7 +43,7 @@ export default async function SubscriptionBuyPage({ params }: PageProps<"/s/[slu
   );
   const sale =
     page.sale === "not_started" && page.salesStartAt
-      ? t("subscription.startsAt", { when: format.dateTime(page.salesStartAt, { dateStyle: "full", timeStyle: "short", timeZone }) })
+      ? t("salesStart", { when: format.dateTime(page.salesStartAt, { dateStyle: "full", timeStyle: "short", timeZone }) })
       : page.sale === "open"
         ? page.rates.length === 0 && t("subscription.closed")
         : t(page.sale === "ended" ? "subscription.ended" : "subscription.closed");

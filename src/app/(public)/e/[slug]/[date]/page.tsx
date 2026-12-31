@@ -110,6 +110,12 @@ export default async function PerformancePage({ params }: PageProps<"/e/[slug]/[
 
       {past && <p>{t("cart.cannotOrder")}</p>}
 
+      {p.salesStartAt && (
+        <p className="font-medium">
+          {t("salesStart", { when: format.dateTime(p.salesStartAt, { dateStyle: "full", timeStyle: "short", timeZone }) })}
+        </p>
+      )}
+
       {p.sale === "open" && !showPrices && <p>{t("noTicketTypes")}</p>}
 
       {canWait && (

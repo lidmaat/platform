@@ -2,10 +2,10 @@ import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createApi } from "@/api/app";
 import { db } from "@/db";
-import { performanceSeat } from "@/db/schema";
+import { event, performance, performanceSeat } from "@/db/schema";
 import tsjb from "@/seating/fixtures/tsjb-grid.json";
 import { resetDatabase, seedOrg, signInAs, takeSeats, apiCall, json } from "@test/helpers";
-import { findPublicEvent, listPublicEvents } from "./public";
+import { findPublicEvent, listPublicEvents, type PublicEvent } from "./public";
 import { findPublicPerformance } from "./public-performance";
 
 // What buyers may see of events: published only, past dates marked as ended, honest availability.
@@ -14,6 +14,8 @@ const api = createApi();
 let admin: string;
 const year = new Date().getFullYear() + 1;
 const at = (day: number) => `${year}-03-${String(day).padStart(2, "0")}T20:00:00+01:00`;
+/** Before every start of sale in these tests. */
+const early = new Date(`${year}-02-01T12:00:00Z`);
 
 const call = (method: string, path: string, body?: object) => apiCall(api, method, path, { cookie: admin, body });
 
@@ -51,6 +53,21 @@ describe("listPublicEvents", () => {
     expect(await listPublicEvents(over)).toMatchObject([{ title: { nl: "Peter Pan" }, sale: "ended", performanceCount: 1 }]);
   });
 
+  it("tells when the sale starts: the earliest of the dates to come", async () => {
+    const { id } = await newEvent("Peter Pan");
+    await db()
+      .update(event)
+      .set({ salesStartAt: new Date(at(1)) })
+      .where(eq(event.id, id));
+    expect((await listPublicEvents(early))[0]).toMatchObject({ sale: "closed", salesStartAt: new Date(at(1)) });
+    await db()
+      .update(performance)
+      .set({ salesStartAt: new Date(at(3)) })
+      .where(eq(performance.eventId, id));
+    expect((await listPublicEvents(early))[0]).toMatchObject({ sale: "closed", salesStartAt: new Date(at(3)) });
+    expect((await listPublicEvents(new Date(at(4))))[0]).toMatchObject({ sale: "open", salesStartAt: null });
+  });
+
   it("shows closed sales as closed", async () => {
     const { id } = await newEvent("Peter Pan");
     await call("POST", `/events/${id}/status`, { status: "closed" });
@@ -85,6 +102,38 @@ describe("findPublicEvent", () => {
     const { id, slug } = await newEvent("Peter Pan");
     await call("PATCH", `/events/${id}`, { visibility: "unlisted" });
     expect(await findPublicEvent(slug)).toMatchObject({ slug });
+  });
+
+  it("tells when the sale of each date starts: its own start before that of the event", async () => {
+    const { id, slug } = await newEvent("Peter Pan");
+    await call("POST", `/events/${id}/performances`, { startsAt: at(20), capacity: 5 });
+    await db()
+      .update(event)
+      .set({ salesStartAt: new Date(at(5)) })
+      .where(eq(event.id, id));
+    await db()
+      .update(performance)
+      .set({ salesStartAt: new Date(at(2)) })
+      .where(eq(performance.startsAt, new Date(at(20))));
+    const dates = async (now: Date) => {
+      const found = (await findPublicEvent(slug, now)) as PublicEvent;
+      return { event: found.salesStartAt, dates: found.performances.map((p) => [p.sale, p.salesStartAt]) };
+    };
+    expect(await dates(early)).toEqual({
+      event: new Date(at(2)),
+      dates: [
+        ["not_started", new Date(at(5))],
+        ["not_started", new Date(at(2))],
+      ],
+    });
+    // One date is on sale: the event is, and the other date still says when.
+    expect(await dates(new Date(at(3)))).toEqual({
+      event: null,
+      dates: [
+        ["not_started", new Date(at(5))],
+        ["open", null],
+      ],
+    });
   });
 
   it("tells how many places are left", async () => {

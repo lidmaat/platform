@@ -82,7 +82,13 @@ export default async function HomePage() {
                     <p className="text-sm">{when}</p>
                     <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
                       {e.sale !== "open" && (
-                        <Badge variant={e.sale === "sold_out" ? "destructive" : "outline"}>{t(`status.${e.sale}`)}</Badge>
+                        <Badge variant={e.sale === "sold_out" ? "destructive" : "outline"}>
+                          {e.salesStartAt
+                            ? t("status.from", {
+                                when: format.dateTime(e.salesStartAt, { day: "numeric", month: "long", timeZone }),
+                              })
+                            : t(`status.${e.sale}`)}
+                        </Badge>
                       )}
                       {e.fromPriceCents !== null && <span>{t("fromPrice", { price: euros(e.fromPriceCents) })}</span>}
                       {e.fromPriceCents === null && e.hasFreeTickets && <span>{t("free")}</span>}
