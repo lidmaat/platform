@@ -1,6 +1,7 @@
 import { OpenAPIHono, z } from "@hono/zod-openapi";
 import { MAX_TITLE_LENGTH, MAX_URL_LENGTH } from "@/core/constants";
 import { VAT_RATES } from "@/core/money";
+import { MAX_SEAT_HOLD_MINUTES, MIN_SEAT_HOLD_MINUTES } from "@/core/orders";
 import { HEX_COLOR, LEGAL_FORMS, canonicalTimeZone, isPublicWebsiteUrl, normalizeEnterpriseNumber } from "@/core/organization";
 import { getOrganizationSettings, updateOrganizationSettings, getRegional } from "@/modules/organization";
 import { userActor } from "@/modules/audit";
@@ -25,6 +26,7 @@ const SettingsSchema = z
     enterpriseNumber: z.string().nullable().openapi({ example: "0403.170.701" }),
     vatLiable: z.boolean(),
     defaultVatRate: VatRateSchema.openapi({ description: "VAT (%) of new sales while vatLiable; 6 = cultural events." }),
+    seatHoldMinutes: z.number().openapi({ description: "How long a basket is kept, in minutes.", example: 10 }),
     vatNumber: z.string().nullable().openapi({ example: "BE0403170701" }),
     address: orNull(AddressSchema),
     defaultLocale: LocaleSchema,
@@ -71,6 +73,11 @@ const PatchSchema = z
       .openapi({ type: "string", description: "Any notation; stored as 0123.456.789. Checked with the check digits." }),
     vatLiable: z.boolean(),
     defaultVatRate: VatRateSchema,
+    seatHoldMinutes: z
+      .int()
+      .min(MIN_SEAT_HOLD_MINUTES)
+      .max(MAX_SEAT_HOLD_MINUTES)
+      .openapi({ description: "For new baskets; a basket that is open keeps its time." }),
     vatNumber: z
       .string()
       .nullable()

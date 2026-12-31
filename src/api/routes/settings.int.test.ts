@@ -1,6 +1,7 @@
+import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/db";
-import { organization } from "@/db/schema";
+import { auditLog, organization } from "@/db/schema";
 import { apiCall, resetDatabase, signInAs } from "@test/helpers";
 import { createApi } from "../app";
 
@@ -90,6 +91,17 @@ describe("/settings", () => {
       contactEmail: "info@deplanken.be",
     });
     expect(await (await call("PATCH", cookie, { contactEmail: null })).json()).toMatchObject({ contactEmail: null });
+  });
+
+  it("saves how long a basket is kept next to the VAT rate, within the bounds", async () => {
+    const cookie = await signInAs("admin");
+    expect(await (await call("GET", cookie)).json()).toMatchObject({ seatHoldMinutes: 10 });
+    await call("PATCH", cookie, { defaultVatRate: 21 });
+    expect(await (await call("PATCH", cookie, { seatHoldMinutes: 25 })).json()).toMatchObject({ seatHoldMinutes: 25, defaultVatRate: 21 });
+    expect(await (await call("PATCH", cookie, { defaultVatRate: 12 })).json()).toMatchObject({ seatHoldMinutes: 25, defaultVatRate: 12 });
+    for (const minutes of [1, 61, 7.5, null]) expect((await call("PATCH", cookie, { seatHoldMinutes: minutes })).status).toBe(400);
+    const audit = await db().select({ changes: auditLog.changes }).from(auditLog).where(eq(auditLog.action, "settings.update"));
+    expect(audit).toContainEqual({ changes: { seatHoldMinutes: { from: 10, to: 25 } } });
   });
 
   it("rejects invalid values per field", async () => {

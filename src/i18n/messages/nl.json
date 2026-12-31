@@ -764,6 +764,12 @@
       "timezone": "Tijdzone",
       "timezoneHint": "Bepaalt de uren van voorstellingen en datums in mails."
     },
+    "ordering": {
+      "title": "Bestellen",
+      "description": "Hoeveel tijd kopers krijgen.",
+      "seatHoldMinutes": "Reservatietijd van een mandje (minuten)",
+      "seatHoldMinutesHint": "Van {min} tot {max} minuten. Langer geeft kopers meer tijd om alles in te vullen, bijvoorbeeld een naam per ticket. Korter geeft plaatsen van wie afhaakt sneller vrij voor anderen. Geldt voor nieuwe mandjes."
+    },
     "branding": {
       "title": "Uitstraling",
       "description": "Hoe je publieke ticketpagina's eruitzien.",
@@ -1151,6 +1157,7 @@
       "logoFileId": "Logo",
       "iconFileId": "Icoon",
       "iconDarkFileId": "Icoon donkere modus",
+      "seatHoldMinutes": "Reservatietijd (minuten)",
       "role": "Rol",
       "invitesRevoked": "Ingetrokken uitnodigingen",
       "owner": "Eigenaar",

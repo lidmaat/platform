@@ -6,9 +6,10 @@ import type { FilePurpose } from "@/core/files";
 import { offeredLocales, type Locale } from "@/core/locale";
 import { type LocalizedText } from "@/core/text";
 import { DEFAULT_VAT_RATE, type VatRate } from "@/core/money";
+import { DEFAULT_SEAT_HOLD_MINUTES } from "@/core/orders";
 import type { LegalForm, OrganizationAddress } from "@/core/organization";
 import { db } from "@/db";
-import { file, organization } from "@/db/schema";
+import { file, organization, type OrganizationSettings } from "@/db/schema";
 import { findFileFor } from "@/modules/files";
 import { type FileView, toFileView } from "@/modules/files/view";
 
@@ -23,6 +24,8 @@ export type OrganizationSettingsView = {
   vatLiable: boolean;
   /** Applies to sales only while `vatLiable`; otherwise everything is sold without VAT. */
   defaultVatRate: VatRate;
+  /** How long a basket is kept, in minutes. */
+  seatHoldMinutes: number;
   vatNumber: string | null;
   address: OrganizationAddress | null;
   defaultLocale: Locale;
@@ -51,6 +54,12 @@ const invalidFile = (field: FileField) =>
 
 export type OrganizationSettingsPatch = Partial<Omit<OrganizationSettingsView, "logo" | "icon" | "iconDark">> &
   Partial<Record<FileField, string | null>>;
+
+/** What the jsonb column `settings` keeps, with the defaults filled in. */
+const inSettings = (settings: OrganizationSettings) => ({
+  defaultVatRate: settings.defaultVatRate ?? DEFAULT_VAT_RATE,
+  seatHoldMinutes: settings.seatHoldMinutes ?? DEFAULT_SEAT_HOLD_MINUTES,
+});
 
 /** The columns a patch may set, one by one: a field that is not listed here never reaches the update. */
 const COLUMNS = [
@@ -89,7 +98,7 @@ export async function getOrganizationSettings(): Promise<OrganizationSettingsVie
     legalForm: row.legalForm,
     enterpriseNumber: row.enterpriseNumber,
     vatLiable: row.vatLiable,
-    defaultVatRate: row.settings.defaultVatRate ?? DEFAULT_VAT_RATE,
+    ...inSettings(row.settings),
     vatNumber: row.vatNumber,
     address: row.address,
     defaultLocale: row.defaultLocale,
@@ -117,19 +126,15 @@ export async function updateOrganizationSettings(patch: OrganizationSettingsPatc
     if (!current) throw new DomainError("not_set_up");
     const defaultLocale = patch.defaultLocale ?? current.defaultLocale;
     const enabledLocales = offeredLocales(defaultLocale, patch.enabledLocales ?? current.enabledLocales);
-    const next = {
-      ...pick(patch, COLUMNS),
-      defaultLocale,
-      enabledLocales,
-      settings: patch.defaultVatRate === undefined ? current.settings : { ...current.settings, defaultVatRate: patch.defaultVatRate },
-    };
+    const settings = { ...current.settings, ...pick(patch, ["defaultVatRate", "seatHoldMinutes"]) };
+    const next = { ...pick(patch, COLUMNS), defaultLocale, enabledLocales, settings };
     await tx.update(organization).set(next);
     // The settings column is jsonb: compare its fields, not the whole object.
     await recordChange(tx, actor, {
       action: "settings.update",
       entity: { type: "organization" },
-      before: { ...current, settings: undefined, defaultVatRate: current.settings.defaultVatRate ?? DEFAULT_VAT_RATE },
-      after: { ...next, settings: undefined, defaultVatRate: patch.defaultVatRate },
+      before: { ...current, settings: undefined, ...inSettings(current.settings) },
+      after: { ...next, settings: undefined, ...inSettings(settings) },
     });
   });
   return getOrganizationSettings();

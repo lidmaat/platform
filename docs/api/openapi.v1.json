@@ -917,6 +917,11 @@
             ],
             "description": "VAT (%) of new sales while vatLiable; 6 = cultural events."
           },
+          "seatHoldMinutes": {
+            "type": "number",
+            "description": "How long a basket is kept, in minutes.",
+            "example": 10
+          },
           "vatNumber": {
             "type": [
               "string",
@@ -1036,6 +1041,7 @@
           "enterpriseNumber",
           "vatLiable",
           "defaultVatRate",
+          "seatHoldMinutes",
           "vatNumber",
           "address",
           "defaultLocale",
@@ -1214,6 +1220,12 @@
                 ]
               }
             ]
+          },
+          "seatHoldMinutes": {
+            "type": "integer",
+            "minimum": 2,
+            "maximum": 60,
+            "description": "For new baskets; a basket that is open keeps its time."
           },
           "vatNumber": {
             "type": "string"

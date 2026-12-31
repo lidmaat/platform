@@ -764,6 +764,12 @@
       "timezone": "Time zone",
       "timezoneHint": "Sets the times of performances and dates in emails."
     },
+    "ordering": {
+      "title": "Ordering",
+      "description": "How much time buyers get.",
+      "seatHoldMinutes": "Reservation time of a basket (minutes)",
+      "seatHoldMinutesHint": "From {min} to {max} minutes. Longer gives buyers more time to fill in everything, such as a name per ticket. Shorter frees the places of people who give up sooner for others. Applies to new baskets."
+    },
     "branding": {
       "title": "Look",
       "description": "How your public ticket pages look.",
@@ -1151,6 +1157,7 @@
       "logoFileId": "Logo",
       "iconFileId": "Icon",
       "iconDarkFileId": "Dark mode icon",
+      "seatHoldMinutes": "Reservation time (minutes)",
       "role": "Role",
       "invitesRevoked": "Invites revoked",
       "owner": "Owner",

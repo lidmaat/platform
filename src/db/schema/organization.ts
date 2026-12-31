@@ -50,7 +50,6 @@ export const organization = pgTable(
     // The organization's terms of sale and privacy statement, linked from the checkout.
     termsUrl: text("terms_url"),
     privacyUrl: text("privacy_url"),
-    // Not read yet: room for organization-wide switches that come with later milestones.
     settings: jsonb("settings").$type<OrganizationSettings>().notNull().default({}),
     ...timestamps,
   },
