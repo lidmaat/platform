@@ -28,7 +28,7 @@ import {
   signInAttempts,
   signOutOtherSessions,
 } from "./hooks";
-import { dashboardSso, SSO_CONSUME_PATH } from "./sso";
+import { dashboardSso, recordSsoSecondStep, SSO_CONSUME_PATH } from "./sso";
 import { userActor } from "@/modules/audit/actor";
 import { alertAdminsTwoFactorOff } from "@/modules/staff/alerts";
 import { processState } from "@/server/process-state";
@@ -163,6 +163,7 @@ function createAuth() {
           if (session) signInAttempts.failed(session.user.email, ctx.request?.headers ?? ctx.headers);
         }
         if (returned instanceof APIError) return;
+        await recordSsoSecondStep(ctx);
         const user = ctx.context.session?.user;
         if (!user) return;
         const action = auditActionFor(ctx.path, user);

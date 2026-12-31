@@ -170,11 +170,20 @@ function TwoFactorStep({ onVerified, onRestart }: { onVerified: () => void; onRe
   );
 }
 
-export function LoginForm({ passwordChanged = false, ssoFailed = false }: { passwordChanged?: boolean; ssoFailed?: boolean }) {
+export function LoginForm({
+  passwordChanged = false,
+  ssoFailed = false,
+  startWithCode = false,
+}: {
+  passwordChanged?: boolean;
+  ssoFailed?: boolean;
+  /** The first step is done already, elsewhere (single sign-on). */
+  startWithCode?: boolean;
+}) {
   const t = useTranslations("login");
   const router = useRouter();
   const { pending, error, submit } = useAuthForm();
-  const [twoFactor, setTwoFactor] = useState(false);
+  const [twoFactor, setTwoFactor] = useState(startWithCode);
 
   function signedIn() {
     router.replace(ROUTES.dashboard);
