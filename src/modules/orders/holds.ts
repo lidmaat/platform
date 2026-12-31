@@ -333,6 +333,14 @@ export async function releaseSeats(token: string, performanceId: string, seatKey
   });
 }
 
+/** Empties the basket and ends it: the buyer does not want it any more. Nothing to do when there is none, or when it is an order by now. */
+export async function emptyCart(token: string, now = new Date()): Promise<void> {
+  await db().transaction(async (tx) => {
+    const cart = await openCart(tx, token, now);
+    if (cart) await endOrders(tx, [cart], now);
+  });
+}
+
 /** Baskets ended in one transaction by `expireCarts`. */
 export const EXPIRE_BATCH = 500;
 
@@ -354,64 +362,68 @@ export async function expireCarts(now = new Date()): Promise<number> {
       .orderBy(asc(order.id))
       .limit(EXPIRE_BATCH)
       .for("update", { skipLocked: true });
-    const ids = over.map((o) => o.id);
-    if (ids.length === 0) return 0;
-    const placeLines = await tx
-      .select({ performanceId: orderLine.performanceId, ticketTypeId: orderLine.ticketTypeId })
-      .from(orderLine)
-      .where(and(inArray(orderLine.orderId, ids), isNull(orderLine.seatId), eq(orderLine.kind, "ticket")));
-    const freed = await freeSeats(tx, and(inArray(performanceSeat.orderId, ids), eq(performanceSeat.status, "held")));
-    // What the buyer who did not pay is told, read before the lines go.
-    const unpaid = over.filter((o) => o.status === "pending_payment").map((o) => o.id);
-    const toTell =
-      unpaid.length === 0
-        ? []
-        : await tx
-            .selectDistinctOn([order.id], {
-              id: order.id,
-              locale: order.locale,
-              email: order.buyerEmail,
-              firstName: order.buyerFirstName,
-              number: order.number,
-              eventSlug: event.slug,
-              subscriptionSlug: subscription.slug,
-            })
-            .from(order)
-            .innerJoin(orderLine, eq(orderLine.orderId, order.id))
-            .innerJoin(performance, eq(performance.id, orderLine.performanceId))
-            .innerJoin(event, eq(event.id, performance.eventId))
-            .leftJoin(ticketType, eq(ticketType.id, orderLine.ticketTypeId))
-            .leftJoin(subscription, eq(subscription.id, ticketType.subscriptionId))
-            .where(inArray(order.id, unpaid))
-            .orderBy(order.id);
-    await tx.delete(orderLine).where(inArray(orderLine.orderId, ids));
-    await tx.delete(orderDiscount).where(inArray(orderDiscount.orderId, ids));
-    // A payment that was still open runs out with its order. The order's end is the payment's end plus the
-    // grace (PAYMENT_GRACE_MS, set in startPayment), so the seats stay held a few minutes longer than the
-    // payment runs: the provider may still be settling it.
-    await tx
-      .update(payment)
-      .set({ status: "expired" })
-      .where(and(inArray(payment.orderId, ids), inArray(payment.status, ["open", "pending"])));
-    await tx.update(order).set({ status: "expired", subtotalCents: 0, discountCents: 0, totalCents: 0 }).where(inArray(order.id, ids));
-    // A buyer may be looking at an order that was never paid: they hear it ran out.
-    for (const o of over.filter((o) => o.status === "pending_payment")) await announceOrder(tx, o.id, "expired");
-    for (const t of toTell) {
-      if (!t.email || !t.firstName || !t.number) continue;
-      await queueEmail(
-        {
-          to: t.email,
-          template: "orderExpired",
-          locale: t.locale,
-          data: { firstName: t.firstName, number: t.number, eventSlug: t.eventSlug, subscriptionSlug: t.subscriptionSlug ?? undefined },
-          orderId: t.id,
-        },
-        tx,
-      );
-    }
-    await announceSeats(tx, freed, now);
-    // After the lines are gone: the count of free places follows.
-    for (const performanceId of await datesOfLines(tx, placeLines)) await announcePlaces(tx, performanceId, now);
-    return ids.length;
+    if (over.length > 0) await endOrders(tx, over, now);
+    return over.length;
   });
+}
+
+/** Ends these baskets and unpaid orders (locked by the caller): their seats are free, their lines gone, and who ordered hears it. */
+async function endOrders(tx: Tx, over: readonly Pick<typeof order.$inferSelect, "id" | "status">[], now: Date): Promise<void> {
+  const ids = over.map((o) => o.id);
+  const placeLines = await tx
+    .select({ performanceId: orderLine.performanceId, ticketTypeId: orderLine.ticketTypeId })
+    .from(orderLine)
+    .where(and(inArray(orderLine.orderId, ids), isNull(orderLine.seatId), eq(orderLine.kind, "ticket")));
+  const freed = await freeSeats(tx, and(inArray(performanceSeat.orderId, ids), eq(performanceSeat.status, "held")));
+  // What the buyer who did not pay is told, read before the lines go.
+  const unpaid = over.filter((o) => o.status === "pending_payment").map((o) => o.id);
+  const toTell =
+    unpaid.length === 0
+      ? []
+      : await tx
+          .selectDistinctOn([order.id], {
+            id: order.id,
+            locale: order.locale,
+            email: order.buyerEmail,
+            firstName: order.buyerFirstName,
+            number: order.number,
+            eventSlug: event.slug,
+            subscriptionSlug: subscription.slug,
+          })
+          .from(order)
+          .innerJoin(orderLine, eq(orderLine.orderId, order.id))
+          .innerJoin(performance, eq(performance.id, orderLine.performanceId))
+          .innerJoin(event, eq(event.id, performance.eventId))
+          .leftJoin(ticketType, eq(ticketType.id, orderLine.ticketTypeId))
+          .leftJoin(subscription, eq(subscription.id, ticketType.subscriptionId))
+          .where(inArray(order.id, unpaid))
+          .orderBy(order.id);
+  await tx.delete(orderLine).where(inArray(orderLine.orderId, ids));
+  await tx.delete(orderDiscount).where(inArray(orderDiscount.orderId, ids));
+  // A payment that was still open runs out with its order. The order's end is the payment's end plus the
+  // grace (PAYMENT_GRACE_MS, set in startPayment), so the seats stay held a few minutes longer than the
+  // payment runs: the provider may still be settling it.
+  await tx
+    .update(payment)
+    .set({ status: "expired" })
+    .where(and(inArray(payment.orderId, ids), inArray(payment.status, ["open", "pending"])));
+  await tx.update(order).set({ status: "expired", subtotalCents: 0, discountCents: 0, totalCents: 0 }).where(inArray(order.id, ids));
+  // A buyer may be looking at an order that was never paid: they hear it ran out.
+  for (const o of over.filter((o) => o.status === "pending_payment")) await announceOrder(tx, o.id, "expired");
+  for (const t of toTell) {
+    if (!t.email || !t.firstName || !t.number) continue;
+    await queueEmail(
+      {
+        to: t.email,
+        template: "orderExpired",
+        locale: t.locale,
+        data: { firstName: t.firstName, number: t.number, eventSlug: t.eventSlug, subscriptionSlug: t.subscriptionSlug ?? undefined },
+        orderId: t.id,
+      },
+      tx,
+    );
+  }
+  await announceSeats(tx, freed, now);
+  // After the lines are gone: the count of free places follows.
+  for (const performanceId of await datesOfLines(tx, placeLines)) await announcePlaces(tx, performanceId, now);
 }

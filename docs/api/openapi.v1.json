@@ -18248,6 +18248,28 @@
             }
           }
         }
+      },
+      "delete": {
+        "tags": [
+          "Cart"
+        ],
+        "summary": "Empty the basket",
+        "description": "Gives back everything in the basket and ends it. Without a basket there is nothing to do; an order is not touched.",
+        "responses": {
+          "204": {
+            "description": "There is no basket any more"
+          },
+          "429": {
+            "description": "`too_many_requests`: Too many requests. Wait a moment and try again.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/cart/seats": {

@@ -52,6 +52,46 @@ test("an event with a free ticket type on the seating plan, published", async ({
   await expect(page.getByText("Gepubliceerd").first()).toBeVisible();
 });
 
+test("the checkout keeps what was filled in, and lets go of a basket for another event", async ({ page, browser, baseURL }) => {
+  const post = async (path: string, data: object) => {
+    const res = await page.request.post(`/api/v1${path}`, { headers: { origin: baseURL! }, data });
+    expect(res.ok(), await res.text()).toBe(true);
+    return (await res.json().catch(() => ({}))) as { id: string; slug: string };
+  };
+  // Another rate that asks a name, and an extra; and a second event.
+  const { events } = (await (await page.request.get("/api/v1/events")).json()) as { events: { id: string; slug: string }[] };
+  const { id } = events.find((e) => e.slug === "sneeuwwitje")!;
+  await post(`/events/${id}/ticket-types`, { name: { nl: "Kind" }, pricing: "free", requiresAttendeeName: true });
+  await post(`/events/${id}/extras`, { name: { nl: "Programmaboekje" }, priceCents: 0 });
+  const other = await post("/events", { title: { nl: "Roodkapje" } });
+  await post(`/events/${other.id}/ticket-types`, { name: { nl: "Vrijkaart" }, pricing: "free" });
+  await post(`/events/${other.id}/performances`, { startsAt: `${year}-04-12T15:00:00+02:00`, capacity: 20 });
+  await post(`/events/${other.id}/status`, { status: "published" });
+
+  const buyer = await visitor(browser);
+  await buyer.goto(PERFORMANCE);
+  await buyer.getByRole("button", { name: /^Rij C, stoel 5,/ }).click();
+  await expect(buyer.getByText(/Je plaatsen blijven nog/).first()).toBeVisible();
+  await buyer.goto("/e/sneeuwwitje/checkout");
+  await buyer.getByLabel("Voornaam").fill(BUYER.first);
+  await buyer.getByLabel(/^Tarief voor/).selectOption({ label: "Kind — Gratis" });
+  await buyer.getByLabel(/^Rij C, stoel 5/).fill("Lotte");
+  await buyer.getByLabel("Programmaboekje").fill("2");
+  await buyer.reload();
+  await expect(buyer.getByLabel("Voornaam")).toHaveValue(BUYER.first);
+  await expect(buyer.getByLabel(/^Tarief voor/).locator("option:checked")).toHaveText(/^Kind/);
+  await expect(buyer.getByLabel(/^Rij C, stoel 5/)).toHaveValue("Lotte");
+  await expect(buyer.getByLabel("Programmaboekje")).toHaveValue("2");
+  await expect(buyer.getByRole("link", { name: "Terug naar de datum" })).toHaveAttribute("href", PERFORMANCE);
+
+  await buyer.goto(`/e/${other.slug}/checkout`);
+  await buyer.getByRole("button", { name: "Dat mandje leegmaken" }).click();
+  await expect(buyer.getByRole("heading", { name: "Je winkelmandje is leeg" })).toBeVisible();
+  await buyer.goto(PERFORMANCE);
+  await expect(buyer.getByRole("button", { name: /^Rij C, stoel 5,(?!.*(gereserveerd|gekozen))/ })).toBeVisible();
+  await buyer.context().close();
+});
+
 test("a buyer picks two seats, orders them and gets the tickets", async ({ browser }) => {
   const page = await visitor(browser);
 

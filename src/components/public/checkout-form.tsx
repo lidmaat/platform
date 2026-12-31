@@ -31,6 +31,7 @@ import { MAX_ATTENDEE_NAME_LENGTH } from "@/core/orders";
 import { resolveText } from "@/core/text";
 import { errorField, errorId, type ErrorFields, invalidProps, LEAVING, submitHandler, useProblemText, useSubmit } from "@/lib/forms";
 import { apiRequest } from "@/lib/api-client";
+import { type CheckoutDraft, clearDraft, readDraft, restoreExtras, restoreNames, restoreRates, saveDraft } from "@/lib/checkout-draft";
 import type { CheckoutTicketType, ExtraForSale } from "@/modules/events";
 import { BusyButton } from "@/components/common/busy-button";
 
@@ -38,30 +39,15 @@ import { BusyButton } from "@/components/common/busy-button";
 // buyer is, and the order is placed. The server owns the basket and works the prices out again;
 // this shows the same sum so the buyer is not surprised. The basket's timer keeps running.
 
-// What the buyer typed, kept for this tab: when the time runs out they choose again and come back
-// to a filled-in form. Gone once the order is placed (or the tab is closed).
-const DRAFT_KEY = "lidmaat.checkout.buyer";
-const DRAFT_FIELDS = ["firstName", "lastName", "email", "emailRepeat", "phone"] as const;
-type Draft = Partial<Record<(typeof DRAFT_FIELDS)[number], string>>;
+const BUYER_FIELDS = ["firstName", "lastName", "email", "emailRepeat", "phone"] as const;
 
-function readDraft(): Draft {
-  try {
-    const value: unknown = JSON.parse(sessionStorage.getItem(DRAFT_KEY) ?? "{}");
-    return value && typeof value === "object" ? value : {};
-  } catch {
-    return {};
-  }
-}
-
-function writeDraft(form: HTMLFormElement | null) {
-  if (!form) return;
+/** What is typed in the form: who the buyer is, and the names on the tickets. */
+function typedIn(form: HTMLFormElement): Pick<CheckoutDraft, "buyer" | "names"> {
   const data = new FormData(form);
-  const draft = Object.fromEntries(DRAFT_FIELDS.map((k) => [k, String(data.get(k) ?? "")]));
-  try {
-    sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
-  } catch {
-    // Storage may be off (private window): the form still works, it only forgets.
-  }
+  return {
+    buyer: Object.fromEntries(BUYER_FIELDS.map((k) => [k, String(data.get(k) ?? "")])),
+    names: [...form.querySelectorAll<HTMLInputElement>('input[name^="name-"]')].map((input) => [input.id, input.value]),
+  };
 }
 
 /** The form field of a body field the API refuses. */
@@ -73,13 +59,7 @@ const API_FIELDS: ErrorFields = {
   termsAccepted: "terms",
 };
 
-function clearDraft() {
-  try {
-    sessionStorage.removeItem(DRAFT_KEY);
-  } catch {
-    // As above.
-  }
-}
+const seatKey = (s: CartSeat) => `${s.performanceSlug}/${s.seatKey}`;
 
 export function CheckoutForm({
   slug,
@@ -120,6 +100,7 @@ export function CheckoutForm({
     setInvalid({ field, text });
     document.getElementById(field)?.focus();
   };
+  const page = subscription ? ROUTES.publicSubscription(slug) : ROUTES.publicEvent(slug);
   // `undefined`: still asking the server; `null`: nothing to order.
   const [cart, setCart] = useState<Cart | null | undefined>(undefined);
   // Why the basket could not be read (offline, a server error): not the same as an empty basket,
@@ -129,16 +110,30 @@ export function CheckoutForm({
   // The ticket type chosen per seat; a seat that is not in here has the one it came with.
   const [chosen, setChosen] = useState<Record<string, string>>({});
   const [chosenExtras, setChosenExtras] = useState<ChosenExtras>({});
-  const [draft, setDraft] = useState<Draft>({});
+  // What was filled in before a reload, or before the time ran out.
+  const [draft, setDraft] = useState<Pick<CheckoutDraft, "buyer" | "names">>({ buyer: {}, names: [] });
+
+  /** The price of this seat with the chosen type; null when that type does not sell there or on that date. */
+  const priceOf = (s: CartSeat, typeId: string): number | null => {
+    const type = ticketTypes.find((x) => x.id === typeId);
+    const sold = type && (!type.dates || type.dates.some((d) => d.performanceSlug === s.performanceSlug));
+    const price = sold ? priceInZone(type, s.zoneKey) : "unavailable";
+    return price === "unavailable" ? null : (price ?? 0);
+  };
 
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let cancelled = false;
     void apiRequest("GET", "/cart").then((r) => {
       if (cancelled) return;
-      setDraft(readDraft());
-      if (r.ok) setCart(r.data.cart);
-      else setLoadError(problemText(r.problem));
+      const kept = readDraft(page);
+      setDraft(kept);
+      setChosenExtras(restoreExtras(extras, kept.extras));
+      if (r.ok) {
+        const held = new Map(seatsIn(r.data.cart).map((s) => [seatKey(s), s]));
+        setChosen(restoreRates([...held.keys()], kept.rates, (key, typeId) => priceOf(held.get(key)!, typeId) !== null));
+        setCart(r.data.cart);
+      } else setLoadError(problemText(r.problem));
     });
     return () => {
       cancelled = true;
@@ -161,8 +156,11 @@ export function CheckoutForm({
   const seats = seatsIn(mine);
   // A basket holds one event or subscription: the buyer chose seats for another one (in another tab, or earlier).
   const otherCheckout = mine ? null : checkoutOf(cart ?? null);
-  const page = subscription ? ROUTES.publicSubscription(slug) : ROUTES.publicEvent(slug);
-  const back = t(subscription ? "subscriptionBack" : "emptyBack");
+  // Back to where the seats were chosen: the date, when they are all for the same one.
+  const dates = new Set([...(mine?.seats ?? []), ...(mine?.places ?? [])].map((l) => l.performanceSlug));
+  const [onlyDate] = dates.size === 1 && mine?.flexPasses.length === 0 ? dates : [];
+  const backTo = !subscription && onlyDate ? ROUTES.publicPerformance(slug, onlyDate) : page;
+  const back = t(subscription ? "subscriptionBack" : backTo === page ? "emptyBack" : "dateBack");
   useBasketEnd(endOf(mine), over);
 
   const euros = (cents: number) => format.number(cents / 100, { style: "currency", currency: "EUR" });
@@ -172,19 +170,11 @@ export function CheckoutForm({
     const date = type?.dates?.find((d) => d.performanceSlug === s.performanceSlug);
     return [resolveText(type?.name, locale, fallback), date && entryText(date, tEntry)].filter(Boolean).join(" · ");
   };
-  const seatKey = (s: CartSeat) => `${s.performanceSlug}/${s.seatKey}`;
   const seatName = (s: CartSeat) =>
     s.groupKind === "table" ? tMap("tableSeat", { seat: s.label }) : tMap("rowSeat", { row: s.groupLabel, seat: s.label });
   const placeKey = (p: CartPlace) => `${p.performanceSlug}/${p.ticketTypeId}`;
   const asksName = (typeId: string) => ticketTypes.some((x) => x.id === typeId && x.requiresAttendeeName);
   const typeOf = (s: CartSeat) => chosen[seatKey(s)] ?? s.ticketTypeId ?? ticketTypes[0]?.id ?? "";
-  /** The price of this seat with the chosen type; null when that type does not sell there or on that date. */
-  const priceOf = (s: CartSeat, typeId: string): number | null => {
-    const type = ticketTypes.find((x) => x.id === typeId);
-    const sold = type && (!type.dates || type.dates.some((d) => d.performanceSlug === s.performanceSlug));
-    const price = sold ? priceInZone(type, s.zoneKey) : "unavailable";
-    return price === "unavailable" ? null : (price ?? 0);
-  };
   const personsOf = (typeId: string) => ticketTypes.find((x) => x.id === typeId)?.persons ?? 1;
   /** What each seat costs: those of a family ticket share its price. */
   const shares = familySeats(
@@ -224,6 +214,13 @@ export function CheckoutForm({
     (body) => apiRequest("POST", "/checkout/price", { body }),
   );
   const total = discount.price?.totalCents ?? fullPrice;
+
+  const empty = () =>
+    submit(async () => {
+      const result = await apiRequest("DELETE", "/cart");
+      if (!result.ok) return problemText(result.problem);
+      setCart(null);
+    });
 
   function onSubmit(form: FormData) {
     const text = (key: string) => String(form.get(key) ?? "").trim();
@@ -327,10 +324,18 @@ export function CheckoutForm({
           <Link href={otherCheckout} className={buttonVariants()}>
             {t("otherEventGo")}
           </Link>
+          <BusyButton variant="outline" pending={pending} onClick={() => void empty()}>
+            {t("otherEventEmpty")}
+          </BusyButton>
           <Link href={page} className={buttonVariants({ variant: "outline" })}>
             {back}
           </Link>
         </div>
+        {error && (
+          <Alert variant="destructive">
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
+        )}
       </div>
     );
   }
@@ -347,10 +352,10 @@ export function CheckoutForm({
   }
 
   /** A buyer field with its label, hint and error, kept from the draft. */
-  const field = (name: keyof Draft, props: React.ComponentProps<typeof Input>, hint?: string) => (
+  const field = (name: (typeof BUYER_FIELDS)[number], props: React.ComponentProps<typeof Input>, hint?: string) => (
     <Field data-invalid={!!errorFor(name) || undefined}>
       <FieldLabel htmlFor={name}>{t(name)}</FieldLabel>
-      <Input id={name} name={name} defaultValue={draft[name]} {...props} {...invalidProps(name, errorFor(name))} />
+      <Input id={name} name={name} defaultValue={draft.buyer[name]} {...props} {...invalidProps(name, errorFor(name))} />
       <FieldError id={errorId(name)}>{errorFor(name)}</FieldError>
       {hint && <FieldDescription>{hint}</FieldDescription>}
     </Field>
@@ -395,14 +400,20 @@ export function CheckoutForm({
         label: `${resolveText(f.ticketTypeName, locale, fallback)} · ${flexText(f, format, timeZone)}`,
       })),
   ];
+  const names = restoreNames(
+    named.map((n) => n.id),
+    draft.names,
+  );
   const fillMyName = (id: string) => {
     const value = (field: string) => (document.getElementById(field) as HTMLInputElement).value.trim();
-    (document.getElementById(id) as HTMLInputElement).value = `${value("firstName")} ${value("lastName")}`.trim();
+    const input = document.getElementById(id) as HTMLInputElement;
+    input.value = `${value("firstName")} ${value("lastName")}`.trim();
+    saveDraft(page, typedIn(input.form!));
   };
   return (
     <form
       onSubmit={submitHandler(onSubmit)}
-      onChange={(e) => writeDraft(e.currentTarget)}
+      onChange={(e) => saveDraft(page, typedIn(e.currentTarget))}
       className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]"
     >
       <div className="space-y-8">
@@ -427,7 +438,14 @@ export function CheckoutForm({
               {named.map((n, i) => (
                 <Field key={n.id}>
                   <FieldLabel htmlFor={n.id}>{n.label}</FieldLabel>
-                  <Input id={n.id} name={n.field} required maxLength={MAX_ATTENDEE_NAME_LENGTH} autoComplete="off" />
+                  <Input
+                    id={n.id}
+                    name={n.field}
+                    defaultValue={names[n.id]}
+                    required
+                    maxLength={MAX_ATTENDEE_NAME_LENGTH}
+                    autoComplete="off"
+                  />
                   {i === 0 && (
                     <Button type="button" variant="outline" size="sm" className="self-start" onClick={() => fillMyName(n.id)}>
                       {t("myName")}
@@ -446,7 +464,10 @@ export function CheckoutForm({
             <ExtraFields
               extras={extras}
               chosen={chosenExtras}
-              onChange={setChosenExtras}
+              onChange={(next) => {
+                setChosenExtras(next);
+                saveDraft(page, { extras: next });
+              }}
               fallback={fallback}
               texts={{ left: (count) => t("extraLeft", { count }), soldOut: t("extraSoldOut"), free: t("free") }}
             />
@@ -471,7 +492,7 @@ export function CheckoutForm({
           <Alert variant="destructive">
             <AlertDescription>
               {t("expiredText")}{" "}
-              <Link href={page} className="font-medium underline">
+              <Link href={backTo} className="font-medium underline">
                 {t("chooseAgain")}
               </Link>
             </AlertDescription>
@@ -499,7 +520,10 @@ export function CheckoutForm({
                     value={typeOf(s)}
                     onChange={(e) => {
                       const next = choose(i, e.target.value);
-                      if (next) setChosen(Object.fromEntries(seats.map((x, n) => [seatKey(x), next[n]!])));
+                      if (!next) return;
+                      const rates = Object.fromEntries(seats.map((x, n) => [seatKey(x), next[n]!]));
+                      setChosen(rates);
+                      saveDraft(page, { rates });
                     }}
                     className="w-full"
                   >
@@ -575,7 +599,7 @@ export function CheckoutForm({
           <p role="status" className="sr-only">
             {pending ? t("submitting") : ""}
           </p>
-          <Link href={page} className="block text-center text-sm underline">
+          <Link href={backTo} className="block text-center text-sm underline">
             {back}
           </Link>
         </div>

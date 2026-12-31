@@ -110,6 +110,29 @@ describe("the basket", () => {
     expect((await hold([keys[0]!])).status).toBe(200);
   });
 
+  it("is emptied at once: its seats are free, its cookie is gone", async () => {
+    const mine = cookieOf(await hold([keys[0]!, keys[1]!]))!;
+    const gone = await buyer("DELETE", "/cart", { cookie: mine, origin: ORIGIN });
+    expect(gone.status).toBe(204);
+    expect(gone.headers.get("set-cookie")).toMatch(/lidmaat\.cart=;.*Max-Age=0/i);
+    expect(await json(buyer("GET", "/cart", { cookie: mine }))).toEqual({ cart: null });
+    expect((await hold([keys[0]!, keys[1]!])).status).toBe(200);
+    // Again, or without a basket: nothing to do. From another site: refused.
+    expect((await buyer("DELETE", "/cart", { cookie: mine, origin: ORIGIN })).status).toBe(204);
+    expect((await buyer("DELETE", "/cart")).status).toBe(204);
+    expect((await buyer("DELETE", "/cart", { cookie: mine, origin: "https://evil.example" })).status).toBe(403);
+  });
+
+  it("is not emptied any more once it is an order", async () => {
+    const mine = cookieOf(await hold([keys[0]!]))!;
+    await db()
+      .update(order)
+      .set({ status: "pending_payment", number: "2026-000001", buyerEmail: "an@example.be", buyerFirstName: "An", buyerLastName: "Claes" });
+    expect((await buyer("DELETE", "/cart", { cookie: mine, origin: ORIGIN })).status).toBe(204);
+    expect((await db().select().from(order))[0]).toMatchObject({ status: "pending_payment" });
+    expect((await hold([keys[0]!])).status).toBe(409);
+  });
+
   it("refuses unknown performances, forged cookies and bad input", async () => {
     const none = await buyer("POST", "/cart/seats", {
       origin: ORIGIN,

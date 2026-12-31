@@ -1,5 +1,5 @@
 // The way into src/modules/orders (design doc 03 §5): baskets and holding seats (./holds.ts).
-export { EXPIRE_BATCH, expireCarts, holdSeats, releaseSeats } from "./holds";
+export { emptyCart, EXPIRE_BATCH, expireCarts, holdSeats, releaseSeats } from "./holds";
 export { getCart, hasOpenCart, type Cart } from "./cart";
 export { holdSubscription } from "./subscriptions";
 export { setPlaces } from "./places";
